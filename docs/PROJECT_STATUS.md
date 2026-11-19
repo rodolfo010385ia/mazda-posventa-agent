@@ -35,7 +35,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - No emitir diagnósticos mecánicos definitivos.
 - Escalar síntomas críticos a una persona.
 - Mantenimiento preventivo: permitir confirmación automática cuando los datos sean válidos y exista disponibilidad.
-- Mantenimiento correctivo: mantener la cita/solicitud en `pending_parts_verification` hasta verificar refacciones y obtener autorización explícita de un asesor.
+- Mantenimiento correctivo: usar estados internos controlados; mostrar sus etiquetas en español al cliente y al asesor. Si no hay refacciones, usar `parts_unavailable` y mantener la solicitud abierta; si posteriormente hay refacciones, pasar a `pending_approval` y exigir autorización expresa antes de confirmar.
 - Síntomas críticos de seguridad: generar alerta prioritaria y derivar a revisión humana independientemente del tipo de mantenimiento.
 - No subir secretos ni credenciales al repositorio.
 - Los precios y condiciones del catálogo deben llevar fuente y fecha de consulta; sujetos a confirmación del distribuidor.
@@ -62,6 +62,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 ## Desarrollo funcional — aún no implementado ni probado
 - [ ] Esquema de tablas y políticas de Supabase.
 - [ ] Contrato JSON definitivo para las dos APIs y los canales.
+- [ ] Implementar el modelo de estados con códigos internos y etiquetas visibles en español; validar transiciones y auditoría.
 - [ ] Catálogo de mantenimiento cargado y validado.
 - [ ] API de disponibilidad simulada.
 - [ ] API de consulta de mantenimiento.
@@ -81,7 +82,8 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Se tomó como fuente de referencia la página pública de Mazda Zapata Querétaro: https://www.mazda.mx/distribuidores/mazda-zapata-queretaro/servicios/servicios-y-mantenimiento
 - No se confirmó una API pública oficial de Mazda; el diseño propone un catálogo propio en Supabase alimentado con información pública verificada, con fuente y fecha de actualización.
 - Se creó `docs/01-diseno-funcional.md` como borrador. Se documentaron límites de prototipo, datos de entrada, arquitectura propuesta, contratos conceptuales, controles y decisiones pendientes.
-- Se acordó una política diferenciada de autorización: las citas de mantenimiento preventivo podrán confirmarse automáticamente si los datos son válidos y existe disponibilidad; las solicitudes correctivas quedarán en estado `pending_parts_verification` hasta que un asesor verifique las refacciones y autorice continuar.
+- Se acordó una política diferenciada de autorización: las citas preventivas podrán confirmarse automáticamente si los datos son válidos y existe disponibilidad; las solicitudes correctivas requieren verificación de refacciones y autorización expresa del asesor.
+- Se definió el modelo inicial de estados: códigos internos en inglés y etiquetas visibles en español para cliente y asesor. Si las refacciones no están disponibles, la solicitud pasa a `parts_unavailable` y permanece abierta; si posteriormente están disponibles, pasa a `pending_approval` y solo después de la autorización del asesor puede llegar a `confirmed`.
 - Los síntomas críticos de seguridad generan una alerta prioritaria y requieren revisión humana, independientemente del tipo de mantenimiento.
 - No se ha implementado ni probado ningún componente funcional de la Fase 1.
 
@@ -95,6 +97,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 ## Bloqueos y decisiones pendientes
 - Definir mecanismo de autorización humana para mantenimiento correctivo (Slack u otra alternativa accesible).
 - Definir criterios técnicos y validaciones para la confirmación automática de mantenimiento preventivo.
+- Implementar y probar las transiciones de estados, incluyendo `parts_unavailable` → `pending_approval` → `confirmed`, con etiquetas visibles en español.
 - Definir estados, responsables y transiciones del proceso de verificación de refacciones en mantenimiento correctivo.
 - Validar el catálogo y los precios vigentes del distribuidor de referencia.
 - Definir campos obligatorios por intención, contrato JSON definitivo y esquema/políticas de Supabase.
