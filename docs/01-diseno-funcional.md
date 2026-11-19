@@ -77,6 +77,8 @@ La política de autorización depende del tipo de mantenimiento:
 
 El prototipo utilizará agenda simulada y no se conectará con agendas reales de distribuidores.
 
+El catálogo territorial incluirá al menos tres concesionarias completamente ficticias por cada una de las 32 entidades federativas (96 como mínimo). Cada registro tendrá código sintético, nombre marcado como ficticio, ciudad y zona horaria; no se usarán domicilios ni datos de contacto que puedan confundirse con sucursales reales. Horario simulado inicial: lunes a viernes de 09:00 a 18:00, sábado de 09:00 a 14:00 y domingo cerrado, en hora local de cada registro. Se ofrecerán bloques de una hora con capacidad uno para los siguientes 14 días. Estos horarios son parámetros de prueba, no horarios oficiales ni disponibilidad real.
+
 ### 3.4 Modelo de estados de solicitudes y citas
 
 El sistema almacenará códigos internos estables (en inglés) para facilitar la lógica de n8n, las APIs y Supabase. Las interfaces del cliente y del asesor mostrarán exclusivamente etiquetas y explicaciones en español. No se expondrán los códigos técnicos en pantalla.
@@ -217,7 +219,7 @@ Para el prototipo se utilizarán exclusivamente datos ficticios. La recopilació
 
 ### API 1 — Disponibilidad de citas
 
-Responsabilidad: consultar horarios ficticios según distribuidor, tipo de servicio y rango de fechas.
+Responsabilidad: consultar horarios ficticios según concesionaria, tipo de servicio y rango de fechas. La fuente de datos será el calendario sintético nacional; la respuesta deberá indicar `source: "simulated"` y zona horaria local.
 
 Entrada conceptual:
 - dealer_id
