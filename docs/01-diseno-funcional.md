@@ -53,9 +53,27 @@ El modelo no emitirá diagnósticos mecánicos definitivos, no garantizará repa
 
 ### 3.3 Gestión de citas
 
-El asistente recopilará la información necesaria, consultará disponibilidad simulada y preparará una solicitud de cita.
+La política de autorización depende del tipo de mantenimiento:
 
-La confirmación final y cualquier escritura que represente una reserva se mantendrán detrás de un control de aprobación humana durante el prototipo, hasta que se definan y prueben las reglas de autorización. No se conectará con agendas reales de distribuidores.
+**Mantenimiento preventivo**
+- El asistente recopila y valida los datos requeridos del cliente y del vehículo.
+- Consulta el catálogo preventivo y la disponibilidad simulada.
+- Si la información es suficiente, el servicio está identificado y existe un horario disponible, puede generar y confirmar automáticamente la cita de demostración, sin aprobación humana.
+- La operación debe ser idempotente y registrar la trazabilidad de la consulta y la confirmación.
+- Si hay datos incompletos, discrepancias del catálogo o errores de disponibilidad, no debe inventar una respuesta; solicita aclaración o deriva el caso.
+
+**Mantenimiento correctivo**
+- El asistente recopila los síntomas y datos del vehículo y realiza una clasificación preliminar, sin emitir diagnóstico definitivo.
+- Puede consultar disponibilidad de horarios como referencia, pero no confirma la cita de forma autónoma.
+- La solicitud/cita se registra con estado `pending_parts_verification` (pendiente de verificación de refacciones).
+- Un asesor debe verificar la disponibilidad de las refacciones necesarias y autorizar expresamente que continúe el agendamiento.
+- Después de la autorización, el flujo podrá confirmar la cita y notificar al cliente. Si las refacciones no están disponibles, el caso permanece pendiente o se reprograma según la decisión del asesor.
+
+**Excepción de seguridad**
+- Síntomas críticos (por ejemplo, relacionados con frenos o dirección) generan una alerta prioritaria y requieren atención humana, independientemente de que la solicitud se haya iniciado como preventiva o correctiva.
+- El asistente no autoriza reparaciones ni recomienda continuar conduciendo ante indicios de riesgo.
+
+El prototipo utilizará agenda simulada y no se conectará con agendas reales de distribuidores.
 
 ## 4. Datos de entrada observados en el proceso de agendamiento
 
@@ -95,9 +113,11 @@ Para el prototipo se utilizarán exclusivamente datos ficticios. La recopilació
 5. Explicar actividades y precios registrados, indicando fuente y fecha de actualización.
 6. Clasificar síntomas y detectar casos que requieren atención humana.
 7. Consultar horarios de una API de disponibilidad simulada.
-8. Preparar una solicitud de cita y solicitar aprobación humana antes de confirmarla.
-9. Registrar solicitudes, consultas y estados en Supabase.
-10. Enviar notificaciones de prueba al canal definido.
+8. Generar automáticamente citas de mantenimiento preventivo cuando los datos y la disponibilidad sean válidos.
+9. Registrar las solicitudes de mantenimiento correctivo como `pending_parts_verification` y requerir verificación de refacciones y autorización humana antes de confirmar.
+10. Registrar solicitudes, consultas, citas y estados en Supabase.
+11. Enviar notificaciones de prueba al canal definido.
+
 
 ### El sistema no hará
 1. No accederá al ERP, CRM, DMS ni agenda productiva de Mazda o de sus distribuidores.
@@ -174,20 +194,23 @@ Los nombres y tipos definitivos se establecerán en el contrato JSON después de
 - Establecer límites de longitud, formato y campos permitidos.
 - Registrar errores sin incluir datos personales ni secretos.
 - Implementar idempotencia para evitar duplicar registros o notificaciones ante reintentos.
-- Exigir aprobación humana antes de confirmar una cita en el prototipo.
-- Derivar inmediatamente los síntomas críticos a revisión humana.
+- Permitir confirmación automática únicamente para mantenimiento preventivo cuando los datos sean válidos y exista disponibilidad.
+- Mantener las citas correctivas en `pending_parts_verification` hasta que un asesor verifique refacciones y autorice expresamente la continuación.
+- Registrar quién autorizó, cuándo y el resultado de la verificación de refacciones.
+- Derivar inmediatamente los síntomas críticos a revisión humana, sin importar el tipo de mantenimiento.
 
 ## 9. Decisiones pendientes
 
 1. Confirmar el mecanismo de aprobación: Slack u otra alternativa accesible en plan gratuito.
-2. Definir si el flujo normal podrá confirmar citas automáticamente en una versión futura; por ahora la confirmación permanece sujeta a aprobación humana.
-3. Definir catálogo inicial de modelos, años, intervalos, actividades y precios para una sola agencia de prueba.
-4. Verificar manualmente la información vigente de la fuente Mazda y documentar fecha de consulta.
-5. Definir política de actualización y caducidad de precios.
-6. Definir campos obligatorios mínimos para cada intención conversacional.
-7. Diseñar el esquema de tablas y políticas de acceso de Supabase.
-8. Definir contrato JSON definitivo y códigos de error de ambas APIs.
-9. Seleccionar el canal de notificación y documentar límites del plan gratuito de Gemini y demás servicios.
+2. Definir los criterios exactos de validación para confirmar automáticamente citas preventivas (campos obligatorios, catálogo vigente, disponibilidad, idempotencia y tratamiento de errores).
+3. Definir los estados y transiciones de las citas correctivas, incluida la verificación de refacciones y la autorización del asesor.
+4. Definir catálogo inicial de modelos, años, intervalos, actividades y precios para una sola agencia de prueba.
+5. Verificar manualmente la información vigente de la fuente Mazda y documentar fecha de consulta.
+6. Definir política de actualización y caducidad de precios.
+7. Definir campos obligatorios mínimos para cada intención conversacional.
+8. Diseñar el esquema de tablas y políticas de acceso de Supabase, incluyendo estado de verificación de refacciones y datos de autorización.
+9. Definir contrato JSON definitivo y códigos de error de ambas APIs.
+10. Seleccionar el canal de notificación y documentar límites del plan gratuito de Gemini y demás servicios.
 
 ## 10. Relación con la rúbrica U3 T3.4
 
