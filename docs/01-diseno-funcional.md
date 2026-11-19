@@ -138,9 +138,12 @@ El asesor podrá agregar observaciones en cada revisión. Las observaciones ser�
 
 **Controles del módulo**
 
+- El acceso al módulo interno se realizará mediante Supabase Auth con usuario y contraseña. La sesión autenticada identificará al asesor; no se confiará en un identificador de asesor enviado libremente por el navegador.
 - El módulo solo mostrará acciones válidas para el estado actual; el backend volverá a validar cada acción para evitar depender de controles visuales.
 - La identidad del asesor, fecha/hora, acción, resultado de verificación y observaciones quedarán en un registro de auditoría.
 - Las acciones serán autenticadas y autorizadas en el backend; no se confiará en un identificador de asesor enviado libremente por el navegador.
+- Supabase Auth gestionará la autenticación del asesor mediante usuario y contraseña. Los permisos se limitarán al rol interno autorizado.
+- La clave `service_role` de Supabase y cualquier secreto permanecerán exclusivamente en el entorno seguro de n8n/servidor; nunca se incluirán en HTML, JavaScript del navegador ni repositorio.
 - La autorización no garantizará por sí sola una cita: n8n deberá comprobar de nuevo que el horario sigue disponible antes de confirmar.
 - Si el horario dejó de estar disponible, la solicitud no se marcará como confirmada; volverá al proceso de selección de horario y se notificará al asesor para resolverlo.
 - Los síntomas críticos mantendrán prioridad de atención humana; una aprobación de refacciones no elimina la alerta de seguridad.
@@ -274,14 +277,14 @@ Los nombres y tipos definitivos se establecerán en el contrato JSON después de
 
 ## 9. Decisiones pendientes
 
-1. Definir autenticación y perfiles de acceso para la vista interna del asesor; validar si Slack se usará solo como notificación o también como mecanismo auxiliar de aprobación.
+1. Definir roles/permisos y recuperación de acceso de asesores en Supabase Auth; validar si Slack se usará solo como notificación auxiliar.
 2. Definir los criterios exactos de validación para confirmar automáticamente citas preventivas (campos obligatorios, catálogo vigente, disponibilidad, idempotencia y tratamiento de errores).
 3. Implementar y probar el modelo de estados y sus transiciones, incluida la verificación de refacciones, la autorización del asesor y las etiquetas visibles en español.
 4. Definir catálogo inicial de modelos, años, intervalos, actividades y precios para una sola agencia de prueba.
 5. Verificar manualmente la información vigente de la fuente Mazda y documentar fecha de consulta.
 6. Definir política de actualización y caducidad de precios.
 7. Definir campos obligatorios mínimos para cada intención conversacional.
-8. Diseñar el esquema de tablas y políticas de acceso de Supabase, incluyendo estado de verificación de refacciones, identidad del asesor, observaciones y eventos de auditoría.
+8. Diseñar el esquema de tablas y políticas RLS de Supabase, incluyendo identidad autenticada del asesor, roles/permisos, observaciones y eventos de auditoría.
 9. Definir contrato JSON definitivo y códigos de error de ambas APIs.
 10. Seleccionar el canal de notificación y documentar límites del plan gratuito de Gemini y demás servicios.
 
