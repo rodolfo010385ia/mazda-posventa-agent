@@ -65,15 +65,44 @@ La política de autorización depende del tipo de mantenimiento:
 **Mantenimiento correctivo**
 - El asistente recopila los síntomas y datos del vehículo y realiza una clasificación preliminar, sin emitir diagnóstico definitivo.
 - Puede consultar disponibilidad de horarios como referencia, pero no confirma la cita de forma autónoma.
-- La solicitud/cita se registra con estado `pending_parts_verification` (pendiente de verificación de refacciones).
-- Un asesor debe verificar la disponibilidad de las refacciones necesarias y autorizar expresamente que continúe el agendamiento.
-- Después de la autorización, el flujo podrá confirmar la cita y notificar al cliente. Si las refacciones no están disponibles, el caso permanece pendiente o se reprograma según la decisión del asesor.
+- La solicitud/cita se registra internamente con estado `pending_parts_verification`; en las interfaces para cliente y asesor se mostrará como **Pendiente de verificar refacciones**.
+- Un asesor debe verificar la disponibilidad de las refacciones necesarias. Si están disponibles, la solicitud pasa a `pending_approval` (**Pendiente de autorización del asesor**); el asesor debe autorizar expresamente que continúe el agendamiento.
+- Si el asesor confirma que las refacciones no están disponibles, la solicitud pasa a `parts_unavailable` (**Refacciones no disponibles**) y permanece abierta para seguimiento.
+- Si posteriormente las refacciones están disponibles, el asesor podrá cambiar el estado de `parts_unavailable` a `pending_approval`. La cita solo podrá pasar a `confirmed` (**Cita confirmada**) después de la autorización expresa del asesor y de validar nuevamente la disponibilidad del horario.
+- El cliente y el asesor verán etiquetas y mensajes en español; los códigos internos en inglés no se mostrarán en las interfaces.
 
 **Excepción de seguridad**
 - Síntomas críticos (por ejemplo, relacionados con frenos o dirección) generan una alerta prioritaria y requieren atención humana, independientemente de que la solicitud se haya iniciado como preventiva o correctiva.
 - El asistente no autoriza reparaciones ni recomienda continuar conduciendo ante indicios de riesgo.
 
 El prototipo utilizará agenda simulada y no se conectará con agendas reales de distribuidores.
+
+### 3.4 Modelo de estados de solicitudes y citas
+
+El sistema almacenará códigos internos estables (en inglés) para facilitar la lógica de n8n, las APIs y Supabase. Las interfaces del cliente y del asesor mostrarán exclusivamente etiquetas y explicaciones en español. No se expondrán los códigos técnicos en pantalla.
+
+| Código interno | Estado visible en español | Significado y regla |
+|---|---|---|
+| `draft` | En captura | Solicitud en proceso de captura y validación. |
+| `pending_parts_verification` | Pendiente de verificar refacciones | Solicitud correctiva en espera de revisión del asesor. |
+| `parts_unavailable` | Refacciones no disponibles | El asesor confirmó que no hay refacciones; la solicitud permanece abierta para seguimiento. |
+| `pending_approval` | Pendiente de autorización del asesor | Refacciones disponibles; falta autorización expresa para continuar. |
+| `confirmed` | Cita confirmada | Horario reservado y confirmación registrada. |
+| `rejected` | Solicitud no autorizada | El asesor decidió no continuar con la solicitud. |
+| `cancelled` | Solicitud cancelada | La solicitud o cita fue cancelada por un actor autorizado. |
+| `completed` | Servicio concluido | El asesor registró que el servicio terminó. |
+
+Transiciones principales permitidas:
+
+- Preventivo: `draft` → `confirmed`, únicamente con datos válidos, servicio identificado y disponibilidad confirmada.
+- Correctivo: `draft` → `pending_parts_verification` → `pending_approval` → `confirmed`.
+- Si no hay refacciones: `pending_parts_verification` → `parts_unavailable`.
+- Si posteriormente hay refacciones: `parts_unavailable` → `pending_approval` → `confirmed`, siempre con autorización expresa del asesor.
+- Desde estados activos, una cancelación o rechazo solo se permitirá mediante una acción autorizada y quedará registrada.
+- `confirmed` → `completed` únicamente cuando el asesor registre la conclusión del servicio.
+
+n8n validará cada transición contra una lista permitida. Gemini no podrá modificar estados directamente. Cada cambio deberá registrar estado anterior y nuevo, fecha/hora, actor responsable y motivo. Una falla de API o de disponibilidad nunca deberá producir una confirmación aparente. Los síntomas críticos de seguridad se escalarán a atención humana independientemente del estado de la solicitud.
+
 
 ## 4. Datos de entrada observados en el proceso de agendamiento
 
@@ -195,7 +224,9 @@ Los nombres y tipos definitivos se establecerán en el contrato JSON después de
 - Registrar errores sin incluir datos personales ni secretos.
 - Implementar idempotencia para evitar duplicar registros o notificaciones ante reintentos.
 - Permitir confirmación automática únicamente para mantenimiento preventivo cuando los datos sean válidos y exista disponibilidad.
-- Mantener las citas correctivas en `pending_parts_verification` hasta que un asesor verifique refacciones y autorice expresamente la continuación.
+- Mantener las solicitudes correctivas en `pending_parts_verification` hasta que un asesor verifique refacciones; si están disponibles, exigir autorización expresa antes de confirmar.
+- Si no hay refacciones, usar `parts_unavailable` y mantener la solicitud abierta; permitir reingreso a `pending_approval` cuando el asesor confirme disponibilidad posterior.
+- Mostrar todos los estados en español en las interfaces del cliente y asesor, conservando los códigos internos en inglés solo para lógica y persistencia.
 - Registrar quién autorizó, cuándo y el resultado de la verificación de refacciones.
 - Derivar inmediatamente los síntomas críticos a revisión humana, sin importar el tipo de mantenimiento.
 
@@ -203,7 +234,7 @@ Los nombres y tipos definitivos se establecerán en el contrato JSON después de
 
 1. Confirmar el mecanismo de aprobación: Slack u otra alternativa accesible en plan gratuito.
 2. Definir los criterios exactos de validación para confirmar automáticamente citas preventivas (campos obligatorios, catálogo vigente, disponibilidad, idempotencia y tratamiento de errores).
-3. Definir los estados y transiciones de las citas correctivas, incluida la verificación de refacciones y la autorización del asesor.
+3. Implementar y probar el modelo de estados y sus transiciones, incluida la verificación de refacciones, la autorización del asesor y las etiquetas visibles en español.
 4. Definir catálogo inicial de modelos, años, intervalos, actividades y precios para una sola agencia de prueba.
 5. Verificar manualmente la información vigente de la fuente Mazda y documentar fecha de consulta.
 6. Definir política de actualización y caducidad de precios.
