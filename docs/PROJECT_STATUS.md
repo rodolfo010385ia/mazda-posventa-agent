@@ -24,7 +24,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 | IA | Gemini vía Google AI Studio, plan gratuito |
 | API 1 | Disponibilidad de citas simulada |
 | API 2 | Consulta de catálogo de mantenimiento preventivo |
-| Aprobación humana | Slack o alternativa equivalente; pendiente validar |
+| Aprobación humana | Vista web interna del asesor; Slack queda como posible notificación auxiliar, pendiente validar |
 | Persistencia | Supabase |
 | Auxiliares | Python; Apps Script solo si se justifica |
 | Versionamiento | Git + GitHub, ramas por feature y Pull Requests |
@@ -70,6 +70,9 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Bot de Telegram funcional.
 - [ ] Workflow n8n funcional.
 - [ ] Integración Gemini probada.
+- [ ] Vista interna del asesor para revisión de refacciones, observaciones y autorización.
+- [ ] Autenticación y permisos del asesor definidos e implementados.
+- [ ] Auditoría de acciones del asesor implementada.
 - [ ] Aprobación humana probada de extremo a extremo.
 - [ ] Matriz de pruebas V1/V2 y evidencias.
 
@@ -84,6 +87,8 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Se creó `docs/01-diseno-funcional.md` como borrador. Se documentaron límites de prototipo, datos de entrada, arquitectura propuesta, contratos conceptuales, controles y decisiones pendientes.
 - Se acordó una política diferenciada de autorización: las citas preventivas podrán confirmarse automáticamente si los datos son válidos y existe disponibilidad; las solicitudes correctivas requieren verificación de refacciones y autorización expresa del asesor.
 - Se definió el modelo inicial de estados: códigos internos en inglés y etiquetas visibles en español para cliente y asesor. Si las refacciones no están disponibles, la solicitud pasa a `parts_unavailable` y permanece abierta; si posteriormente están disponibles, pasa a `pending_approval` y solo después de la autorización del asesor puede llegar a `confirmed`.
+- Se diseñó la vista interna del asesor: bandeja de solicitudes, detalle con datos y trazabilidad, acciones condicionadas por estado, observaciones obligatorias para marcar refacciones no disponibles o rechazar, y auditoría de identidad/fecha/acción.
+- Se estableció que la autorización debe ser explícita y que n8n debe revalidar la disponibilidad del horario antes de confirmar. La autenticación y los permisos del asesor quedan pendientes de diseño técnico.
 - Los síntomas críticos de seguridad generan una alerta prioritaria y requieren revisión humana, independientemente del tipo de mantenimiento.
 - No se ha implementado ni probado ningún componente funcional de la Fase 1.
 
@@ -98,6 +103,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Definir mecanismo de autorización humana para mantenimiento correctivo (Slack u otra alternativa accesible).
 - Definir criterios técnicos y validaciones para la confirmación automática de mantenimiento preventivo.
 - Implementar y probar las transiciones de estados, incluyendo `parts_unavailable` → `pending_approval` → `confirmed`, con etiquetas visibles en español.
+- Definir autenticación del asesor, permisos, campos de observación y retención de auditoría.
 - Definir estados, responsables y transiciones del proceso de verificación de refacciones en mantenimiento correctivo.
 - Validar el catálogo y los precios vigentes del distribuidor de referencia.
 - Definir campos obligatorios por intención, contrato JSON definitivo y esquema/políticas de Supabase.
