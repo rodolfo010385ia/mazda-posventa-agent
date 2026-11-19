@@ -62,6 +62,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 ## Desarrollo funcional — aún no implementado ni probado
 - [x] Diseño lógico de tablas y relaciones documentado en `docs/02-modelo-datos-supabase.md`; nombres sin sufijo `_demo`.
 - [x] Dataset SQL sintético de 96 concesionarias (3 por entidad federativa), horarios semanales y espacios móviles de 14 días en `supabase/seed/02-concesionarias-horarios-sinteticos.sql` (pendiente ejecución y validación en Supabase).
+- [x] Migración inicial `supabase/migrations/20261119000100_initial_schema.sql` con 11 tablas, claves foráneas, restricciones, índices y RLS activado sin políticas públicas (pendiente ejecución y pruebas en Supabase).
 - [ ] Contrato JSON definitivo para las dos APIs y los canales.
 - [ ] Implementar el modelo de estados con códigos internos y etiquetas visibles en español; validar transiciones y auditoría.
 - [ ] Catálogo de mantenimiento cargado y validado.
@@ -79,6 +80,12 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Matriz de pruebas V1/V2 y evidencias.
 
 ## Registro de actividad
+
+### 2026-11-19 — Migración inicial de esquema Supabase
+- Se creó `supabase/migrations/20261119000100_initial_schema.sql` con las 11 tablas del modelo, relaciones, restricciones de datos, índices y RLS activado.
+- No se agregaron políticas de lectura/escritura para `anon` o `authenticated`; el acceso queda denegado por defecto hasta definir y probar permisos por rol.
+- Se corrigió el seed para que los domingos guarden horas nulas y cumplan la restricción de horario cerrado.
+- La migración y el seed están versionados, pero no han sido ejecutados en Supabase.
 
 ### 2026-11-19 — Ajuste de modelo y catálogo territorial sintético
 - Se acordó eliminar el sufijo `_demo` de todos los nombres de tablas; las tablas de clientes, vehículos y citas quedan como `customers`, `vehicles` y `appointments`.
@@ -120,7 +127,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Definir actualización/caducidad de precios y manejo de respuestas sin datos o ambiguas.
 
 ## Siguiente tarea
-Crear/validar la migración SQL del esquema (incluida `dealer_business_hours`), ejecutar el seed sintético y comprobar conteos/horarios en Supabase; después definir el contrato JSON definitivo de las dos APIs. No iniciar integraciones productivas ni afirmar resultados no medidos.
+Revisar la migración y ejecutar pruebas estáticas; crear el proyecto Supabase de desarrollo, ejecutar la migración, configurar políticas RLS y Auth; después ejecutar el seed sintético y comprobar conteos/horarios. No iniciar integraciones productivas ni afirmar resultados no medidos.
 
 
 ### 2026-11-19 — Diseño del modelo de datos Supabase
