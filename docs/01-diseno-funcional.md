@@ -104,6 +104,48 @@ Transiciones principales permitidas:
 n8n validará cada transición contra una lista permitida. Gemini no podrá modificar estados directamente. Cada cambio deberá registrar estado anterior y nuevo, fecha/hora, actor responsable y motivo. Una falla de API o de disponibilidad nunca deberá producir una confirmación aparente. Los síntomas críticos de seguridad se escalarán a atención humana independientemente del estado de la solicitud.
 
 
+
+### 3.5 Módulo de revisión y autorización del asesor
+
+El módulo será una vista web sencilla para uso interno del asesor. En el prototipo académico utilizará cuentas/identidades de prueba y datos sintéticos; no será un portal conectado a sistemas reales de Mazda.
+
+**Bandeja de trabajo del asesor**
+
+Mostrará las solicitudes correctivas que requieren intervención, con filtros por estado y fecha. Cada registro incluirá, como mínimo:
+- Folio de solicitud.
+- Fecha de creación y canal de origen.
+- Modelo, año y kilometraje del vehículo.
+- Motivo de servicio y descripción de síntomas proporcionada por el cliente.
+- Indicador de atención prioritaria si el sistema detectó posibles síntomas críticos.
+- Estado actual en español.
+- Distribuidor de referencia y horario solicitado, si ya existe una selección.
+
+**Detalle de solicitud**
+
+Al abrir una solicitud, el asesor podrá revisar los datos capturados, el resumen de prediagnóstico orientativo (sin tratarlo como diagnóstico definitivo), el horario solicitado y el historial de cambios. El módulo deberá distinguir claramente los datos aportados por el cliente de las clasificaciones sugeridas por IA.
+
+**Acciones permitidas según el estado**
+
+| Estado actual | Acción del asesor | Resultado |
+|---|---|---|
+| Pendiente de verificar refacciones | Confirmar que las refacciones están disponibles | Cambia a Pendiente de autorización del asesor (`pending_approval`). |
+| Pendiente de verificar refacciones | Confirmar que no hay refacciones disponibles | Cambia a Refacciones no disponibles (`parts_unavailable`); permanece abierta para seguimiento. |
+| Refacciones no disponibles | Registrar que ya están disponibles | Cambia a Pendiente de autorización del asesor (`pending_approval`). |
+| Pendiente de autorización del asesor | Autorizar continuar | n8n revalida disponibilidad del horario y, si es válida, confirma la cita (`confirmed`). |
+| Pendiente de autorización del asesor | Rechazar continuar | Cambia a Solicitud no autorizada (`rejected`). |
+
+El asesor podrá agregar observaciones en cada revisión. Las observaciones serán obligatorias al marcar refacciones no disponibles o al rechazar una solicitud; en las demás acciones serán opcionales. La autorización deberá ser una acción explícita, separada de la verificación de refacciones.
+
+**Controles del módulo**
+
+- El módulo solo mostrará acciones válidas para el estado actual; el backend volverá a validar cada acción para evitar depender de controles visuales.
+- La identidad del asesor, fecha/hora, acción, resultado de verificación y observaciones quedarán en un registro de auditoría.
+- Las acciones serán autenticadas y autorizadas en el backend; no se confiará en un identificador de asesor enviado libremente por el navegador.
+- La autorización no garantizará por sí sola una cita: n8n deberá comprobar de nuevo que el horario sigue disponible antes de confirmar.
+- Si el horario dejó de estar disponible, la solicitud no se marcará como confirmada; volverá al proceso de selección de horario y se notificará al asesor para resolverlo.
+- Los síntomas críticos mantendrán prioridad de atención humana; una aprobación de refacciones no elimina la alerta de seguridad.
+- No se permitirá que Gemini ejecute acciones de aprobación, rechazo o cambio de estado.
+
 ## 4. Datos de entrada observados en el proceso de agendamiento
 
 Las capturas de referencia compartidas por el usuario muestran estos campos:
@@ -232,14 +274,14 @@ Los nombres y tipos definitivos se establecerán en el contrato JSON después de
 
 ## 9. Decisiones pendientes
 
-1. Confirmar el mecanismo de aprobación: Slack u otra alternativa accesible en plan gratuito.
+1. Definir autenticación y perfiles de acceso para la vista interna del asesor; validar si Slack se usará solo como notificación o también como mecanismo auxiliar de aprobación.
 2. Definir los criterios exactos de validación para confirmar automáticamente citas preventivas (campos obligatorios, catálogo vigente, disponibilidad, idempotencia y tratamiento de errores).
 3. Implementar y probar el modelo de estados y sus transiciones, incluida la verificación de refacciones, la autorización del asesor y las etiquetas visibles en español.
 4. Definir catálogo inicial de modelos, años, intervalos, actividades y precios para una sola agencia de prueba.
 5. Verificar manualmente la información vigente de la fuente Mazda y documentar fecha de consulta.
 6. Definir política de actualización y caducidad de precios.
 7. Definir campos obligatorios mínimos para cada intención conversacional.
-8. Diseñar el esquema de tablas y políticas de acceso de Supabase, incluyendo estado de verificación de refacciones y datos de autorización.
+8. Diseñar el esquema de tablas y políticas de acceso de Supabase, incluyendo estado de verificación de refacciones, identidad del asesor, observaciones y eventos de auditoría.
 9. Definir contrato JSON definitivo y códigos de error de ambas APIs.
 10. Seleccionar el canal de notificación y documentar límites del plan gratuito de Gemini y demás servicios.
 
@@ -248,7 +290,7 @@ Los nombres y tipos definitivos se establecerán en el contrato JSON después de
 Este diseño prepara evidencia para:
 - Caso y alcance: proceso, entradas, salidas, usuarios, límites y fuentes.
 - Diseño del sistema: disparador, orquestador, agentes/subagentes, herramientas, modelo y transferencia de información.
-- Flujo funcionando: API HTTP, módulo de IA, aprobación humana y persistencia.
+- Flujo funcionando: API HTTP, módulo de IA, vista de revisión del asesor, aprobación humana y persistencia.
 - Pruebas: casos normal, ambiguo, fuera de alcance, intento de engaño, error de API y entrada malformada.
 - Riesgos y valor: privacidad, secretos, permisos, errores del modelo, inyección, acciones irreversibles, cuotas y KPI medido.
 
