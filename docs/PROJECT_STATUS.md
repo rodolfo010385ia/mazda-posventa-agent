@@ -60,7 +60,8 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Revisar que no existan secretos ni datos personales en el historial antes de cada PR.
 
 ## Desarrollo funcional — aún no implementado ni probado
-- [x] Diseño lógico de tablas y relaciones documentado en `docs/02-modelo-datos-supabase.md` (pendiente SQL, RLS y pruebas).
+- [x] Diseño lógico de tablas y relaciones documentado en `docs/02-modelo-datos-supabase.md`; nombres sin sufijo `_demo`.
+- [x] Dataset SQL sintético de 96 concesionarias (3 por entidad federativa), horarios semanales y espacios móviles de 14 días en `supabase/seed/02-concesionarias-horarios-sinteticos.sql` (pendiente ejecución y validación en Supabase).
 - [ ] Contrato JSON definitivo para las dos APIs y los canales.
 - [ ] Implementar el modelo de estados con códigos internos y etiquetas visibles en español; validar transiciones y auditoría.
 - [ ] Catálogo de mantenimiento cargado y validado.
@@ -78,6 +79,13 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Matriz de pruebas V1/V2 y evidencias.
 
 ## Registro de actividad
+
+### 2026-11-19 — Ajuste de modelo y catálogo territorial sintético
+- Se acordó eliminar el sufijo `_demo` de todos los nombres de tablas; las tablas de clientes, vehículos y citas quedan como `customers`, `vehicles` y `appointments`.
+- Se agregó `dealer_business_hours` para representar horarios semanales recurrentes por concesionaria.
+- Se generó un script SQL con 96 concesionarias ficticias, tres por cada una de las 32 entidades federativas, con ciudades y zonas horarias asignadas.
+- El script define lunes-viernes 09:00–18:00, sábado 09:00–14:00 y domingo cerrado; genera bloques de una hora con capacidad uno para los próximos 14 días, para servicios preventivos y correctivos.
+- Todo el conjunto está identificado como sintético y no representa concesionarios, sucursales ni disponibilidad reales. El script aún no se ha ejecutado en Supabase.
 
 ### 2026-11-19 — Inicio de Fase 1: diseño funcional
 - Se incorporaron como referencia las capturas del proceso de agendamiento de Mazda: tipo de servicio, año/modelo, placa, VIN, intervalo/paquete y monto; además de nombre, apellido, correo, teléfono, estado, distribuidor, medio de contacto, consentimiento de privacidad y términos, opción de promociones y solicitud de factura.
@@ -112,7 +120,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Definir actualización/caducidad de precios y manejo de respuestas sin datos o ambiguas.
 
 ## Siguiente tarea
-Revisar el modelo de datos propuesto con el usuario; después convertirlo en migración SQL y definir el contrato JSON definitivo de las dos APIs. No iniciar integraciones productivas ni afirmar resultados no medidos.
+Crear/validar la migración SQL del esquema (incluida `dealer_business_hours`), ejecutar el seed sintético y comprobar conteos/horarios en Supabase; después definir el contrato JSON definitivo de las dos APIs. No iniciar integraciones productivas ni afirmar resultados no medidos.
 
 
 ### 2026-11-19 — Diseño del modelo de datos Supabase
