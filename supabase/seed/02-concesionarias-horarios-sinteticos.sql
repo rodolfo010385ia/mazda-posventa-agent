@@ -102,6 +102,10 @@ VALUES
 ('SYN-096', 'Concesionaria ficticia 096 — NO REAL', 'Zacatecas', 'Guadalupe', 'America/Mexico_City', true)
 ON CONFLICT (code) DO UPDATE SET name=EXCLUDED.name, state=EXCLUDED.state, city=EXCLUDED.city, timezone=EXCLUDED.timezone, is_active=true;
 
+-- Evita duplicar horarios recurrentes al ejecutar nuevamente el seed.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_dealer_business_hours_dealer_weekday_valid_from
+ON public.dealer_business_hours (dealer_id, weekday, valid_from);
+
 -- Domingo cerrado; lunes-viernes 09:00-18:00; sábado 09:00-14:00.
 INSERT INTO public.dealer_business_hours (dealer_id, weekday, opens_at, closes_at, is_closed, valid_from)
 SELECT d.id, wd,
@@ -111,7 +115,7 @@ SELECT d.id, wd,
 FROM public.dealers d
 CROSS JOIN generate_series(0,6) AS wd
 WHERE d.code LIKE 'SYN-%'
-ON CONFLICT DO NOTHING;
+ON CONFLICT (dealer_id, weekday, valid_from) DO UPDATE SET opens_at=EXCLUDED.opens_at, closes_at=EXCLUDED.closes_at, is_closed=EXCLUDED.is_closed;
 
 -- Slots de una hora, capacidad uno, para los próximos 14 días.
 -- Se generan para preventivo y correctivo; la zona horaria del distribuidor convierte el horario local a timestamptz.
