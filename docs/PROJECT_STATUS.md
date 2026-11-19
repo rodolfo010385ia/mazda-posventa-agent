@@ -8,32 +8,36 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-18.
-- Rama de trabajo documental actual: `docs/project-governance`.
+- Última actualización: 2026-11-19.
+- Rama de trabajo documental: `docs/phase-1-functional-design`.
 
 ## Fase actual
-**Fase 0 — Preparación, gobierno del repositorio y control de versiones.**
+**Fase 1 — Diseño funcional y arquitectura.**
 
-Estado: en progreso. El repositorio remoto existe y cuenta con README, .gitignore, estructura inicial, hoja de ruta y decisiones técnicas. Se está incorporando la guía compartida para agentes y el mecanismo de seguimiento del avance.
+Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-diseno-funcional.md`. Aún no se han implementado ni probado workflows, APIs, chatbot o persistencia.
 
-## Arquitectura acordada
-| Componente | Decisión |
+## Arquitectura propuesta
+| Componente | Decisión / estado |
 |---|---|
 | Canales | Portal web HTML + Telegram |
 | Orquestación | n8n local |
 | IA | Gemini vía Google AI Studio, plan gratuito |
-| Aprobación humana | Slack |
+| API 1 | Disponibilidad de citas simulada |
+| API 2 | Consulta de catálogo de mantenimiento preventivo |
+| Aprobación humana | Slack o alternativa equivalente; pendiente validar |
 | Persistencia | Supabase |
-| Auxiliares | Python y Google Apps Script, si se justifican |
+| Auxiliares | Python; Apps Script solo si se justifica |
 | Versionamiento | Git + GitHub, ramas por feature y Pull Requests |
 
 ## Alcance y restricciones vigentes
-- Prototipo académico, no integración oficial con Mazda ni con sistemas productivos.
+- Prototipo académico, sin integración oficial con Mazda ni con sistemas productivos.
 - Usar únicamente datos sintéticos.
 - No emitir diagnósticos mecánicos definitivos.
 - Escalar síntomas críticos a una persona.
-- Aprobación humana en Slack antes de confirmar citas o ejecutar acciones sensibles.
+- Mantener aprobación humana antes de confirmar citas en el prototipo.
 - No subir secretos ni credenciales al repositorio.
+- Los precios y condiciones del catálogo deben llevar fuente y fecha de consulta; sujetos a confirmación del distribuidor.
+- Las cifras económicas del caso de negocio son referencias/supuestos por validar, no resultados medidos por el prototipo.
 
 ## Hechos comprobados en GitHub
 - [x] El repositorio remoto está disponible en la URL indicada.
@@ -41,42 +45,55 @@ Estado: en progreso. El repositorio remoto existe y cuenta con README, .gitignor
 - [x] README documenta arquitectura, alcance y estructura.
 - [x] Existe `.gitignore` con exclusiones para secretos y archivos locales.
 - [x] Existe `docs/ROADMAP.md` y `docs/DECISIONES_TECNICAS.md`.
-- [x] Se creó la rama `docs/project-governance` desde `main`.
+- [x] PR #1 de gobierno documental fue integrado a `main` mediante merge commit `b081bcd`.
+- [x] El usuario verificó localmente la rama `main`, sincronizada con `origin/main`, y árbol limpio.
+- [x] Se creó la rama `docs/phase-1-functional-design` a partir de `main`.
+- [x] Se agregó `docs/01-diseno-funcional.md` como borrador inicial en la rama de trabajo.
 
 ## Pendiente de validar en el equipo local
-- [x] Repositorio clonado/sincronizado en el Mac Intel.
-- [x] `git status` limpio antes de comenzar una tarea.
-- [x] Confirmar que los archivos locales coinciden con GitHub (rama `docs/project-governance` sincronizada con `origin/docs/project-governance`).
-- [ ] Revisar que no existan secretos ni datos personales en el historial.
-- [ ] Revisar e integrar los documentos de gobierno en el Pull Request #1 hacia `main`.
+- [ ] Cambiar a `docs/phase-1-functional-design` y sincronizarla en el Mac.
+- [ ] Revisar el contenido del diseño funcional.
+- [ ] Confirmar si el catálogo inicial se limitará a Mazda Zapata Querétaro.
+- [ ] Validar manualmente los intervalos, actividades y precios publicados en la fuente Mazda.
+- [ ] Revisar que no existan secretos ni datos personales en el historial antes de cada PR.
 
-## Desarrollo funcional
-Aún no se registra como implementado ni probado en esta bitácora:
+## Desarrollo funcional — aún no implementado ni probado
 - [ ] Esquema de tablas y políticas de Supabase.
-- [ ] Contrato JSON común para web y Telegram.
+- [ ] Contrato JSON definitivo para las dos APIs y los canales.
+- [ ] Catálogo de mantenimiento cargado y validado.
+- [ ] API de disponibilidad simulada.
+- [ ] API de consulta de mantenimiento.
 - [ ] Portal web funcional.
 - [ ] Bot de Telegram funcional.
 - [ ] Workflow n8n funcional.
 - [ ] Integración Gemini probada.
-- [ ] Aprobación Slack probada de extremo a extremo.
+- [ ] Aprobación humana probada de extremo a extremo.
 - [ ] Matriz de pruebas V1/V2 y evidencias.
 
 ## Registro de actividad
-### 2026-11-18 — Validación local y revisión documental (Fase 0)
-- Se verificó la rama activa `docs/project-governance` y su sincronización con `origin/docs/project-governance` (`0` adelante / `0` atrás).
-- Se validó `git status` limpio en el equipo local (macOS Intel `x86_64`) y la coincidencia de los 19 archivos versionados con GitHub.
-- Se ejecutó revisión de seguridad sobre archivos versionados, no rastreados e historial Git (4 commits): sin hallazgos de archivos `.env`, tokens, API keys ni credenciales.
-- Se verificó consistencia entre `AGENTS.md`, `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md` y `docs/DECISIONES_TECNICAS.md` sin contradicciones funcionales ni de arquitectura.
 
-### 2026-11-18 — Inicio de gobierno documental
-- Se revisó el README, la hoja de ruta, las decisiones técnicas y el .gitignore publicados en `main`.
-- Se confirmó la rama `main` y se creó `docs/project-governance`.
-- Se preparan `AGENTS.md`, este archivo de estado y la plantilla de Pull Request.
-- Pruebas funcionales de la solución: todavía no ejecutadas.
+### 2026-11-19 — Inicio de Fase 1: diseño funcional
+- Se incorporaron como referencia las capturas del proceso de agendamiento de Mazda: tipo de servicio, año/modelo, placa, VIN, intervalo/paquete y monto; además de nombre, apellido, correo, teléfono, estado, distribuidor, medio de contacto, consentimiento de privacidad y términos, opción de promociones y solicitud de factura.
+- Se acordaron tres capacidades funcionales para el prototipo: consulta de mantenimiento preventivo, prediagnóstico/clasificación de síntomas y gestión de citas.
+- Se incorporaron dos APIs propias/simuladas al diseño: (1) disponibilidad de citas y (2) consulta del catálogo de mantenimiento preventivo por modelo, año y kilometraje/tiempo.
+- Se tomó como fuente de referencia la página pública de Mazda Zapata Querétaro: https://www.mazda.mx/distribuidores/mazda-zapata-queretaro/servicios/servicios-y-mantenimiento
+- No se confirmó una API pública oficial de Mazda; el diseño propone un catálogo propio en Supabase alimentado con información pública verificada, con fuente y fecha de actualización.
+- Se creó `docs/01-diseno-funcional.md` como borrador. Se documentaron límites de prototipo, datos de entrada, arquitectura propuesta, contratos conceptuales, controles y decisiones pendientes.
+- No se ha implementado ni probado ningún componente funcional de la Fase 1.
 
-## Bloqueos
-- Ningún bloqueo técnico registrado.
-- Pendiente completar la revisión e integración del Pull Request #1 hacia `main`.
+### 2026-11-18 — Cierre de Fase 0 y gobierno documental
+- Se verificó la rama `docs/project-governance` y su sincronización con su rama remota (0 adelante / 0 atrás).
+- Se validó `git status` limpio en el equipo local (macOS Intel x86_64).
+- Se integró PR #1 a `main`; merge commit: `b081bcd`.
+- Se conservaron los commits de gobierno documental: `AGENTS.md`, `docs/PROJECT_STATUS.md` y `.github/PULL_REQUEST_TEMPLATE.md`.
+- Se estableció español como idioma oficial de documentación y comunicación del proyecto.
 
-## Siguiente tarea autorizada
-Revisar los documentos de gobierno en la rama `docs/project-governance`, completar la validación local y abrir un Pull Request hacia `main`. No iniciar todavía integraciones funcionales hasta cerrar la preparación del repositorio.
+## Bloqueos y decisiones pendientes
+- Definir mecanismo de aprobación humana (Slack u otra alternativa accesible).
+- Confirmar política de aprobación para la cita normal; por ahora, el prototipo exige aprobación humana antes de confirmar.
+- Validar el catálogo y los precios vigentes del distribuidor de referencia.
+- Definir campos obligatorios por intención, contrato JSON definitivo y esquema/políticas de Supabase.
+- Definir actualización/caducidad de precios y manejo de respuestas sin datos o ambiguas.
+
+## Siguiente tarea
+Revisar con el usuario el borrador `docs/01-diseno-funcional.md`; después definir el catálogo inicial y el contrato JSON de las dos APIs. No iniciar integraciones productivas ni afirmar resultados no medidos.
