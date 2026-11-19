@@ -60,7 +60,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Revisar que no existan secretos ni datos personales en el historial antes de cada PR.
 
 ## Desarrollo funcional — aún no implementado ni probado
-- [ ] Esquema de tablas y políticas de Supabase.
+- [x] Diseño lógico de tablas y relaciones documentado en `docs/02-modelo-datos-supabase.md` (pendiente SQL, RLS y pruebas).
 - [ ] Contrato JSON definitivo para las dos APIs y los canales.
 - [ ] Implementar el modelo de estados con códigos internos y etiquetas visibles en español; validar transiciones y auditoría.
 - [ ] Catálogo de mantenimiento cargado y validado.
@@ -112,4 +112,12 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Definir actualización/caducidad de precios y manejo de respuestas sin datos o ambiguas.
 
 ## Siguiente tarea
-Revisar con el usuario el borrador `docs/01-diseno-funcional.md`; después definir el catálogo inicial y el contrato JSON de las dos APIs. No iniciar integraciones productivas ni afirmar resultados no medidos.
+Revisar el modelo de datos propuesto con el usuario; después convertirlo en migración SQL y definir el contrato JSON definitivo de las dos APIs. No iniciar integraciones productivas ni afirmar resultados no medidos.
+
+
+### 2026-11-19 — Diseño del modelo de datos Supabase
+- Se documentó el modelo lógico inicial en `docs/02-modelo-datos-supabase.md`.
+- Se definieron entidades para distribuidores, perfiles de asesores vinculados a Supabase Auth, clientes y vehículos sintéticos, catálogo preventivo, solicitudes, horarios simulados, citas, eventos de autorización y errores.
+- Se definieron relaciones, campos principales, estados y eventos válidos, restricciones, índices recomendados y controles de idempotencia/concurrencia.
+- Se estableció como objetivo RLS con denegación por defecto, acceso de asesor limitado a su distribuidor y operaciones de cambio de estado/reserva exclusivamente por backend transaccional.
+- Se aclaró que el documento es diseño, no implementación: no se ha creado proyecto/tablas en Supabase ni se han desplegado políticas RLS.
