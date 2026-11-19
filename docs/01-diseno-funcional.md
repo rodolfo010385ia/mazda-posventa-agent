@@ -284,7 +284,7 @@ Los nombres y tipos definitivos se establecerán en el contrato JSON después de
 5. Verificar manualmente la información vigente de la fuente Mazda y documentar fecha de consulta.
 6. Definir política de actualización y caducidad de precios.
 7. Definir campos obligatorios mínimos para cada intención conversacional.
-8. Diseñar el esquema de tablas y políticas RLS de Supabase, incluyendo identidad autenticada del asesor, roles/permisos, observaciones y eventos de auditoría.
+8. El diseño lógico de tablas, relaciones y objetivo de RLS está documentado en `docs/02-modelo-datos-supabase.md`; falta convertirlo en SQL, desplegarlo y probar permisos/políticas.
 9. Definir contrato JSON definitivo y códigos de error de ambas APIs.
 10. Seleccionar el canal de notificación y documentar límites del plan gratuito de Gemini y demás servicios.
 
