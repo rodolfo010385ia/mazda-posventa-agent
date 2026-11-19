@@ -19,14 +19,15 @@ Criterios:
 
 | Tabla | Propósito | Datos principales |
 |---|---|---|
-| `dealers` | Distribuidores de demostración | nombre, ubicación, zona horaria, activo |
+| `dealers` | Concesionarias ficticias para pruebas | nombre, ubicación, zona horaria, activo |
 | `advisor_profiles` | Perfil/rol interno vinculado a Auth | `user_id`, distribuidor, rol, activo |
-| `customers_demo` | Contacto ficticio del cliente | nombre, correo, teléfono, preferencias y consentimientos mínimos |
-| `vehicles_demo` | Vehículos ficticios | cliente, modelo, año, placa/VIN sintéticos, kilometraje |
+| `customers` | Contacto ficticio del cliente | nombre, correo, teléfono, preferencias y consentimientos mínimos |
+| `vehicles` | Vehículos ficticios | cliente, modelo, año, placa/VIN sintéticos, kilometraje |
 | `maintenance_catalog` | Paquetes preventivos | distribuidor, modelo/año, intervalos, actividades, precio, fuente y vigencia |
 | `service_requests` | Registro principal de cada solicitud | folio, cliente, vehículo, tipo, estado, síntomas, clasificación IA, prioridad |
+| `dealer_business_hours` | Horario semanal recurrente por concesionaria ficticia | día de semana, apertura, cierre, zona horaria, vigencia |
 | `availability_slots` | Horarios ficticios ofrecidos | distribuidor, inicio/fin, capacidad y disponibilidad |
-| `appointments_demo` | Reserva/resultado de agendamiento | solicitud, horario, estado, folio de cita |
+| `appointments` | Reserva/resultado de agendamiento | solicitud, horario, estado, folio de cita |
 | `approval_events` | Historial append-only de acciones humanas | solicitud, asesor, acción, estado anterior/nuevo, observaciones |
 | `error_logs` | Registro técnico de fallas | componente, código, request_id, mensaje saneado, fecha |
 
@@ -51,6 +52,17 @@ Criterios:
 - `is_active boolean not null default true`
 - `created_at timestamptz not null default now()`
 
+### `dealer_business_hours`
+- `id uuid primary key`
+- `dealer_id uuid not null references dealers(id)`
+- `weekday smallint not null check (weekday between 0 and 6)` — domingo = 0.
+- `opens_at time`, `closes_at time`
+- `is_closed boolean not null default false`
+- `valid_from date not null`, `valid_until date`
+- Restricción: si no está cerrado, `closes_at > opens_at`; unicidad por concesionaria, día y vigencia.
+
+Esta tabla representa el horario semanal de operación. Los espacios concretos consultables por el chatbot se generan en `availability_slots`, usando la zona horaria de cada concesionaria y una ventana móvil de 14 días. Los domingos se mantienen cerrados en el conjunto inicial. El prototipo usa bloques de una hora y capacidad inicial de una unidad por bloque; son parámetros de simulación, no tiempos oficiales de taller.
+
 ### `advisor_profiles`
 - `user_id uuid primary key references auth.users(id)`
 - `dealer_id uuid references dealers(id)`
@@ -61,7 +73,7 @@ Criterios:
 
 El alta de usuarios será administrativa; el cliente no podrá asignarse a sí mismo el rol. Para el alcance académico, el rol mínimo operativo es `advisor`; `admin` queda reservado para configuración.
 
-### `customers_demo`
+### `customers`
 - `id uuid primary key`
 - `first_name text not null`, `last_name text`
 - `email text`, `phone text`
@@ -73,9 +85,9 @@ El alta de usuarios será administrativa; el cliente no podrá asignarse a sí m
 
 No recopilar preferencias de marketing como condición para gestionar una cita. En el prototipo, usar exclusivamente datos ficticios.
 
-### `vehicles_demo`
+### `vehicles`
 - `id uuid primary key`
-- `customer_id uuid not null references customers_demo(id)`
+- `customer_id uuid not null references customers(id)`
 - `make text not null default 'Mazda'`
 - `model text not null`, `model_year smallint not null`
 - `plate_demo text`, `vin_demo text`
@@ -100,8 +112,8 @@ No inferir precios ni intervalos faltantes. Una coincidencia debe indicar si es 
 
 ### `service_requests`
 - `id uuid primary key`, `request_number text unique not null`
-- `customer_id uuid not null references customers_demo(id)`
-- `vehicle_id uuid not null references vehicles_demo(id)`
+- `customer_id uuid not null references customers(id)`
+- `vehicle_id uuid not null references vehicles(id)`
 - `dealer_id uuid not null references dealers(id)`
 - `service_type text not null check (service_type in ('preventive','corrective'))`
 - `status text not null check (status in ('draft','pending_parts_verification','parts_unavailable','pending_approval','confirmed','rejected','cancelled','completed'))`
@@ -130,7 +142,7 @@ El campo `status` solo podrá cambiar mediante operaciones de backend que valide
 
 La disponibilidad se considera válida solo después de verificar capacidad al momento de confirmar; no basta con una consulta anterior.
 
-### `appointments_demo`
+### `appointments`
 - `id uuid primary key`
 - `request_id uuid not null references service_requests(id)`
 - `slot_id uuid not null references availability_slots(id)`
@@ -197,15 +209,30 @@ La alerta de seguridad es una condición paralela de prioridad y escalamiento; n
 ## 7. Índices y restricciones recomendadas
 
 - Índices en `service_requests(status, created_at)`, `service_requests(dealer_id, status)`, `service_requests(customer_id)`.
-- Índices en `vehicles_demo(customer_id)`, `maintenance_catalog(dealer_id, model, model_year_from, model_year_to)`.
-- Índices en `availability_slots(dealer_id, starts_at)`, `approval_events(request_id, created_at)`.
+- Índices en `vehicles(customer_id)`, `maintenance_catalog(dealer_id, model, model_year_from, model_year_to)`.
+- Índices en `availability_slots(dealer_id, starts_at)`, `dealer_business_hours(dealer_id, weekday)`, `approval_events(request_id, created_at)`.
 - `CHECK` para kilometraje no negativo, año razonable, rangos horarios y enumeraciones.
 - Restricciones únicas para folio, clave de idempotencia, código de cita y código de distribuidor.
 - Transacciones para reserva y confirmación; evitar sobre-reservas ante solicitudes concurrentes.
 
-## 8. Datos de demostración mínimos
+## 8. Datos sintéticos de concesionarias y horarios
 
-- Un distribuidor ficticio o de referencia claramente marcado como entorno de demostración.
+El conjunto inicial deberá incluir **al menos 3 concesionarias ficticias por cada una de las 32 entidades federativas (mínimo 96 registros)**. Cada registro tendrá identificador/código sintético, nombre inequívocamente ficticio, entidad, ciudad y zona horaria. No se usarán nombres, domicilios, teléfonos ni ubicaciones que aparenten corresponder a sucursales reales de Mazda.
+
+Reglas iniciales de horario simulado (uniformes para facilitar pruebas):
+- Lunes a viernes: 09:00–18:00, bloques de una hora.
+- Sábado: 09:00–14:00, bloques de una hora.
+- Domingo: cerrado.
+- Zona horaria local asignada a cada entidad/concesionaria; los instantes de `availability_slots` se almacenan como `timestamptz`.
+- Ventana móvil inicial: próximos 14 días; capacidad 1 por bloque.
+- Los espacios se generan como disponibles y se consumen al confirmar una reserva. La disponibilidad debe revalidarse transaccionalmente.
+
+Todos los registros, horarios y espacios se etiquetarán como sintéticos. No representan cobertura nacional, concesionarios reales, horarios oficiales ni disponibilidad efectiva. El dataset se almacenará en un script de carga independiente y reproducible; los registros reales no forman parte del prototipo.
+
+### Datos de demostración adicionales
+
+- Al menos 96 concesionarias ficticias: tres por cada entidad federativa, sin asociación con sucursales reales.
+- Horarios semanales sintéticos y espacios disponibles para los próximos 14 días, generados desde la zona horaria local.
 - Dos perfiles de asesor de prueba, creados mediante Supabase Auth y vinculados por `advisor_profiles`.
 - Clientes y vehículos totalmente ficticios.
 - Catálogo inicial reducido, con cada registro marcado con fuente y fecha real de verificación; no cargar precios/intervalos no confirmados.
