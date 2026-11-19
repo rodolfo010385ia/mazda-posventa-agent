@@ -44,11 +44,11 @@ Estado: en progreso. El repositorio remoto existe y cuenta con README, .gitignor
 - [x] Se creó la rama `docs/project-governance` desde `main`.
 
 ## Pendiente de validar en el equipo local
-- [ ] Repositorio clonado/sincronizado en el Mac Intel.
-- [ ] `git status` limpio antes de comenzar una tarea.
-- [ ] Confirmar que los archivos locales coinciden con GitHub.
+- [x] Repositorio clonado/sincronizado en el Mac Intel.
+- [x] `git status` limpio antes de comenzar una tarea.
+- [x] Confirmar que los archivos locales coinciden con GitHub (rama `docs/project-governance` sincronizada con `origin/docs/project-governance`).
 - [ ] Revisar que no existan secretos ni datos personales en el historial.
-- [ ] Incorporar y revisar los documentos de gobierno en un Pull Request.
+- [ ] Revisar e integrar los documentos de gobierno en el Pull Request #1 hacia `main`.
 
 ## Desarrollo funcional
 Aún no se registra como implementado ni probado en esta bitácora:
@@ -62,6 +62,12 @@ Aún no se registra como implementado ni probado en esta bitácora:
 - [ ] Matriz de pruebas V1/V2 y evidencias.
 
 ## Registro de actividad
+### 2026-11-18 — Validación local y revisión documental (Fase 0)
+- Se verificó la rama activa `docs/project-governance` y su sincronización con `origin/docs/project-governance` (`0` adelante / `0` atrás).
+- Se validó `git status` limpio en el equipo local (macOS Intel `x86_64`) y la coincidencia de los 19 archivos versionados con GitHub.
+- Se ejecutó revisión de seguridad sobre archivos versionados, no rastreados e historial Git (4 commits): sin hallazgos de archivos `.env`, tokens, API keys ni credenciales.
+- Se verificó consistencia entre `AGENTS.md`, `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md` y `docs/DECISIONES_TECNICAS.md` sin contradicciones funcionales ni de arquitectura.
+
 ### 2026-11-18 — Inicio de gobierno documental
 - Se revisó el README, la hoja de ruta, las decisiones técnicas y el .gitignore publicados en `main`.
 - Se confirmó la rama `main` y se creó `docs/project-governance`.
@@ -70,7 +76,7 @@ Aún no se registra como implementado ni probado en esta bitácora:
 
 ## Bloqueos
 - Ningún bloqueo técnico registrado.
-- Falta validar el entorno local de macOS Intel y completar el flujo de Pull Request.
+- Pendiente completar la revisión e integración del Pull Request #1 hacia `main`.
 
 ## Siguiente tarea autorizada
 Revisar los documentos de gobierno en la rama `docs/project-governance`, completar la validación local y abrir un Pull Request hacia `main`. No iniciar todavía integraciones funcionales hasta cerrar la preparación del repositorio.
