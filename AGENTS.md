@@ -49,6 +49,15 @@ No cambies una decisión confirmada sin explicar motivo, alternativas, costo/lim
 - No sobrescribir trabajo ajeno ni hacer force-push salvo autorización expresa.
 - Commits pequeños y descriptivos, preferentemente con prefijos `docs:`, `feat:`, `fix:`, `test:`, `chore:`.
 
+## Idioma y convenciones de comunicación
+- El idioma oficial de documentación y comunicación del proyecto es el español.
+- Toda documentación, instrucciones, comentarios de código, mensajes de commit, descripciones de Pull Request y registros de actividad deberán redactarse en español.
+- Los mensajes de commit deben ser breves, descriptivos y estar en español. Ejemplos: `docs: actualizar estado del proyecto`, `feat: agregar validación de solicitudes`, `fix: corregir manejo de errores`.
+- Se permiten nombres técnicos en inglés cuando sean convenciones propias de lenguajes, herramientas, bibliotecas, APIs, variables, funciones, endpoints o estructuras.
+- No traducir nombres oficiales de tecnologías, comandos ni identificadores técnicos.
+- Cuando una herramienta genere mensajes o salidas en inglés, se pueden conservar como evidencia, pero nuestras explicaciones y documentación deberán estar en español.
+- El reporte académico deberá redactarse en español y respetar los términos del formato y la rúbrica.
+
 ## Persistencia del avance
 Al iniciar una tarea, identifica en `docs/PROJECT_STATUS.md` el objetivo autorizado y su estado.
 Al terminar una funcionalidad o cambio relevante:
