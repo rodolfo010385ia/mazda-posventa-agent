@@ -1,0 +1,36 @@
+# Secretos y variables de entorno
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials/
+.n8n/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node / frontend tooling
+node_modules/
+dist/
+.cache/
+
+# Sistema operativo / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Archivos temporales y respaldos
+*.log
+*.tmp
+*.bak
+
+# Datos locales y exportaciones sensibles
+data/private/
+exports/private/
