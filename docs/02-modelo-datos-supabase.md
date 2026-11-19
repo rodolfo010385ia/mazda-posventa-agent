@@ -242,7 +242,7 @@ Todos los registros, horarios y espacios se etiquetarán como sintéticos. No re
 ## 9. Orden de implementación
 
 1. Crear proyecto Supabase de desarrollo y proteger credenciales.
-2. Crear tablas y restricciones; revisar nombres y tipos.
+2. Ejecutar la migración versionada `supabase/migrations/20261119000100_initial_schema.sql` en el proyecto de desarrollo; revisar tablas, restricciones, índices y RLS.
 3. Configurar Supabase Auth y perfiles de asesor.
 4. Activar RLS y probar acceso denegado por defecto.
 5. Implementar operaciones transaccionales de estado y reserva.
