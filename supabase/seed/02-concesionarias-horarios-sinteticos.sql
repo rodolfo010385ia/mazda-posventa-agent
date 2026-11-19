@@ -102,15 +102,11 @@ VALUES
 ('SYN-096', 'Concesionaria ficticia 096 — NO REAL', 'Zacatecas', 'Guadalupe', 'America/Mexico_City', true)
 ON CONFLICT (code) DO UPDATE SET name=EXCLUDED.name, state=EXCLUDED.state, city=EXCLUDED.city, timezone=EXCLUDED.timezone, is_active=true;
 
--- Evita duplicar horarios recurrentes al ejecutar nuevamente el seed.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_dealer_business_hours_dealer_weekday_valid_from
-ON public.dealer_business_hours (dealer_id, weekday, valid_from);
-
 -- Domingo cerrado; lunes-viernes 09:00-18:00; sábado 09:00-14:00.
 INSERT INTO public.dealer_business_hours (dealer_id, weekday, opens_at, closes_at, is_closed, valid_from)
 SELECT d.id, wd,
-       CASE WHEN wd = 6 THEN TIME '09:00' ELSE TIME '09:00' END,
-       CASE WHEN wd = 6 THEN TIME '14:00' ELSE TIME '18:00' END,
+       CASE WHEN wd = 0 THEN NULL ELSE TIME '09:00' END,
+       CASE WHEN wd = 0 THEN NULL WHEN wd = 6 THEN TIME '14:00' ELSE TIME '18:00' END,
        wd = 0, CURRENT_DATE
 FROM public.dealers d
 CROSS JOIN generate_series(0,6) AS wd
