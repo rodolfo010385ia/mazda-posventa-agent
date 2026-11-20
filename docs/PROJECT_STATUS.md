@@ -8,13 +8,13 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-20.
+- Última actualización: 2026-11-20 (revisión de estado Supabase y QA).
 - Rama de trabajo documental: `docs/phase-1-functional-design`.
 
 ## Fase actual
 **Fase 1 — Diseño funcional y arquitectura.**
 
-Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.md`), modelo de datos (`docs/02-modelo-datos-supabase.md`), migraciones `001`–`003` y seed sintético aplicados en Supabase remoto, migración `004` probada en local (`48/48` pgTAP) y aislamiento de lectura verificado con dos sesiones reales de Supabase Auth (`SYN-064` y `SYN-065`). Aún no se han implementado ni probado workflows n8n, APIs, chatbot, operaciones transaccionales de negocio ni reservas.
+Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.md`), modelo de datos (`docs/02-modelo-datos-supabase.md`), migraciones `001`–`004` aplicadas en Supabase remoto, seed sintético y pruebas de aislamiento de lectura con dos sesiones reales de Supabase Auth (`SYN-064` y `SYN-065`). La suite pgTAP local pasó 48/48 aserciones. La validación QA remota de solo lectura pasó 15 pruebas, no registró fallos y dejó 3 pruebas de escritura bloqueadas intencionalmente. Aún no se han implementado ni probado workflows n8n, APIs de negocio, chatbot, operaciones transaccionales ni reservas.
 
 ## Arquitectura propuesta
 | Componente | Decisión / estado |
@@ -54,15 +54,18 @@ Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.
 
 ## Entorno Supabase
 - Proyecto de desarrollo/pruebas: `mazda-posventa` (`kvhhrtvvtsiczdikdyqw`), región `us-east-2` (Ohio, EE. UU.).
-- La CLI local está instalada (`supabase` 3.2.0) y el proyecto remoto está vinculado; las migraciones `001`, `002` y `003` figuran aplicadas en remoto (`fig-09`).
+- La CLI local está instalada (`supabase` 3.2.0) y el proyecto remoto está vinculado; las migraciones `001`–`004` figuran aplicadas en remoto. La figura 09 acredita la sincronización histórica de 001–003; la lista de migraciones remotas confirmó posteriormente 001–004.
 - Se ejecutó `npx supabase db push --include-seed --remote`; el seed `02-concesionarias-horarios-sinteticos.sql` terminó sin errores y el usuario confirmó que hay registros visibles en `dealers`, `dealer_business_hours` y `availability_slots`.
 - Aunque Supabase muestra el entorno remoto como `production`, este proyecto se reserva para desarrollo y pruebas académicas con datos sintéticos. Se creará un proyecto Supabase separado para la versión estable que se compartirá con los docentes.
 - Se crearon dos usuarios Auth sintéticos con perfil activo `advisor`: `asesor.demo@example.com` (`SYN-064`) y `asesor.demo2@example.com` (`SYN-065`), ambos verificados con sesiones reales desde el HTML local (`error_logs` bloqueado con `403` / `42501` en ambos).
 - Migración `20261119000200_advisor_read_policies.sql` aplicada; RLS limita las lecturas al perfil/dealer del asesor. Se probaron claims simuladas en SQL Editor: 1 perfil, solo `SYN-064`, 7 horarios y 200 espacios.
-- Prueba anónima sobre `dealers`: 0 filas visibles. `authenticated` tiene SELECT en 10 tablas; `error_logs` queda sin SELECT. INSERT/UPDATE/DELETE están ausentes en seis tablas críticas verificadas.
-- Las migraciones `20261119000100`, `20261119000200` y `20261119000300` están aplicadas en Supabase remoto; la figura 09 documenta la sincronización de 001–003.
-- La migración `20261120000400_minimum_table_privileges.sql` está aplicada y probada en el entorno local (migraciones 001–004 y seed mediante `npx supabase db reset`); **no se ha confirmado su aplicación remota**.
+- Prueba anónima sobre `dealers`: 0 filas visibles por RLS. La migración 004 establece SELECT para `authenticated` en las 10 tablas autorizadas, mantiene `error_logs` sin SELECT y revoca INSERT/UPDATE/DELETE de las 11 tablas para `anon` y `authenticated`.
+- Las migraciones `20261119000100`, `20261119000200`, `20261119000300` y `20261120000400` están aplicadas en Supabase remoto; `npx supabase migration list --remote` confirmó que las cuatro están sincronizadas.
+- La migración `20261120000400_minimum_table_privileges.sql` también se probó localmente junto con la suite pgTAP (48/48).
 - La suite `npx supabase test db` pasó 48/48 aserciones en local.
+- QA remota de solo lectura: 15 PASS, 0 FAIL y 3 BLOCKED. Los bloqueos corresponden a pruebas de INSERT/UPDATE/DELETE no ejecutadas por `QA_READ_ONLY=true`; no deben presentarse como denegaciones de escritura comprobadas vía API remota. Reportes: `evidence/qa/qa-isolation-report.md` y `.json`.
+- Los asesores reales de prueba accedieron a sus propios perfiles y datos de concesionaria; consultas cruzadas entre SYN-064 y SYN-065 no devolvieron registros. `error_logs` fue rechazado con HTTP 403 / SQLSTATE `42501` en ambas sesiones.
+- Las tablas operativas consultadas por la suite QA (catálogo, solicitudes, clientes, vehículos, citas y eventos) no contenían registros; por ello, las respuestas vacías no demuestran por sí solas aislamiento de filas existentes en esas tablas. La suite pgTAP local crea datos sintéticos transaccionales para probar parte de esas políticas.
 - No conectar datos reales.
 
 ## Pendiente de validar en el equipo local
@@ -92,8 +95,8 @@ Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.
 - [x] Aplicar y verificar remotamente las migraciones 001–003.
 - [x] Probar aislamiento de lectura con sesiones reales independientes de dos asesores (`SYN-064` y `SYN-065`) desde HTML local.
 - [x] Ejecutar suite pgTAP local: 48/48 aserciones aprobadas; incluye inspección de privilegios y denegaciones por privilegio SQL (`42501`) dentro de transacción/rollback.
-- [ ] Aplicar y verificar remotamente la migración 004.
-- [ ] Probar denegación de escrituras mediante API remota; el HTML de sesiones reales mantiene INSERT/UPDATE/DELETE deshabilitados.
+- [x] Aplicar y verificar remotamente las migraciones 001–004; la lista remota confirmó su sincronización.
+- [ ] Probar denegación de escrituras mediante API remota en una prueba controlada y aislada; la suite QA actual omitió intencionalmente esas operaciones (`QA_READ_ONLY=true`) y el HTML de sesiones reales mantiene INSERT/UPDATE/DELETE deshabilitados.
 - [ ] Auditoría de acciones del asesor implementada.
 - [ ] Aprobación humana probada de extremo a extremo.
 - [x] Casos y resultados iniciales de seguridad RLS documentados en `docs/testing/rls-test-cases.md` y `docs/testing/rls-test-results.md`.
@@ -101,7 +104,7 @@ Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.
 - [ ] Matriz funcional V1/V2 del agente n8n/Gemini y evidencias.
 
 ## Siguiente tarea
-Aplicar y verificar la migración `20261120000400_minimum_table_privileges.sql` en Supabase remoto; definir la verificación segura de escrituras vía API remota; e implementar los contratos JSON y operaciones transaccionales de negocio/reservas.
+Definir una prueba segura y controlada de denegación de escrituras vía API remota, sin modificar datos persistentes; completar los contratos JSON e implementar las operaciones transaccionales de negocio/reservas.
 
 ## Registro de actividad
 
@@ -199,3 +202,12 @@ Aplicar y verificar la migración `20261120000400_minimum_table_privileges.sql` 
 - Las pruebas de escritura de pgTAP son locales, dentro de transacciones con rollback, y demuestran denegación por privilegios SQL (`42501`); no sustituyen una prueba vía API remota. El HTML manual mantiene las escrituras deshabilitadas.
 - Se corrigió `supabase/scripts/link_advisor_syn065.sql` para conservar el UUID placeholder y evitar que la plantilla del repositorio guarde un identificador de una cuenta de prueba.
 - Se actualizaron los documentos de seguridad, resultados, procedimiento de aislamiento e inventario de evidencias para reflejar el estado real y separar resultados remotos, sesiones reales y suite local.
+
+
+### 2026-11-20 — Actualización de estado tras migración 004 y QA remota
+- Se confirmó que `npx supabase db push --remote` aplicó `20261120000400_minimum_table_privileges.sql`; `npx supabase migration list --remote` mostró las migraciones 001–004 sincronizadas.
+- La inspección remota de `has_table_privilege` confirmó SELECT de `anon` únicamente en `dealers`, SELECT de `authenticated` en las 10 tablas autorizadas, ausencia de SELECT en `error_logs` y ausencia de INSERT/UPDATE/DELETE para `anon` y `authenticated` en las 11 tablas.
+- La suite automatizada `tests/qa/run_qa_isolation.mjs` se ejecutó contra Supabase remoto en modo solo lectura: 15 PASS, 0 FAIL y 3 BLOCKED. Las pruebas bloqueadas corresponden a operaciones de escritura omitidas por `QA_READ_ONLY=true`; no son fallos ni pruebas remotas exitosas de denegación.
+- Las dos sesiones reales de asesor autenticado confirmaron el acceso al perfil y a la concesionaria propia, y las consultas cruzadas entre SYN-064 y SYN-065 no devolvieron filas. `error_logs` fue rechazado con HTTP 403 / SQLSTATE `42501`.
+- Las tablas operativas consultadas por la suite remota no contenían registros. Por tanto, no se afirma que QA remota haya demostrado aislamiento de registros existentes en esas tablas. La suite pgTAP local 48/48 incluye registros sintéticos de prueba y validaciones transaccionales con rollback.
+- No se ejecutaron escrituras, migraciones, seeds ni resets contra Supabase remoto durante la suite QA. No se versionaron secretos; `.env.qa.local` permanece excluido por `.gitignore`.
