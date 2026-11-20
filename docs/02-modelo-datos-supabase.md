@@ -1,6 +1,6 @@
 # Modelo de datos propuesto — Supabase
 
-> Estado: diseño técnico propuesto; aún no desplegado ni probado en un proyecto Supabase. El esquema usa exclusivamente datos sintéticos para el prototipo académico.
+> Estado: esquema inicial desplegado en el proyecto Supabase de desarrollo y seed sintético ejecutado. Las políticas RLS, Auth, roles, operaciones transaccionales y pruebas de permisos siguen pendientes. El proyecto usa exclusivamente datos sintéticos.
 
 ## 1. Objetivo y criterios
 
@@ -204,7 +204,7 @@ La alerta de seguridad es una condición paralela de prioridad y escalamiento; n
 7. Operaciones de transición, reserva de horario y auditoría: función SQL/RPC o API backend transaccional; validar sesión/rol, estado actual, reglas y concurrencia.
 8. `service_role`: únicamente en secretos/credenciales de n8n o backend; nunca en navegador, repositorio, capturas o exportaciones.
 
-**Importante:** esta sección define el objetivo de seguridad, no políticas RLS ya desplegadas. Antes de usar datos reales se requiere revisión de seguridad y privacidad; el prototipo solo utilizará datos sintéticos.
+**Estado comprobado:** la migración inicial activó RLS en las 11 tablas, pero no creó políticas para `anon` ni `authenticated`; el acceso queda denegado por defecto. Las políticas específicas por rol aún no están desplegadas ni probadas. Antes de usar datos reales se requiere revisión de seguridad y privacidad; el prototipo solo utilizará datos sintéticos.
 
 ## 7. Índices y restricciones recomendadas
 
@@ -241,15 +241,18 @@ Todos los registros, horarios y espacios se etiquetarán como sintéticos. No re
 
 ## 9. Orden de implementación
 
-1. Crear proyecto Supabase de desarrollo y proteger credenciales.
-2. Ejecutar la migración versionada `supabase/migrations/20261119000100_initial_schema.sql` en el proyecto de desarrollo; revisar tablas, restricciones, índices y RLS.
-3. Configurar Supabase Auth y perfiles de asesor.
-4. Activar RLS y probar acceso denegado por defecto.
-5. Implementar operaciones transaccionales de estado y reserva.
-6. Cargar datos sintéticos.
-7. Probar acceso por rol, transiciones inválidas, concurrencia e idempotencia.
-8. Conectar n8n mediante credenciales del servidor.
-9. Documentar evidencias reproducibles y no marcar como implementado hasta probarlo.
+1. [x] Crear proyecto Supabase de desarrollo y proteger credenciales.
+2. [x] Ejecutar la migración versionada `supabase/migrations/20261119000100_initial_schema.sql`; verificar las 11 tablas en `public` y la migración remota registrada.
+3. [x] Ejecutar `supabase/seed/02-concesionarias-horarios-sinteticos.sql`; el usuario confirmó registros visibles en `dealers`, `dealer_business_hours` y `availability_slots`.
+4. [ ] Verificar conteos exactos, horarios y ventana de slots.
+5. [ ] Configurar Supabase Auth y perfiles de asesor.
+6. [ ] Definir y probar políticas RLS y acceso denegado por defecto.
+7. [ ] Implementar operaciones transaccionales de estado y reserva.
+8. [ ] Probar acceso por rol, transiciones inválidas, concurrencia e idempotencia.
+9. [ ] Conectar n8n mediante credenciales del servidor.
+10. [ ] Documentar evidencias reproducibles y no marcar como implementado hasta probarlo.
+
+El proyecto `mazda-posventa` se reserva para desarrollo/pruebas académicas. La versión estable para revisión docente se desplegará posteriormente en un proyecto Supabase separado.
 
 ## 10. Decisiones aún por confirmar
 
