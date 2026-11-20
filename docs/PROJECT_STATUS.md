@@ -8,7 +8,7 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-19.
+- Última actualización: 2026-11-20.
 - Rama de trabajo documental: `docs/phase-1-functional-design`.
 
 ## Fase actual
@@ -60,11 +60,13 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Se creó el usuario Auth sintético `asesor.demo@example.com`, con perfil activo `advisor` vinculado a `SYN-064`.
 - Migración `20261119000200_advisor_read_policies.sql` aplicada; RLS limita las lecturas al perfil/dealer del asesor. Se probaron claims simuladas en SQL Editor: 1 perfil, solo `SYN-064`, 7 horarios y 200 espacios.
 - Prueba anónima sobre `dealers`: 0 filas visibles. `authenticated` tiene SELECT en 10 tablas; `error_logs` queda sin SELECT. INSERT/UPDATE/DELETE están ausentes en seis tablas críticas verificadas.
-- Los GRANT SELECT se ejecutaron inicialmente desde SQL Editor y se versionaron en `20261119000300_authenticated_read_grants.sql`; esta migración está pendiente de aplicar mediante CLI.
+- Las migraciones `20261119000100`, `20261119000200` y `20261119000300` están aplicadas en Supabase remoto; la figura 09 documenta la sincronización de 001–003.
+- La migración `20261120000400_minimum_table_privileges.sql` está aplicada y probada en el entorno local (migraciones 001–004 y seed mediante `npx supabase db reset`); **no se ha confirmado su aplicación remota**.
+- La suite `npx supabase test db` pasó 48/48 aserciones en local.
 - No conectar datos reales.
 
 ## Pendiente de validar en el equipo local
-- [ ] Sincronizar en el Mac los últimos commits de `docs/phase-1-functional-design`.
+- [x] Sincronizar en el Mac los últimos commits de `docs/phase-1-functional-design` (confirmado por el usuario: rama al día y árbol limpio).
 - [ ] Revisar el contenido del diseño funcional.
 - [ ] Confirmar si el catálogo inicial se limitará a Mazda Zapata Querétaro.
 - [ ] Validar manualmente los intervalos, actividades y precios publicados en la fuente Mazda.
@@ -87,13 +89,15 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Vista interna del asesor para revisión de refacciones, observaciones y autorización.
 - [ ] Supabase Auth configurado para autenticación del asesor.
 - [x] Políticas RLS iniciales y permisos de lectura documentados; pruebas controladas con claims simuladas aprobadas.
-- [ ] Aplicar migración `20261119000300_authenticated_read_grants.sql` y verificar sincronización remota.
-- [ ] Probar RLS con sesión real de Supabase Auth y con un segundo asesor de otra concesionaria.
-- [ ] Verificar denegación de escrituras desde API/cliente.
+- [x] Aplicar y verificar remotamente las migraciones 001–003.
+- [x] Probar aislamiento de lectura con sesiones reales independientes de dos asesores (`SYN-064` y `SYN-065`) desde HTML local.
+- [x] Ejecutar suite pgTAP local: 48/48 aserciones aprobadas; incluye inspección de privilegios y denegaciones por privilegio SQL (`42501`) dentro de transacción/rollback.
+- [ ] Aplicar y verificar remotamente la migración 004.
+- [ ] Probar denegación de escrituras mediante API remota; el HTML de sesiones reales mantiene INSERT/UPDATE/DELETE deshabilitados.
 - [ ] Auditoría de acciones del asesor implementada.
 - [ ] Aprobación humana probada de extremo a extremo.
 - [x] Casos y resultados iniciales de seguridad RLS documentados en `docs/testing/rls-test-cases.md` y `docs/testing/rls-test-results.md`.
-- [ ] Capturar y guardar evidencias reales en `evidence/supabase/`.
+- [x] Capturar y guardar evidencias reales 01–10 en `evidence/supabase/`.
 - [ ] Matriz funcional V1/V2 del agente n8n/Gemini y evidencias.
 
 ## Registro de actividad
@@ -182,3 +186,14 @@ Revisar la migración y ejecutar pruebas estáticas; crear el proyecto Supabase 
 - Se documentó el procedimiento y la matriz diferenciada en `docs/testing/rls-advisor-isolation.md`, `docs/testing/README.md` y `evidence/supabase/README.md`.
 - Se ejecutó la prueba manual con sesiones reales de Supabase Auth en `tests/manual-auth-isolation/index.html` para `asesor.demo@example.com` (`SYN-064`) y `asesor.demo2@example.com` (`SYN-065`): aislamiento completo aprobado en las 6 tablas consultadas (`advisor_profiles`, `dealers`, `dealer_business_hours`, `availability_slots`, `service_requests` y rechazo `403` / `42501` en `error_logs`), con evidencia guardada en `evidence/supabase/fig-10-auth-real-session-isolation.png` (`SEC-AUTH-001`, `SEC-RLS-005`).
 - Pendiente de ejecutar/validar: correr `npx supabase test db` localmente (`SEC-PGTAP-001` y `SEC-PERM-003`) tras aplicar la migración `20261120000400_minimum_table_privileges.sql`, y sincronizar migraciones pendientes (`003` y `004`) si corresponde.
+
+
+### 2026-11-20 — Cierre de pruebas de aislamiento Supabase (fase local/remota diferenciada)
+- Se confirmó que las migraciones 001, 002 y 003 están aplicadas en Supabase remoto; la evidencia de sincronización se conserva en `evidence/supabase/fig-09-migration-003-applied.png`.
+- Se creó el segundo usuario sintético de Supabase Auth `asesor.demo2@example.com` y se vinculó a la concesionaria ficticia `SYN-065`; el primer asesor permanece vinculado a `SYN-064`.
+- Se ejecutó la aplicación HTML local con dos clientes independientes de Supabase Auth. Ambos asesores solo consultaron su propia concesionaria, un perfil, 7 horarios y 200 espacios; `error_logs` fue rechazado en ambas sesiones con HTTP 403 / código `42501`. La evidencia es `evidence/supabase/fig-10-auth-real-session-isolation.png`.
+- Se ejecutó `npx supabase db reset` local, que aplicó las migraciones 001–004 y el seed sintético; después `npx supabase test db` terminó con 48/48 pruebas aprobadas.
+- La migración 004 revoca privilegios amplios y deja permisos mínimos en las 11 tablas. Su aplicación en Supabase remoto sigue pendiente y no se afirma como desplegada.
+- Las pruebas de escritura de pgTAP son locales, dentro de transacciones con rollback, y demuestran denegación por privilegios SQL (`42501`); no sustituyen una prueba vía API remota. El HTML manual mantiene las escrituras deshabilitadas.
+- Se corrigió `supabase/scripts/link_advisor_syn065.sql` para conservar el UUID placeholder y evitar que la plantilla del repositorio guarde un identificador de una cuenta de prueba.
+- Se actualizaron los documentos de seguridad, resultados, procedimiento de aislamiento e inventario de evidencias para reflejar el estado real y separar resultados remotos, sesiones reales y suite local.
