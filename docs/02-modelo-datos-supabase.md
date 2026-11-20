@@ -1,6 +1,6 @@
 # Modelo de datos propuesto — Supabase
 
-> Estado: esquema inicial desplegado en el proyecto Supabase de desarrollo y seed sintético ejecutado. Las políticas RLS, Auth, roles, operaciones transaccionales y pruebas de permisos siguen pendientes. El proyecto usa exclusivamente datos sintéticos.
+> Estado: migraciones `001`–`003` aplicadas en Supabase remoto y seed sintético cargado; migración `004` (`20261120000400_minimum_table_privileges.sql`) aplicada y probada únicamente en Supabase local (`48/48` pruebas `pgTAP`). El aislamiento de lectura con dos sesiones reales de Supabase Auth (`SYN-064` y `SYN-065`) y el bloqueo de `error_logs` están verificados desde HTML local. Siguen pendientes la aplicación remota de la migración `004`, las pruebas de escritura vía API remota y las operaciones transaccionales de negocio y reservas. El proyecto usa exclusivamente datos sintéticos.
 
 ## 1. Objetivo y criterios
 
@@ -204,7 +204,10 @@ La alerta de seguridad es una condición paralela de prioridad y escalamiento; n
 7. Operaciones de transición, reserva de horario y auditoría: función SQL/RPC o API backend transaccional; validar sesión/rol, estado actual, reglas y concurrencia.
 8. `service_role`: únicamente en secretos/credenciales de n8n o backend; nunca en navegador, repositorio, capturas o exportaciones.
 
-**Estado comprobado:** la migración inicial activó RLS en las 11 tablas, pero no creó políticas para `anon` ni `authenticated`; el acceso queda denegado por defecto. Las políticas específicas por rol aún no están desplegadas ni probadas. Antes de usar datos reales se requiere revisión de seguridad y privacidad; el prototipo solo utilizará datos sintéticos.
+**Estado comprobado:**
+- **Supabase remoto (migraciones `001`–`003`):** RLS activado en las 11 tablas, 10 políticas `SELECT` para `authenticated` y `error_logs` sin política de lectura. El aislamiento de lectura entre dos sesiones reales de Supabase Auth (`SYN-064` y `SYN-065`) y el rechazo a `error_logs` (`403` / `42501`) fueron verificados desde el HTML local.
+- **Supabase local (migraciones `001`–`004`):** la migración `004` (`20261120000400_minimum_table_privileges.sql`) revoca privilegios amplios y fija permisos mínimos en las 11 tablas; la suite `pgTAP` local aprobó `48/48` aserciones.
+- **Pendiente:** aplicar y verificar la migración `004` en Supabase remoto, validar denegación de escrituras mediante API remota e implementar/probar las operaciones transaccionales de negocio y reservas. Antes de usar datos reales se requiere revisión de seguridad y privacidad; el prototipo solo utilizará datos sintéticos.
 
 ## 7. Índices y restricciones recomendadas
 
@@ -245,8 +248,8 @@ Todos los registros, horarios y espacios se etiquetarán como sintéticos. No re
 2. [x] Ejecutar la migración versionada `supabase/migrations/20261119000100_initial_schema.sql`; verificar las 11 tablas en `public` y la migración remota registrada.
 3. [x] Ejecutar `supabase/seed/02-concesionarias-horarios-sinteticos.sql`; el usuario confirmó registros visibles en `dealers`, `dealer_business_hours` y `availability_slots`.
 4. [ ] Verificar conteos exactos, horarios y ventana de slots.
-5. [ ] Configurar Supabase Auth y perfiles de asesor.
-6. [ ] Definir y probar políticas RLS y acceso denegado por defecto.
+5. [x] Configurar Supabase Auth y perfiles de asesor (dos usuarios sintéticos de prueba vinculados a `SYN-064` y `SYN-065`).
+6. [x] Definir y probar políticas RLS de lectura y acceso por rol (`001`–`003` en remoto con sesiones reales; `004` + `pgTAP` `48/48` en local). Pendiente aplicar `004` en remoto y probar escrituras vía API remota.
 7. [ ] Implementar operaciones transaccionales de estado y reserva.
 8. [ ] Probar acceso por rol, transiciones inválidas, concurrencia e idempotencia.
 9. [ ] Conectar n8n mediante credenciales del servidor.

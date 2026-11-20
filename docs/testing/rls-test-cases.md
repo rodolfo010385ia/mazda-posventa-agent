@@ -9,21 +9,22 @@
 - **Pendiente:** todavía no se ejecutó.
 - **Bloqueado:** no puede ejecutarse por una dependencia pendiente.
 
-Entorno: Supabase `mazda-posventa`, datos sintéticos. Identidad de prueba: asesor activo `SYN-064`. Las pruebas que simulan claims dentro de SQL Editor no sustituyen pruebas con sesión real de Auth.
+Entorno: Supabase `mazda-posventa`, datos sintéticos. Identidades de prueba: asesores activos `SYN-064` (`asesor.demo@example.com`) y `SYN-065` (`asesor.demo2@example.com`). Las pruebas con claims simuladas en SQL Editor corresponden al entorno remoto inicial; las pruebas de sesiones reales Auth se ejecutaron desde el HTML local contra el proyecto remoto (migraciones 001–003), y la suite `pgTAP` (`SEC-PGTAP-001`) se ejecutó en Supabase local con las migraciones 001–004.
 
 ## Matriz de casos
 
 | ID | Objetivo | Precondición | Resultado esperado | Resultado registrado |
 |---|---|---|---|---|
-| SEC-RLS-001 | Evitar lectura anónima de concesionarias | RLS activa; rol anon | 0 filas visibles | 0; aprobado |
-| SEC-RLS-002 | Limitar perfiles al propio asesor | Claim sub del asesor demo | 1 perfil visible | 1; aprobado |
-| SEC-RLS-003 | Aislar concesionarias por asesor | Asesor asignado a SYN-064 | Solo SYN-064; otras = 0 | SYN-064; otras = 0; aprobado |
-| SEC-RLS-004 | Limitar horarios y espacios | Asesor asignado a SYN-064 | Solo filas de su concesionaria | 7 horarios y 200 espacios; aprobado |
-| SEC-PERM-001 | Verificar permisos SELECT | GRANT configurados | SELECT en 10 tablas para authenticated; error_logs sin SELECT | Coincide; aprobado |
-| SEC-PERM-002 | Bloquear escrituras directas | Rol authenticated | Sin INSERT/UPDATE/DELETE en tablas críticas | Los tres permisos false en 6 tablas; aprobado |
-| SEC-AUTH-001 | Probar sesión real Supabase Auth | Cliente de prueba integrado | JWT real permite solo filas de SYN-064 | Pendiente |
-| SEC-RLS-005 | Aislamiento entre dos concesionarias | Segundo asesor activo de otro dealer | Cada asesor ve solo su dealer | Pendiente |
-| SEC-PERM-003 | Denegación de escritura vía API | Sesión real authenticated | INSERT/UPDATE/DELETE rechazados | Pendiente |
+| SEC-RLS-001 | Evitar lectura anónima de concesionarias | RLS activa; rol anon con `GRANT SELECT` en `dealers` | 0 filas visibles | 0; aprobado (`fig-05` y HTML local) |
+| SEC-RLS-002 | Limitar perfiles al propio asesor | Claim sub del asesor demo | 1 perfil visible | 1; aprobado (`fig-06`) |
+| SEC-RLS-003 | Aislar concesionarias por asesor | Asesor asignado a SYN-064 | Solo SYN-064; otras = 0 | SYN-064; otras = 0; aprobado (`fig-06`) |
+| SEC-RLS-004 | Limitar horarios y espacios | Asesor asignado a SYN-064 | Solo filas de su concesionaria | 7 horarios y 200 espacios; aprobado (`fig-06`) |
+| SEC-PERM-001 | Verificar permisos SELECT | GRANT configurados | SELECT en 10 tablas para authenticated; error_logs sin SELECT | Coincide; aprobado (`fig-07`) |
+| SEC-PERM-002 | Bloquear escrituras directas | Rol authenticated | Sin INSERT/UPDATE/DELETE en tablas críticas | Los tres permisos false en 6 tablas; aprobado (`fig-08`) |
+| SEC-AUTH-001 | Probar sesión real Supabase Auth | Cliente HTML local con sesión real (`asesor.demo@example.com`) | JWT real permite solo filas de SYN-064 y bloquea `error_logs` | Aislamiento completo aprobado; `error_logs` rechazado con `403` / `42501`; aprobado (`fig-10`) |
+| SEC-RLS-005 | Aislamiento entre dos concesionarias | Dos sesiones reales independientes (`SYN-064` y `SYN-065`) | Cada asesor ve solo su dealer y ambos reciben rechazo en `error_logs` | `SYN-064` y `SYN-065` aislados en las 6 tablas consultadas; `error_logs` `403` / `42501` en ambos; aprobado (`fig-10`) |
+| SEC-PGTAP-001 | Suite automatizada local de aislamiento RLS y privilegios mínimos | Base local con `npx supabase db reset` (migraciones 001–004 + seed) | 48/48 aserciones aprobadas en transacción con `ROLLBACK` | 48/48 aprobadas en local (`npx supabase test db`); migración 004 pendiente en remoto |
+| SEC-PERM-003 | Denegación de escritura vía API remota | Sesión real authenticated contra API remota | INSERT/UPDATE/DELETE rechazados sin mutación remota | Pendiente (el HTML local mantiene `INSERT`/`UPDATE`/`DELETE` deshabilitados) |
 
 ## Procedimientos reproducibles
 
@@ -123,4 +124,4 @@ Esperado: los tres permisos false en las seis tablas.
 
 ## Criterio de cierre
 
-No marcar la fase de seguridad como completamente terminada hasta ejecutar SEC-AUTH-001, SEC-RLS-005 y SEC-PERM-003 con sesiones reales de la aplicación. Antes de operaciones de agenda, agregar casos de concurrencia, idempotencia, transiciones válidas/inválidas y autorización humana.
+`SEC-AUTH-001`, `SEC-RLS-005` (sesiones reales desde HTML local) y `SEC-PGTAP-001` (`48/48` en local) ya fueron ejecutados y aprobados. Para cerrar completamente la fase de seguridad y persistencia siguen pendientes: aplicar y verificar la migración `004` en Supabase remoto, validar `SEC-PERM-003` (denegación de escritura vía API remota), e incorporar casos de concurrencia, idempotencia, transiciones válidas/inválidas, operaciones transaccionales de reservas y autorización humana.

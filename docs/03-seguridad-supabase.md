@@ -1,6 +1,6 @@
 # Seguridad y permisos de Supabase
 
-> Estado: migraciones 001–003 aplicadas en el proyecto académico remoto; migración 004 aplicada y probada localmente. Se aprobaron pruebas RLS con claims simuladas, sesiones reales de dos asesores y 48 aserciones pgTAP locales. Las operaciones transaccionales de negocio siguen pendientes.
+> Estado: migraciones 001–003 aplicadas en el proyecto académico remoto; migración 004 aplicada y probada únicamente en Supabase local (`48/48` pruebas pgTAP). Se aprobaron pruebas RLS con claims simuladas, sesiones reales de dos asesores (`SYN-064` y `SYN-065`) con `error_logs` bloqueado desde HTML local. Siguen pendientes la aplicación remota de la migración 004, las escrituras mediante API remota y las operaciones transaccionales de negocio y reservas.
 >
 > Entorno: proyecto Supabase `mazda-posventa` (`kvhhrtvvtsiczdikdyqw`). Aunque la CLI lo identifica como `production`, el uso acordado es exclusivamente desarrollo/pruebas académicas con datos sintéticos.
 
@@ -24,7 +24,7 @@ Las migraciones 001, 002 y 003 están registradas en Supabase remoto. La migraci
 - `anon`: no debe consultar información interna. La prueba ejecutada sobre `dealers` devolvió cero filas. El rol conserva permiso SQL SELECT sobre esa tabla, pero RLS filtra sus filas.
 - `authenticated`: tiene permiso SQL SELECT en diez tablas. Las políticas RLS limitan las filas visibles según el perfil activo y la concesionaria asociada.
 - `error_logs`: no se concedió SELECT a `authenticated` y no se creó política de lectura para el asesor.
-- No se concedieron INSERT, UPDATE ni DELETE a `authenticated` en las seis tablas críticas verificadas: `appointments`, `approval_events`, `availability_slots`, `customers`, `service_requests` y `vehicles`.
+- En remoto (`SEC-PERM-002`) se verificó ausencia de INSERT, UPDATE y DELETE para `authenticated` en seis tablas críticas: `appointments`, `approval_events`, `availability_slots`, `customers`, `service_requests` y `vehicles`. En local (migración 004 + `pgTAP`), la revocación explícita cubre las once tablas para `PUBLIC`, `anon` y `authenticated`; su aplicación remota sigue pendiente.
 
 ## 4. Políticas RLS instaladas
 

@@ -14,7 +14,7 @@
 ## Fase actual
 **Fase 1 — Diseño funcional y arquitectura.**
 
-Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-diseno-funcional.md`. Aún no se han implementado ni probado workflows, APIs, chatbot o persistencia.
+Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.md`), modelo de datos (`docs/02-modelo-datos-supabase.md`), migraciones `001`–`003` y seed sintético aplicados en Supabase remoto, migración `004` probada en local (`48/48` pgTAP) y aislamiento de lectura verificado con dos sesiones reales de Supabase Auth (`SYN-064` y `SYN-065`). Aún no se han implementado ni probado workflows n8n, APIs, chatbot, operaciones transaccionales de negocio ni reservas.
 
 ## Arquitectura propuesta
 | Componente | Decisión / estado |
@@ -54,10 +54,10 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 
 ## Entorno Supabase
 - Proyecto de desarrollo/pruebas: `mazda-posventa` (`kvhhrtvvtsiczdikdyqw`), región `us-east-2` (Ohio, EE. UU.).
-- La CLI local está instalada (`supabase` 3.2.0), el proyecto remoto está vinculado y la migración `20261119000100` aparece aplicada tanto local como remotamente.
+- La CLI local está instalada (`supabase` 3.2.0) y el proyecto remoto está vinculado; las migraciones `001`, `002` y `003` figuran aplicadas en remoto (`fig-09`).
 - Se ejecutó `npx supabase db push --include-seed --remote`; el seed `02-concesionarias-horarios-sinteticos.sql` terminó sin errores y el usuario confirmó que hay registros visibles en `dealers`, `dealer_business_hours` y `availability_slots`.
 - Aunque Supabase muestra el entorno remoto como `production`, este proyecto se reserva para desarrollo y pruebas académicas con datos sintéticos. Se creará un proyecto Supabase separado para la versión estable que se compartirá con los docentes.
-- Se creó el usuario Auth sintético `asesor.demo@example.com`, con perfil activo `advisor` vinculado a `SYN-064`.
+- Se crearon dos usuarios Auth sintéticos con perfil activo `advisor`: `asesor.demo@example.com` (`SYN-064`) y `asesor.demo2@example.com` (`SYN-065`), ambos verificados con sesiones reales desde el HTML local (`error_logs` bloqueado con `403` / `42501` en ambos).
 - Migración `20261119000200_advisor_read_policies.sql` aplicada; RLS limita las lecturas al perfil/dealer del asesor. Se probaron claims simuladas en SQL Editor: 1 perfil, solo `SYN-064`, 7 horarios y 200 espacios.
 - Prueba anónima sobre `dealers`: 0 filas visibles. `authenticated` tiene SELECT en 10 tablas; `error_logs` queda sin SELECT. INSERT/UPDATE/DELETE están ausentes en seis tablas críticas verificadas.
 - Las migraciones `20261119000100`, `20261119000200` y `20261119000300` están aplicadas en Supabase remoto; la figura 09 documenta la sincronización de 001–003.
@@ -87,7 +87,7 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Workflow n8n funcional.
 - [ ] Integración Gemini probada.
 - [ ] Vista interna del asesor para revisión de refacciones, observaciones y autorización.
-- [ ] Supabase Auth configurado para autenticación del asesor.
+- [x] Supabase Auth configurado con dos asesores sintéticos de prueba (`SYN-064` y `SYN-065`) para validar aislamiento; integración en la vista web operativa pendiente.
 - [x] Políticas RLS iniciales y permisos de lectura documentados; pruebas controladas con claims simuladas aprobadas.
 - [x] Aplicar y verificar remotamente las migraciones 001–003.
 - [x] Probar aislamiento de lectura con sesiones reales independientes de dos asesores (`SYN-064` y `SYN-065`) desde HTML local.
@@ -100,7 +100,12 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [x] Capturar y guardar evidencias reales 01–10 en `evidence/supabase/`.
 - [ ] Matriz funcional V1/V2 del agente n8n/Gemini y evidencias.
 
+## Siguiente tarea
+Aplicar y verificar la migración `20261120000400_minimum_table_privileges.sql` en Supabase remoto; definir la verificación segura de escrituras vía API remota; e implementar los contratos JSON y operaciones transaccionales de negocio/reservas.
+
 ## Registro de actividad
+
+> **Nota sobre registros históricos:** las entradas fechadas en esta sección conservan el estado tal como se comprobó en el momento de cada hito. Para el estado vigente actual, consultar las secciones superiores (**Entorno Supabase** y **Desarrollo funcional**).
 
 ### 2026-11-19 — Migración inicial de esquema Supabase
 - Se creó `supabase/migrations/20261119000100_initial_schema.sql` con las 11 tablas del modelo, relaciones, restricciones de datos, índices y RLS activado.
@@ -154,11 +159,8 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Definir campos obligatorios por intención, contrato JSON definitivo y esquema/políticas de Supabase.
 - Definir actualización/caducidad de precios y manejo de respuestas sin datos o ambiguas.
 
-## Siguiente tarea
-Revisar la migración y ejecutar pruebas estáticas; crear el proyecto Supabase de desarrollo, ejecutar la migración, configurar políticas RLS y Auth; después ejecutar el seed sintético y comprobar conteos/horarios. No iniciar integraciones productivas ni afirmar resultados no medidos.
 
-
-### 2026-11-19 — Diseño del modelo de datos Supabase
+### 2026-11-19 — Diseño del modelo de datos Supabase (registro histórico)
 - Se documentó el modelo lógico inicial en `docs/02-modelo-datos-supabase.md`.
 - Se definieron entidades para distribuidores, perfiles de asesores vinculados a Supabase Auth, clientes y vehículos sintéticos, catálogo preventivo, solicitudes, horarios simulados, citas, eventos de autorización y errores.
 - Se definieron relaciones, campos principales, estados y eventos válidos, restricciones, índices recomendados y controles de idempotencia/concurrencia.
