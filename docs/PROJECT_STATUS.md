@@ -52,17 +52,25 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [x] Se creó la rama `docs/phase-1-functional-design` a partir de `main`.
 - [x] Se agregó `docs/01-diseno-funcional.md` como borrador inicial en la rama de trabajo.
 
+## Entorno Supabase
+- Proyecto de desarrollo/pruebas: `mazda-posventa` (`kvhhrtvvtsiczdikdyqw`), región `us-east-2` (Ohio, EE. UU.).
+- La CLI local está instalada (`supabase` 3.2.0), el proyecto remoto está vinculado y la migración `20261119000100` aparece aplicada tanto local como remotamente.
+- Se ejecutó `npx supabase db push --include-seed --remote`; el seed `02-concesionarias-horarios-sinteticos.sql` terminó sin errores y el usuario confirmó que hay registros visibles en `dealers`, `dealer_business_hours` y `availability_slots`.
+- Aunque Supabase muestra el entorno remoto como `production`, este proyecto se reserva para desarrollo y pruebas académicas con datos sintéticos. Se creará un proyecto Supabase separado para la versión estable que se compartirá con los docentes.
+- No se han configurado políticas RLS, usuarios Auth, roles ni secretos de integración. No conectar datos reales.
+
 ## Pendiente de validar en el equipo local
-- [ ] Cambiar a `docs/phase-1-functional-design` y sincronizarla en el Mac.
+- [ ] Sincronizar en el Mac los últimos commits de `docs/phase-1-functional-design`.
 - [ ] Revisar el contenido del diseño funcional.
 - [ ] Confirmar si el catálogo inicial se limitará a Mazda Zapata Querétaro.
 - [ ] Validar manualmente los intervalos, actividades y precios publicados en la fuente Mazda.
 - [ ] Revisar que no existan secretos ni datos personales en el historial antes de cada PR.
+- [ ] Verificar conteos exactos del seed en las tres tablas y comprobar horarios/slots.
 
 ## Desarrollo funcional — aún no implementado ni probado
 - [x] Diseño lógico de tablas y relaciones documentado en `docs/02-modelo-datos-supabase.md`; nombres sin sufijo `_demo`.
-- [x] Dataset SQL sintético de 96 concesionarias (3 por entidad federativa), horarios semanales y espacios móviles de 14 días en `supabase/seed/02-concesionarias-horarios-sinteticos.sql` (pendiente ejecución y validación en Supabase).
-- [x] Migración inicial `supabase/migrations/20261119000100_initial_schema.sql` con 11 tablas, claves foráneas, restricciones, índices y RLS activado sin políticas públicas (pendiente ejecución y pruebas en Supabase).
+- [x] Dataset SQL sintético de 96 concesionarias (3 por entidad federativa), horarios semanales y espacios móviles de 14 días en `supabase/seed/02-concesionarias-horarios-sinteticos.sql` (ejecutado en Supabase; usuario confirmó visualmente registros en `dealers`, `dealer_business_hours` y `availability_slots`).
+- [x] Migración inicial `supabase/migrations/20261119000100_initial_schema.sql` aplicada en Supabase; usuario confirmó que las 11 tablas aparecen en `public`. RLS está activado sin políticas públicas, por lo que el acceso de API permanece denegado por defecto hasta definir políticas.
 - [ ] Contrato JSON definitivo para las dos APIs y los canales.
 - [ ] Implementar el modelo de estados con códigos internos y etiquetas visibles en español; validar transiciones y auditoría.
 - [ ] Catálogo de mantenimiento cargado y validado.
@@ -85,7 +93,14 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - Se creó `supabase/migrations/20261119000100_initial_schema.sql` con las 11 tablas del modelo, relaciones, restricciones de datos, índices y RLS activado.
 - No se agregaron políticas de lectura/escritura para `anon` o `authenticated`; el acceso queda denegado por defecto hasta definir y probar permisos por rol.
 - Se corrigió el seed para que los domingos guarden horas nulas y cumplan la restricción de horario cerrado.
-- La migración y el seed están versionados, pero no han sido ejecutados en Supabase.
+- La migración fue aplicada en Supabase Cloud y `npx supabase migration list --remote` confirmó `20261119000100` tanto local como remotamente.
+- El usuario confirmó que las 11 tablas están visibles en el esquema `public`.
+
+### 2026-11-19 — Carga del dataset sintético en Supabase
+- Se ejecutó `npx supabase db push --include-seed --remote` y se confirmó el seed `supabase/seed/02-concesionarias-horarios-sinteticos.sql` sin errores.
+- El usuario confirmó visualmente registros en `dealers`, `dealer_business_hours` y `availability_slots`; queda pendiente verificar los conteos exactos.
+- Se acordó que `mazda-posventa` será exclusivamente el entorno de desarrollo/pruebas académicas. Al alcanzar una versión estable se creará un proyecto Supabase separado para producción/revisión docente.
+- La etiqueta `production` que muestra la CLI corresponde al entorno que reporta Supabase para ese proyecto; no cambia la decisión de mantenerlo como base de pruebas ni implica que exista ya la futura base de producción.
 
 ### 2026-11-19 — Ajuste de modelo y catálogo territorial sintético
 - Se acordó eliminar el sufijo `_demo` de todos los nombres de tablas; las tablas de clientes, vehículos y citas quedan como `customers`, `vehicles` y `appointments`.
