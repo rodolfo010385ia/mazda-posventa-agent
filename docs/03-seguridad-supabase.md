@@ -1,6 +1,6 @@
 # Seguridad y permisos de Supabase
 
-> Estado: configuración inicial aplicada y pruebas de lectura RLS ejecutadas en el proyecto académico de desarrollo. La validación con sesión real desde la aplicación y las operaciones transaccionales siguen pendientes.
+> Estado: migraciones 001–003 aplicadas en el proyecto académico remoto; migración 004 aplicada y probada localmente. Se aprobaron pruebas RLS con claims simuladas, sesiones reales de dos asesores y 48 aserciones pgTAP locales. Las operaciones transaccionales de negocio siguen pendientes.
 >
 > Entorno: proyecto Supabase `mazda-posventa` (`kvhhrtvvtsiczdikdyqw`). Aunque la CLI lo identifica como `production`, el uso acordado es exclusivamente desarrollo/pruebas académicas con datos sintéticos.
 
@@ -14,9 +14,10 @@ Limitar la lectura de datos del asesor a su concesionaria y bloquear las escritu
 |---|---|---|
 | `20261119000100_initial_schema.sql` | Esquema inicial, 11 tablas, restricciones, índices y RLS activado | Aplicada |
 | `20261119000200_advisor_read_policies.sql` | Función de concesionaria del asesor y políticas SELECT por concesionaria | Aplicada |
-| `20261119000300_authenticated_read_grants.sql` | Permisos SELECT para el rol authenticated | Pendiente de aplicar mediante CLI |
+| `20261119000300_authenticated_read_grants.sql` | Permisos SELECT para el rol authenticated | Aplicada y sincronizada en remoto (evidencia fig-09) |
+| `20261120000400_minimum_table_privileges.sql` | Revoca privilegios amplios y establece permisos mínimos para las 11 tablas | Aplicada y probada localmente; **pendiente de aplicar/verificar en remoto** |
 
-La migración 002 está registrada en Supabase. La migración 003 se incorpora al repositorio para convertir en configuración reproducible los GRANT SELECT que inicialmente se ejecutaron desde SQL Editor. Su aplicación remota debe realizarse después de sincronizar la rama y validar el dry-run.
+Las migraciones 001, 002 y 003 están registradas en Supabase remoto. La migración 004 se aplicó en el entorno local mediante `npx supabase db reset` y forma parte de la suite local; no se ha confirmado su aplicación remota.
 
 ## 3. Modelo de acceso
 
@@ -66,20 +67,32 @@ Se simuló el rol `authenticated` y las claims JWT en SQL Editor. Resultado:
 - horarios visibles: 7
 - espacios disponibles visibles: 200
 
-Esta es una prueba controlada de políticas RLS mediante claims simuladas; no equivale todavía a una prueba con sesión real emitida por Supabase Auth desde la aplicación.
+Esta prueba SQL con claims simuladas es distinta de las pruebas posteriores con sesiones reales de Supabase Auth desde la aplicación.
+
+### Sesiones reales de Supabase Auth
+
+Se ejecutó `tests/manual-auth-isolation/index.html` con dos clientes independientes y usuarios de prueba reales de Auth:
+
+- `asesor.demo@example.com`, vinculado a `SYN-064`: solo vio su concesionaria, un perfil, 7 horarios y 200 espacios; `error_logs` fue rechazado con HTTP 403 / código `42501`.
+- `asesor.demo2@example.com`, vinculado a `SYN-065`: solo vio su concesionaria, un perfil, 7 horarios y 200 espacios; `error_logs` fue rechazado con HTTP 403 / código `42501`.
+- La prueba anónima de `dealers` devolvió cero filas.
+- La evidencia de ambas sesiones está en `evidence/supabase/fig-10-auth-real-session-isolation.png`.
+
+### Suite automatizada local
+
+`npx supabase test db` terminó con **48/48 pruebas aprobadas** después de `npx supabase db reset` local, aplicando las migraciones 001–004 y el seed sintético. Las pruebas de escritura se ejecutan en la base local con transacción/rollback y verifican denegación por privilegios SQL (`42501`); no equivalen a una prueba de escritura contra la API remota.
 
 ### Permisos SQL
 
-- `authenticated` tiene SELECT en diez tablas previstas; `error_logs` permanece sin SELECT.
-- `authenticated` no tiene INSERT, UPDATE ni DELETE en las seis tablas críticas verificadas.
-- `anon` tiene SELECT SQL sobre `dealers`, pero la política RLS devolvió cero filas.
+- `authenticated` tiene SELECT en diez tablas; `error_logs` permanece sin SELECT.
+- La migración 004 define ausencia de INSERT, UPDATE y DELETE para `anon` y `authenticated` en las once tablas; 48 aserciones locales aprobadas.
+- `anon` conserva SELECT SQL solo sobre `dealers`, pero RLS devuelve cero filas.
 
 ## 6. Limitaciones y pendientes
 
-- [ ] Aplicar la migración 003 desde el repositorio y verificar sincronización local/remota.
-- [ ] Probar acceso con sesión real Supabase Auth desde una aplicación cliente.
-- [ ] Probar aislamiento entre dos concesionarias con identidades distintas.
-- [ ] Verificar explícitamente denegación de escritura mediante API/cliente y no solo con `has_table_privilege`.
+- [ ] Aplicar la migración 004 en Supabase remoto y verificarla con `npx supabase migration list --remote` y comprobación de privilegios.
+- [ ] Si se requiere evidencia de escritura vía API remota, diseñar una prueba segura que no persista cambios; el HTML de sesiones reales no ejecuta INSERT/UPDATE/DELETE.
+- [ ] Probar la matriz funcional de autorización del asesor y las operaciones de negocio cuando estén implementadas.
 - [ ] Diseñar funciones RPC/backend para crear solicitudes, reservar horarios y registrar decisiones del asesor.
 - [ ] Implementar reserva atómica, idempotencia y protección contra sobre-reserva.
 - [ ] Revisar permisos efectivos de funciones y vistas antes de exponer endpoints.
