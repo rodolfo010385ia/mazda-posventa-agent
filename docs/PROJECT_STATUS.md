@@ -9,7 +9,7 @@
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
 - Última actualización: 2026-11-20.
-- Rama de trabajo documental: `docs/phase-1-functional-design`.
+- Rama de trabajo actual: `chore/qa-env-bootstrap`.
 
 ## Fase actual
 **Fase 1 — Diseño funcional y arquitectura.**
@@ -60,8 +60,8 @@ Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.
 - Se crearon dos usuarios Auth sintéticos con perfil activo `advisor`: `asesor.demo@example.com` (`SYN-064`) y `asesor.demo2@example.com` (`SYN-065`), ambos verificados con sesiones reales desde el HTML local (`error_logs` bloqueado con `403` / `42501` en ambos).
 - Migración `20261119000200_advisor_read_policies.sql` aplicada; RLS limita las lecturas al perfil/dealer del asesor. Se probaron claims simuladas en SQL Editor: 1 perfil, solo `SYN-064`, 7 horarios y 200 espacios.
 - Prueba anónima sobre `dealers`: 0 filas visibles. `authenticated` tiene SELECT en 10 tablas; `error_logs` queda sin SELECT. INSERT/UPDATE/DELETE están ausentes en seis tablas críticas verificadas.
-- Las migraciones `20261119000100`, `20261119000200` y `20261119000300` están aplicadas en Supabase remoto; la figura 09 documenta la sincronización de 001–003.
-- La migración `20261120000400_minimum_table_privileges.sql` está aplicada y probada en el entorno local (migraciones 001–004 y seed mediante `npx supabase db reset`); **no se ha confirmado su aplicación remota**.
+- Las migraciones `20261119000100`, `20261119000200`, `20261119000300` y `20261120000400` están aplicadas en Supabase remoto (en QA remoto se comprobó rechazo `401 / 42501` de `anon` en las 10 tablas protegidas).
+- La migración `20261120000400_minimum_table_privileges.sql` también está aplicada y probada en el entorno local (`npx supabase db reset` + `48/48` en `npx supabase test db`).
 - La suite `npx supabase test db` pasó 48/48 aserciones en local.
 - No conectar datos reales.
 
@@ -92,8 +92,8 @@ Estado: en progreso. Se cuenta con diseño funcional (`docs/01-diseno-funcional.
 - [x] Aplicar y verificar remotamente las migraciones 001–003.
 - [x] Probar aislamiento de lectura con sesiones reales independientes de dos asesores (`SYN-064` y `SYN-065`) desde HTML local.
 - [x] Ejecutar suite pgTAP local: 48/48 aserciones aprobadas; incluye inspección de privilegios y denegaciones por privilegio SQL (`42501`) dentro de transacción/rollback.
-- [ ] Aplicar y verificar remotamente la migración 004.
-- [ ] Probar denegación de escrituras mediante API remota; el HTML de sesiones reales mantiene INSERT/UPDATE/DELETE deshabilitados.
+- [x] Aplicar y verificar remotamente la migración 004 (confirmada en el entorno QA remoto mediante `QA-ANON-002`: `401 / 42501` en las 10 tablas protegidas).
+- [ ] Probar denegación de escrituras mediante API remota (`QA-ANON-003`, `QA-064-006`, `QA-065-006` marcadas como `BLOCKED` por política `QA_READ_ONLY=true`; cubiertas en `pgTAP` local `48/48` con `ROLLBACK`).
 - [ ] Auditoría de acciones del asesor implementada.
 - [ ] Aprobación humana probada de extremo a extremo.
 - [x] Casos y resultados iniciales de seguridad RLS documentados en `docs/testing/rls-test-cases.md` y `docs/testing/rls-test-results.md`.
@@ -190,7 +190,13 @@ Aplicar y verificar la migración `20261120000400_minimum_table_privileges.sql` 
 - Pendiente de ejecutar/validar: correr `npx supabase test db` localmente (`SEC-PGTAP-001` y `SEC-PERM-003`) tras aplicar la migración `20261120000400_minimum_table_privileges.sql`, y sincronizar migraciones pendientes (`003` y `004`) si corresponde.
 
 
-### 2026-11-20 — Cierre de pruebas de aislamiento Supabase (fase local/remota diferenciada)
+### 2026-11-20 — Ejecución de suite QA automatizada de solo lectura (`chore/qa-env-bootstrap`)
+- Se implementó `tests/qa/run_qa_isolation.mjs` usando `fetch` nativo de Node.js con sesiones independientes en memoria para `anon`, asesor `SYN-064` y asesor `SYN-065`, cargando `.env.qa.local` sin imprimir ni registrar secretos.
+- Resultado de ejecución real contra el proyecto remoto `mazda-posventa`: **15 PASS**, **0 FAIL**, **3 BLOCKED** (total 18 pruebas), con reportes saneados en `evidence/qa/qa-isolation-report.md` y `evidence/qa/qa-isolation-report.json`.
+- Confirmado en ejecución: `anon` ve `0` filas en `dealers` (`HTTP 200`) y recibe `401 / 42501` en las 10 tablas protegidas; `SYN-064` y `SYN-065` acceden solo a su propia concesionaria (`7` horarios, `200` espacios cada uno), `0` filas en aislamiento cruzado, y rechazo `HTTP 403 / SQLSTATE 42501` en `error_logs` (distinguido de respuesta vacía RLS).
+- Las 3 pruebas de escritura remota (`QA-ANON-003`, `QA-064-006`, `QA-065-006`) quedaron como **BLOCKED** por la restricción `QA_READ_ONLY=true` de solo lectura.
+
+### 2026-11-20 — Cierre de pruebas de aislamiento Supabase (fase local/remota diferenciada) (registro histórico)
 - Se confirmó que las migraciones 001, 002 y 003 están aplicadas en Supabase remoto; la evidencia de sincronización se conserva en `evidence/supabase/fig-09-migration-003-applied.png`.
 - Se creó el segundo usuario sintético de Supabase Auth `asesor.demo2@example.com` y se vinculó a la concesionaria ficticia `SYN-065`; el primer asesor permanece vinculado a `SYN-064`.
 - Se ejecutó la aplicación HTML local con dos clientes independientes de Supabase Auth. Ambos asesores solo consultaron su propia concesionaria, un perfil, 7 horarios y 200 espacios; `error_logs` fue rechazado en ambas sesiones con HTTP 403 / código `42501`. La evidencia es `evidence/supabase/fig-10-auth-real-session-isolation.png`.

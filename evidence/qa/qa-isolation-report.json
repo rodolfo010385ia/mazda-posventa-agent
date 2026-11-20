@@ -1,0 +1,191 @@
+{
+  "fecha_utc": "2026-11-20T21:34:52.916Z",
+  "entorno": "remote-test",
+  "solo_lectura": true,
+  "total_pruebas": 18,
+  "pass": 15,
+  "fail": 0,
+  "blocked": 3,
+  "resultados": [
+    {
+      "id": "QA-ANON-001",
+      "grupo": "Prueba A: Acceso anónimo",
+      "objetivo": "Consultar public.dealers como anon sin exponer registros",
+      "esperado": "HTTP 200 con 0 filas (GRANT SELECT controlado + filtrado RLS)",
+      "obtenido": "0 filas visibles",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "RLS filtró correctamente todas las concesionarias para anon."
+    },
+    {
+      "id": "QA-ANON-002",
+      "grupo": "Prueba A: Acceso anónimo",
+      "objetivo": "Verificar bloqueo de las 10 tablas protegidas para anon",
+      "esperado": "Todas rechazadas con SQLSTATE 42501 (sin GRANT SELECT)",
+      "obtenido": "10/10 tablas protegidas rechazadas con 42501",
+      "estado": "PASS",
+      "codigo": "401/42501",
+      "observaciones": "Denegación por falta de privilegio SQL SELECT para anon (migración 004)."
+    },
+    {
+      "id": "QA-ANON-003",
+      "grupo": "Prueba A: Acceso anónimo",
+      "objetivo": "Verificar ausencia de escritura anónima vía API remota",
+      "esperado": "Sin ejecución de INSERT/UPDATE/DELETE remotos por política QA_READ_ONLY=true",
+      "obtenido": "No ejecutado contra base remota por restricción de solo lectura",
+      "estado": "BLOCKED",
+      "codigo": "N/A (QA_READ_ONLY=true)",
+      "observaciones": "Las operaciones de escritura remotas están prohibidas en QA; cubierto en pgTAP local (48/48 con ROLLBACK)."
+    },
+    {
+      "id": "QA-064-001",
+      "grupo": "Prueba B: Asesor SYN-064",
+      "objetivo": "Inicio de sesión real Supabase Auth para asesor SYN-064",
+      "esperado": "HTTP 200 y usuario confirmado vía /auth/v1/user",
+      "obtenido": "Sesión autenticada y confirmada",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Contexto independiente en memoria; sin impresión de tokens."
+    },
+    {
+      "id": "QA-064-002",
+      "grupo": "Prueba B: Asesor SYN-064",
+      "objetivo": "Consultar perfil propio en advisor_profiles (SYN-064)",
+      "esperado": "1 perfil activo con role=advisor, user_id y dealer_id coincidentes",
+      "obtenido": "1 perfil(es) visible(s)",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Perfil coincide exactamente con usuario autenticado y concesionaria esperada."
+    },
+    {
+      "id": "QA-064-003",
+      "grupo": "Prueba B: Asesor SYN-064",
+      "objetivo": "Visualizar exclusivamente SYN-064 en dealers y ocultar SYN-065",
+      "esperado": "1 fila (SYN-064, is_active=true) y 0 filas de SYN-065",
+      "obtenido": "1 fila(s): [SYN-064]",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Solo visible SYN-064."
+    },
+    {
+      "id": "QA-064-004",
+      "grupo": "Prueba B: Asesor SYN-064",
+      "objetivo": "Acceso RLS a tablas permitidas (SYN-064)",
+      "esperado": "Horarios (>0) y espacios (>0) propios; catálogo, solicitudes y tablas vinculadas sin errores ni filas ajenas",
+      "obtenido": "hours=7, slots=200, catalog=0, requests=0, customers=0, vehicles=0, appointments=0, approvals=0",
+      "estado": "PASS",
+      "codigo": "HTTP 200/200/200",
+      "observaciones": "Todas las filas devueltas corresponden al dealer esperado o catálogo global activo."
+    },
+    {
+      "id": "QA-064-005",
+      "grupo": "Prueba B: Asesor SYN-064",
+      "objetivo": "Denegación de SELECT en error_logs (SYN-064)",
+      "esperado": "Error SQLSTATE 42501 (privilegio SQL revocado, no respuesta vacía 200 [])",
+      "obtenido": "Rechazado (code=42501)",
+      "estado": "PASS",
+      "codigo": "HTTP 403 / SQLSTATE 42501",
+      "observaciones": "Denegación por privilegio SQL (42501) antes de evaluar RLS."
+    },
+    {
+      "id": "QA-064-006",
+      "grupo": "Prueba B: Asesor SYN-064",
+      "objetivo": "Ausencia de privilegios de escritura vía API remota (SYN-064)",
+      "esperado": "Sin ejecución de INSERT/UPDATE/DELETE remotos por política QA_READ_ONLY=true",
+      "obtenido": "No ejecutado contra base remota por restricción de solo lectura",
+      "estado": "BLOCKED",
+      "codigo": "N/A (QA_READ_ONLY=true)",
+      "observaciones": "Las pruebas de escritura están prohibidas en el proyecto remoto por tests/qa/README.md y reglas de QA; la ausencia de GRANT INSERT/UPDATE/DELETE fue verificada en pgTAP local (48/48 con ROLLBACK)."
+    },
+    {
+      "id": "QA-065-001",
+      "grupo": "Prueba C: Asesor SYN-065",
+      "objetivo": "Inicio de sesión real Supabase Auth para asesor SYN-065",
+      "esperado": "HTTP 200 y usuario confirmado vía /auth/v1/user",
+      "obtenido": "Sesión autenticada y confirmada",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Contexto independiente en memoria; sin impresión de tokens."
+    },
+    {
+      "id": "QA-065-002",
+      "grupo": "Prueba C: Asesor SYN-065",
+      "objetivo": "Consultar perfil propio en advisor_profiles (SYN-065)",
+      "esperado": "1 perfil activo con role=advisor, user_id y dealer_id coincidentes",
+      "obtenido": "1 perfil(es) visible(s)",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Perfil coincide exactamente con usuario autenticado y concesionaria esperada."
+    },
+    {
+      "id": "QA-065-003",
+      "grupo": "Prueba C: Asesor SYN-065",
+      "objetivo": "Visualizar exclusivamente SYN-065 en dealers y ocultar SYN-064",
+      "esperado": "1 fila (SYN-065, is_active=true) y 0 filas de SYN-064",
+      "obtenido": "1 fila(s): [SYN-065]",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Solo visible SYN-065."
+    },
+    {
+      "id": "QA-065-004",
+      "grupo": "Prueba C: Asesor SYN-065",
+      "objetivo": "Acceso RLS a tablas permitidas (SYN-065)",
+      "esperado": "Horarios (>0) y espacios (>0) propios; catálogo, solicitudes y tablas vinculadas sin errores ni filas ajenas",
+      "obtenido": "hours=7, slots=200, catalog=0, requests=0, customers=0, vehicles=0, appointments=0, approvals=0",
+      "estado": "PASS",
+      "codigo": "HTTP 200/200/200",
+      "observaciones": "Todas las filas devueltas corresponden al dealer esperado o catálogo global activo."
+    },
+    {
+      "id": "QA-065-005",
+      "grupo": "Prueba C: Asesor SYN-065",
+      "objetivo": "Denegación de SELECT en error_logs (SYN-065)",
+      "esperado": "Error SQLSTATE 42501 (privilegio SQL revocado, no respuesta vacía 200 [])",
+      "obtenido": "Rechazado (code=42501)",
+      "estado": "PASS",
+      "codigo": "HTTP 403 / SQLSTATE 42501",
+      "observaciones": "Denegación por privilegio SQL (42501) antes de evaluar RLS."
+    },
+    {
+      "id": "QA-065-006",
+      "grupo": "Prueba C: Asesor SYN-065",
+      "objetivo": "Ausencia de privilegios de escritura vía API remota (SYN-065)",
+      "esperado": "Sin ejecución de INSERT/UPDATE/DELETE remotos por política QA_READ_ONLY=true",
+      "obtenido": "No ejecutado contra base remota por restricción de solo lectura",
+      "estado": "BLOCKED",
+      "codigo": "N/A (QA_READ_ONLY=true)",
+      "observaciones": "Las pruebas de escritura están prohibidas en el proyecto remoto por tests/qa/README.md y reglas de QA; la ausencia de GRANT INSERT/UPDATE/DELETE fue verificada en pgTAP local (48/48 con ROLLBACK)."
+    },
+    {
+      "id": "QA-CROSS-001",
+      "grupo": "Prueba D: Aislamiento cruzado",
+      "objetivo": "Asesor SYN-064 intenta consultar registros de SYN-065",
+      "esperado": "HTTP 200 con 0 filas en dealers, horarios, slots y solicitudes de SYN-065",
+      "obtenido": "dealers=0, hours=0, slots=0, requests=0",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Aislamiento cruzado verificado."
+    },
+    {
+      "id": "QA-CROSS-002",
+      "grupo": "Prueba D: Aislamiento cruzado",
+      "objetivo": "Asesor SYN-065 intenta consultar registros de SYN-064",
+      "esperado": "HTTP 200 con 0 filas en dealers, horarios, slots y solicitudes de SYN-064",
+      "obtenido": "dealers=0, hours=0, slots=0, requests=0",
+      "estado": "PASS",
+      "codigo": "HTTP 200",
+      "observaciones": "Aislamiento cruzado verificado."
+    },
+    {
+      "id": "QA-ERRLOG-001",
+      "grupo": "Prueba E: Tabla error_logs",
+      "objetivo": "Confirmar rechazo de error_logs por falta de GRANT SELECT (42501) y no por respuesta vacía RLS (200 [])",
+      "esperado": "SQLSTATE 42501 en SYN-064 y SYN-065",
+      "obtenido": "SYN-064: HTTP 403 / SQLSTATE 42501 | SYN-065: HTTP 403 / SQLSTATE 42501",
+      "estado": "PASS",
+      "codigo": "SQLSTATE 42501",
+      "observaciones": "Se distinguió explícitamente el rechazo por privilegio SQL (42501) de una respuesta vacía filtrada por RLS."
+    }
+  ]
+}

@@ -61,3 +61,18 @@ Si `.env.qa.local` aparece como archivo rastreado por Git, detente y no introduz
 8. Si una prueba no puede ejecutarse de forma segura, marcarla como BLOCKED y explicar por qué.
 
 **Nota de seguridad:** un archivo ignorado por Git no está cifrado. Cualquier proceso o agente con permisos de lectura sobre el equipo podría acceder a él. Utiliza cuentas de prueba, limita el acceso local y no permitas que el agente muestre el contenido del archivo en su respuesta.
+
+## Ejecución de la suite automatizada QA
+
+El script [`tests/qa/run_qa_isolation.mjs`](./run_qa_isolation.mjs) ejecuta de forma automatizada y en modo de solo lectura (`QA_READ_ONLY=true`) las pruebas A, B, C, D y E contra Supabase Auth y PostgREST usando sesiones independientes en memoria (sin Playwright ni dependencias externas adicionales, aprovechando `fetch` nativo de Node.js).
+
+```bash
+node tests/qa/run_qa_isolation.mjs
+```
+
+Al finalizar, cierra ambas sesiones (`/auth/v1/logout`) y genera evidencias saneadas (sin URLs, claves, correos, contraseñas ni tokens) en:
+
+- [`evidence/qa/qa-isolation-report.md`](../../evidence/qa/qa-isolation-report.md)
+- [`evidence/qa/qa-isolation-report.json`](../../evidence/qa/qa-isolation-report.json)
+
+Las pruebas de escritura remota (`INSERT`/`UPDATE`/`DELETE`) se reportan como `BLOCKED` mientras `QA_READ_ONLY=true` prohíba ejecutar escrituras contra el proyecto remoto.
