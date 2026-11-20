@@ -34,3 +34,10 @@ Thumbs.db
 # Datos locales y exportaciones sensibles
 data/private/
 exports/private/
+
+# Supabase: archivos temporales locales
+supabase/.temp/
+supabase/.branches/
+
+# Consultas SQL temporales generadas por Supabase Studio
+supabase/snippets/
