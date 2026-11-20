@@ -14,7 +14,7 @@ Guardar aquí capturas reales de configuración y pruebas. Usar nombres numerado
 | `fig-06-advisor-isolation-test.png` | Pruebas `SEC-RLS-002` a `SEC-RLS-004` con claims simuladas: `1` perfil, solo `SYN-064`, `0` otras concesionarias, `7` horarios y `200` espacios | Disponible |
 | `fig-07-authenticated-select-grants.png` | Prueba `SEC-PERM-001`: permisos `SELECT` para `authenticated` y `error_logs` en `false` | Disponible |
 | `fig-08-write-permissions-test.png` | Prueba `SEC-PERM-002`: `INSERT`, `UPDATE` y `DELETE` en `false` para 6 tablas críticas | Disponible |
-| `fig-09-migration-003-applied.png` | Migración 003 aplicada y sincronizada | Pendiente |
+| `fig-09-migration-003-applied.png` | Migraciones `001`, `002` y `003` (`20261119000100`, `20261119000200`, `20261119000300`) aplicadas y sincronizadas en local y remoto (`npx supabase migration list --remote`) | Disponible |
 | `fig-10-auth-real-session-isolation.png` | Validación con sesión real Supabase Auth y aislamiento entre dos asesores | Pendiente |
 
 Los resultados detallados y limitaciones se documentan en `docs/testing/rls-test-results.md`.

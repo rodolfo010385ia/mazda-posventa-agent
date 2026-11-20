@@ -50,15 +50,12 @@ Las capturas reales de solo lectura se encuentran en `evidence/supabase/`:
 | Figura 06 | `fig-06-advisor-isolation-test.png` | `SEC-RLS-002` a `SEC-RLS-004` (con claims simuladas, no sesión real): `1` perfil, solo `SYN-064`, `0` otros dealers, `7` horarios, `200` espacios | Disponible |
 | Figura 07 | `fig-07-authenticated-select-grants.png` | `SEC-PERM-001`: permisos `SELECT` para `authenticated` y `error_logs` en `false` | Disponible |
 | Figura 08 | `fig-08-write-permissions-test.png` | `SEC-PERM-002`: `INSERT`, `UPDATE` y `DELETE` en `false` para 6 tablas críticas | Disponible |
-| Figura 09 | — | Migración 003 aplicada y sincronizada | Pendiente |
-| Figura 10 | — | Validación con sesión real Supabase Auth y aislamiento entre dos asesores | Pendiente |
+| Figura 09 | `fig-09-migration-003-applied.png` | Migraciones `001`, `002` y `003` (`20261119000100`, `20261119000200`, `20261119000300`) aplicadas y sincronizadas en local y remoto | Disponible |
+| Figura 10 | — | Validación con sesión real Supabase Auth y aislamiento entre dos asesores (`SEC-AUTH-001`, `SEC-RLS-005`, `SEC-PERM-003`) | Pendiente |
 
 Nota: las pruebas `SEC-RLS-002` a `SEC-RLS-004` utilizaron claims simuladas dentro del SQL Editor y no una sesión real emitida por Supabase Auth. No se registran capturas ficticias ni se afirman pruebas pendientes como aprobadas. Las capturas no exponen contraseñas, tokens, API keys, claves `service_role` ni datos personales reales.
 
 ## Próximas acciones
 
-1. Sincronizar la rama local.
-2. Aplicar migración 003 con dry-run y después push remoto.
-3. Confirmar lista de migraciones.
-4. Tomar capturas de evidencia.
-5. Ejecutar pruebas con sesión real y segundo asesor.
+1. Ejecutar pruebas `SEC-AUTH-001`, `SEC-RLS-005` y `SEC-PERM-003` con sesión real de Supabase Auth desde aplicación cliente y un segundo asesor de otra concesionaria.
+2. Capturar y adjuntar la Figura 10 como evidencia de las pruebas de autenticación real.
