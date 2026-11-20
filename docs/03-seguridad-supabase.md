@@ -1,0 +1,93 @@
+# Seguridad y permisos de Supabase
+
+> Estado: configuración inicial aplicada y pruebas de lectura RLS ejecutadas en el proyecto académico de desarrollo. La validación con sesión real desde la aplicación y las operaciones transaccionales siguen pendientes.
+>
+> Entorno: proyecto Supabase `mazda-posventa` (`kvhhrtvvtsiczdikdyqw`). Aunque la CLI lo identifica como `production`, el uso acordado es exclusivamente desarrollo/pruebas académicas con datos sintéticos.
+
+## 1. Objetivo
+
+Limitar la lectura de datos del asesor a su concesionaria y bloquear las escrituras directas desde el cliente. Las reservas, cambios de estado y aprobaciones se implementarán después mediante operaciones de backend/RPC con validaciones transaccionales.
+
+## 2. Migraciones
+
+| Migración | Propósito | Estado remoto |
+|---|---|---|
+| `20261119000100_initial_schema.sql` | Esquema inicial, 11 tablas, restricciones, índices y RLS activado | Aplicada |
+| `20261119000200_advisor_read_policies.sql` | Función de concesionaria del asesor y políticas SELECT por concesionaria | Aplicada |
+| `20261119000300_authenticated_read_grants.sql` | Permisos SELECT para el rol authenticated | Pendiente de aplicar mediante CLI |
+
+La migración 002 está registrada en Supabase. La migración 003 se incorpora al repositorio para convertir en configuración reproducible los GRANT SELECT que inicialmente se ejecutaron desde SQL Editor. Su aplicación remota debe realizarse después de sincronizar la rama y validar el dry-run.
+
+## 3. Modelo de acceso
+
+- `anon`: no debe consultar información interna. La prueba ejecutada sobre `dealers` devolvió cero filas. El rol conserva permiso SQL SELECT sobre esa tabla, pero RLS filtra sus filas.
+- `authenticated`: tiene permiso SQL SELECT en diez tablas. Las políticas RLS limitan las filas visibles según el perfil activo y la concesionaria asociada.
+- `error_logs`: no se concedió SELECT a `authenticated` y no se creó política de lectura para el asesor.
+- No se concedieron INSERT, UPDATE ni DELETE a `authenticated` en las seis tablas críticas verificadas: `appointments`, `approval_events`, `availability_slots`, `customers`, `service_requests` y `vehicles`.
+
+## 4. Políticas RLS instaladas
+
+La migración 002 crea `public.current_advisor_dealer_id()`, función SQL `STABLE SECURITY DEFINER`, con `search_path` vacío. Obtiene el `dealer_id` desde el perfil activo asociado a `auth.uid()` y con rol `advisor` o `admin`.
+
+Políticas SELECT:
+
+- `advisor_profiles`: solo el propio perfil.
+- `dealers`, `dealer_business_hours`, `availability_slots` y `service_requests`: solo registros de la concesionaria del asesor.
+- `maintenance_catalog`: catálogo activo global (`dealer_id IS NULL`) o de la concesionaria del asesor.
+- `customers` y `vehicles`: solo si están relacionados con solicitudes de la concesionaria del asesor.
+- `appointments` y `approval_events`: solo si su solicitud asociada pertenece a la concesionaria del asesor.
+- `error_logs`: sin política de lectura para el asesor.
+
+No hay políticas de escritura para el cliente. La función auxiliar revoca ejecución a `public` y `anon`, y la concede a `authenticated`.
+
+## 5. Resultados comprobados
+
+### Usuario anónimo
+
+Consulta ejecutada en SQL Editor dentro de una transacción con `SET LOCAL ROLE anon`:
+
+```sql
+select count(*) as dealers_visibles
+from public.dealers;
+```
+
+Resultado observado: `0`.
+
+### Asesor de prueba
+
+Identidad comprobada mediante consulta administrativa: perfil `Asesor Demo Querétaro`, rol `advisor`, activo, concesionaria `SYN-064`. UUID de usuario de prueba: `70e609ce-69e1-41cc-bf7c-7023e6da6e7d`.
+
+Se simuló el rol `authenticated` y las claims JWT en SQL Editor. Resultado:
+
+- perfiles visibles: 1
+- concesionarias visibles: 1
+- código visible: `SYN-064`
+- otras concesionarias visibles: 0
+- horarios visibles: 7
+- espacios disponibles visibles: 200
+
+Esta es una prueba controlada de políticas RLS mediante claims simuladas; no equivale todavía a una prueba con sesión real emitida por Supabase Auth desde la aplicación.
+
+### Permisos SQL
+
+- `authenticated` tiene SELECT en diez tablas previstas; `error_logs` permanece sin SELECT.
+- `authenticated` no tiene INSERT, UPDATE ni DELETE en las seis tablas críticas verificadas.
+- `anon` tiene SELECT SQL sobre `dealers`, pero la política RLS devolvió cero filas.
+
+## 6. Limitaciones y pendientes
+
+- [ ] Aplicar la migración 003 desde el repositorio y verificar sincronización local/remota.
+- [ ] Probar acceso con sesión real Supabase Auth desde una aplicación cliente.
+- [ ] Probar aislamiento entre dos concesionarias con identidades distintas.
+- [ ] Verificar explícitamente denegación de escritura mediante API/cliente y no solo con `has_table_privilege`.
+- [ ] Diseñar funciones RPC/backend para crear solicitudes, reservar horarios y registrar decisiones del asesor.
+- [ ] Implementar reserva atómica, idempotencia y protección contra sobre-reserva.
+- [ ] Revisar permisos efectivos de funciones y vistas antes de exponer endpoints.
+
+## 7. Evidencias
+
+Las capturas deben guardarse en `evidence/supabase/`, numeradas y sin secretos, tokens, contraseñas ni datos personales. El inventario se mantiene en `evidence/supabase/README.md` y los resultados detallados en `docs/testing/rls-test-results.md`.
+
+## 8. Decisión de seguridad
+
+El navegador no tendrá permisos directos para aprobar, cambiar estados, reservar horarios ni alterar datos. Gemini tampoco decide permisos ni ejecuta acciones arbitrarias. n8n/servidor validará la solicitud y llamará operaciones específicas; la identidad del asesor se verificará en backend. Las credenciales privilegiadas nunca se exponen en HTML, JavaScript ni Git.
