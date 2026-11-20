@@ -11,12 +11,12 @@
 
 do $$
 declare
-  v_user_id uuid := 'b6cdd42a-62dc-4d8d-9ff9-78b4281a7572';
+  v_user_id uuid := '00000000-0000-0000-0000-000000000000';
   v_dealer_id uuid;
   v_user_email text;
   v_existing_dealer_code text;
 begin
-  if v_user_id = 'b6cdd42a-62dc-4d8d-9ff9-78b4281a7572'::uuid then
+  if v_user_id = '00000000-0000-0000-0000-000000000000'::uuid then
     raise exception 'Reemplaza el UUID placeholder por el UUID real de auth.users antes de ejecutar.';
   end if;
 
@@ -87,4 +87,4 @@ select
 from public.advisor_profiles as ap
 join auth.users as u on u.id = ap.user_id
 join public.dealers as d on d.id = ap.dealer_id
-where ap.user_id = 'b6cdd42a-62dc-4d8d-9ff9-78b4281a7572'::uuid;
+where ap.user_id = '00000000-0000-0000-0000-000000000000'::uuid;
