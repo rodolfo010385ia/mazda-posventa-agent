@@ -57,7 +57,11 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - La CLI local está instalada (`supabase` 3.2.0), el proyecto remoto está vinculado y la migración `20261119000100` aparece aplicada tanto local como remotamente.
 - Se ejecutó `npx supabase db push --include-seed --remote`; el seed `02-concesionarias-horarios-sinteticos.sql` terminó sin errores y el usuario confirmó que hay registros visibles en `dealers`, `dealer_business_hours` y `availability_slots`.
 - Aunque Supabase muestra el entorno remoto como `production`, este proyecto se reserva para desarrollo y pruebas académicas con datos sintéticos. Se creará un proyecto Supabase separado para la versión estable que se compartirá con los docentes.
-- No se han configurado políticas RLS, usuarios Auth, roles ni secretos de integración. No conectar datos reales.
+- Se creó el usuario Auth sintético `asesor.demo@example.com`, con perfil activo `advisor` vinculado a `SYN-064`.
+- Migración `20261119000200_advisor_read_policies.sql` aplicada; RLS limita las lecturas al perfil/dealer del asesor. Se probaron claims simuladas en SQL Editor: 1 perfil, solo `SYN-064`, 7 horarios y 200 espacios.
+- Prueba anónima sobre `dealers`: 0 filas visibles. `authenticated` tiene SELECT en 10 tablas; `error_logs` queda sin SELECT. INSERT/UPDATE/DELETE están ausentes en seis tablas críticas verificadas.
+- Los GRANT SELECT se ejecutaron inicialmente desde SQL Editor y se versionaron en `20261119000300_authenticated_read_grants.sql`; esta migración está pendiente de aplicar mediante CLI.
+- No conectar datos reales.
 
 ## Pendiente de validar en el equipo local
 - [ ] Sincronizar en el Mac los últimos commits de `docs/phase-1-functional-design`.
@@ -82,10 +86,15 @@ Estado: iniciada. Se creó un primer borrador de diseño funcional en `docs/01-d
 - [ ] Integración Gemini probada.
 - [ ] Vista interna del asesor para revisión de refacciones, observaciones y autorización.
 - [ ] Supabase Auth configurado para autenticación del asesor.
-- [ ] Roles, permisos y políticas RLS definidos y probados.
+- [x] Políticas RLS iniciales y permisos de lectura documentados; pruebas controladas con claims simuladas aprobadas.
+- [ ] Aplicar migración `20261119000300_authenticated_read_grants.sql` y verificar sincronización remota.
+- [ ] Probar RLS con sesión real de Supabase Auth y con un segundo asesor de otra concesionaria.
+- [ ] Verificar denegación de escrituras desde API/cliente.
 - [ ] Auditoría de acciones del asesor implementada.
 - [ ] Aprobación humana probada de extremo a extremo.
-- [ ] Matriz de pruebas V1/V2 y evidencias.
+- [x] Casos y resultados iniciales de seguridad RLS documentados en `docs/testing/rls-test-cases.md` y `docs/testing/rls-test-results.md`.
+- [ ] Capturar y guardar evidencias reales en `evidence/supabase/`.
+- [ ] Matriz funcional V1/V2 del agente n8n/Gemini y evidencias.
 
 ## Registro de actividad
 
@@ -151,3 +160,15 @@ Revisar la migración y ejecutar pruebas estáticas; crear el proyecto Supabase 
 - Se definieron relaciones, campos principales, estados y eventos válidos, restricciones, índices recomendados y controles de idempotencia/concurrencia.
 - Se estableció como objetivo RLS con denegación por defecto, acceso de asesor limitado a su distribuidor y operaciones de cambio de estado/reserva exclusivamente por backend transaccional.
 - Se aclaró que el documento es diseño, no implementación: no se ha creado proyecto/tablas en Supabase ni se han desplegado políticas RLS.
+
+
+### 2026-11-19 — Seguridad inicial y pruebas RLS
+- Se aplicó la migración `20261119000200_advisor_read_policies.sql`, registrada en Supabase junto con la migración inicial.
+- Se confirmó el usuario sintético `asesor.demo@example.com`, perfil activo `advisor`, vinculado a la concesionaria ficticia `SYN-064`.
+- Se verificó mediante SQL Editor que la consulta anónima a `dealers` devuelve cero filas.
+- Se simularon rol `authenticated` y claims JWT del asesor en SQL Editor: 1 perfil, una concesionaria visible (`SYN-064`), cero otras concesionarias, 7 horarios y 200 espacios.
+- Se verificó permiso SELECT para `authenticated` en diez tablas; `error_logs` permanece sin SELECT. Se verificó ausencia de INSERT, UPDATE y DELETE en seis tablas críticas.
+- Las pruebas del asesor son simulaciones de claims dentro de SQL Editor; la validación con sesión real de Supabase Auth desde la aplicación sigue pendiente.
+- Se documentaron controles y resultados en `docs/03-seguridad-supabase.md`, `docs/testing/rls-test-cases.md` y `docs/testing/rls-test-results.md`.
+- Se agregó `evidence/supabase/README.md` como inventario de capturas pendientes; no se han fabricado ni adjuntado capturas.
+- Se agregó `supabase/migrations/20261119000300_authenticated_read_grants.sql` para versionar los GRANT SELECT ejecutados inicialmente desde SQL Editor. La migración aún no se ha aplicado remotamente.
