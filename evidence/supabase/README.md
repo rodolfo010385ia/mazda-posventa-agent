@@ -4,14 +4,17 @@ Guardar aquí capturas reales de configuración y pruebas. Usar nombres numerado
 
 ## Inventario
 
-| Archivo sugerido | Contenido | Estado |
+| Archivo | Propósito / descripción | Estado |
 |---|---|---|
-| `fig-01-migrations-001-002.png` | Migraciones 001 y 002 aplicadas | Pendiente |
-| `fig-02-advisor-profile-syn064.png` | Perfil demo vinculado a SYN-064 | Pendiente |
-| `fig-03-anon-zero-dealers.png` | Resultado de lectura anónima: 0 | Pendiente |
-| `fig-04-advisor-rls-syn064.png` | Resultado RLS: 1 perfil, SYN-064, 7 horarios, 200 slots | Pendiente |
-| `fig-05-authenticated-select-grants.png` | Permisos SELECT por tabla | Pendiente |
-| `fig-06-write-grants-denied.png` | INSERT/UPDATE/DELETE false | Pendiente |
-| `fig-07-migration-003-applied.png` | Migración 003 aplicada y sincronizada | Pendiente |
+| `fig-01-project-status.png` | Estado general del proyecto `mazda-posventa` (`Healthy`, región `us-east-2`, última migración `advisor_read_policies`) | Disponible |
+| `fig-02-database-tables.png` | Tablas creadas en el esquema `public` y conteos estimados de filas del seed sintético | Disponible |
+| `fig-03-rls-policies.png` | Políticas RLS habilitadas y configuradas para `authenticated` en `public` | Disponible |
+| `fig-04-advisor-function.png` | Función `public.current_advisor_dealer_id()` (`uuid`, `Security Definer`) | Disponible |
+| `fig-05-anon-access-test.png` | Prueba `SEC-RLS-001` en SQL Editor: rol `anon` con `0` concesionarias visibles | Disponible |
+| `fig-06-advisor-isolation-test.png` | Pruebas `SEC-RLS-002` a `SEC-RLS-004` con claims simuladas: `1` perfil, solo `SYN-064`, `0` otras concesionarias, `7` horarios y `200` espacios | Disponible |
+| `fig-07-authenticated-select-grants.png` | Prueba `SEC-PERM-001`: permisos `SELECT` para `authenticated` y `error_logs` en `false` | Disponible |
+| `fig-08-write-permissions-test.png` | Prueba `SEC-PERM-002`: `INSERT`, `UPDATE` y `DELETE` en `false` para 6 tablas críticas | Disponible |
+| `fig-09-migration-003-applied.png` | Migración 003 aplicada y sincronizada | Pendiente |
+| `fig-10-auth-real-session-isolation.png` | Validación con sesión real Supabase Auth y aislamiento entre dos asesores | Pendiente |
 
-Actualizar este inventario únicamente después de guardar cada captura. Los resultados y limitaciones se documentan en `docs/testing/rls-test-results.md`.
+Los resultados detallados y limitaciones se documentan en `docs/testing/rls-test-results.md`.

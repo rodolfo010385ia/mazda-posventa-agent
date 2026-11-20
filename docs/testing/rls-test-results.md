@@ -36,21 +36,24 @@ Los resultados demuestran que las políticas filtran la lectura anónima de `dea
 
 No se afirma todavía que toda la superficie de la API esté validada: falta probar sesiones reales de Auth, un segundo distribuidor y denegaciones de escritura desde la API. Tampoco se han probado aún reservas concurrentes, idempotencia ni transiciones de estado, porque las operaciones de escritura no están implementadas.
 
-## Evidencias visuales por adjuntar
+## Evidencias visuales
 
-Registrar las capturas reales en `evidence/supabase/` y completar los nombres/fechas al guardarlas:
+Las capturas reales de solo lectura se encuentran en `evidence/supabase/`:
 
-| Figura | Evidencia requerida | Estado |
-|---|---|---|
-| Figura 01 | Historial de migraciones 001 y 002 aplicadas | Pendiente de captura |
-| Figura 02 | Consulta de perfil Asesor Demo Querétaro vinculado a SYN-064 | Pendiente de captura |
-| Figura 03 | Resultado SEC-RLS-001: 0 dealers anónimos | Pendiente de captura |
-| Figura 04 | Resultado SEC-RLS-002 a 004: solo SYN-064, 7 horarios, 200 espacios | Pendiente de captura |
-| Figura 05 | Permisos SELECT para authenticated y error_logs sin SELECT | Pendiente de captura |
-| Figura 06 | Permisos INSERT/UPDATE/DELETE false en seis tablas | Pendiente de captura |
-| Figura 07 | Migración 003 aplicada y lista de migraciones sincronizada | Pendiente de ejecución/captura |
+| Figura | Archivo en `evidence/supabase/` | Prueba o configuración relacionada | Estado |
+|---|---|---|---|
+| Figura 01 | `fig-01-project-status.png` | Estado general del proyecto `mazda-posventa` (`Healthy`, `us-east-2`, última migración `advisor_read_policies`) | Disponible |
+| Figura 02 | `fig-02-database-tables.png` | Tablas creadas en `public` y estructura inicial con datos sintéticos | Disponible |
+| Figura 03 | `fig-03-rls-policies.png` | Políticas RLS configuradas para `authenticated` en `public` | Disponible |
+| Figura 04 | `fig-04-advisor-function.png` | Función `public.current_advisor_dealer_id()` (`uuid`, `Security Definer`) | Disponible |
+| Figura 05 | `fig-05-anon-access-test.png` | `SEC-RLS-001`: restricción de lectura del rol `anon` (`0` dealers visibles) | Disponible |
+| Figura 06 | `fig-06-advisor-isolation-test.png` | `SEC-RLS-002` a `SEC-RLS-004` (con claims simuladas, no sesión real): `1` perfil, solo `SYN-064`, `0` otros dealers, `7` horarios, `200` espacios | Disponible |
+| Figura 07 | `fig-07-authenticated-select-grants.png` | `SEC-PERM-001`: permisos `SELECT` para `authenticated` y `error_logs` en `false` | Disponible |
+| Figura 08 | `fig-08-write-permissions-test.png` | `SEC-PERM-002`: `INSERT`, `UPDATE` y `DELETE` en `false` para 6 tablas críticas | Disponible |
+| Figura 09 | — | Migración 003 aplicada y sincronizada | Pendiente |
+| Figura 10 | — | Validación con sesión real Supabase Auth y aislamiento entre dos asesores | Pendiente |
 
-No insertar capturas ficticias ni afirmar que existen archivos de evidencia hasta guardarlos. Ocultar tokens, contraseñas, claves y datos personales.
+Nota: las pruebas `SEC-RLS-002` a `SEC-RLS-004` utilizaron claims simuladas dentro del SQL Editor y no una sesión real emitida por Supabase Auth. No se registran capturas ficticias ni se afirman pruebas pendientes como aprobadas. Las capturas no exponen contraseñas, tokens, API keys, claves `service_role` ni datos personales reales.
 
 ## Próximas acciones
 
