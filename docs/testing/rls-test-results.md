@@ -4,7 +4,7 @@
 
 - Proyecto: `mazda-posventa` (ref `kvhhrtvvtsiczdikdyqw`).
 - Uso acordado: desarrollo/pruebas académicas con datos sintéticos.
-- Fecha de registro: 2026-11-19.
+- Fecha de actualización: 2026-11-20.
 - Usuario de prueba: `Asesor Demo Querétaro`, rol `advisor`, activo, dealer `SYN-064`.
 - UUID de Auth de prueba: `70e609ce-69e1-41cc-bf7c-7023e6da6e7d`.
 - Procedimientos: SQL Editor de Supabase; para las pruebas del asesor se simularon el rol y las claims JWT dentro de una transacción.
@@ -19,9 +19,12 @@
 | SEC-RLS-004 | Asesor: 7 horarios y 200 espacios | Aprobado |
 | SEC-PERM-001 | SELECT authenticated true en 10 tablas; error_logs false | Aprobado |
 | SEC-PERM-002 | INSERT/UPDATE/DELETE false en 6 tablas críticas | Aprobado |
-| SEC-AUTH-001 | Sesión real Supabase Auth desde aplicación | Pendiente |
-| SEC-RLS-005 | Aislamiento con segundo asesor/dealer | Pendiente |
-| SEC-PERM-003 | Escritura denegada mediante API con sesión real | Pendiente |
+| SEC-AUTH-001 | Sesión real Auth para asesor SYN-064 desde HTML local; aislamiento y bloqueo error_logs | Aprobado |
+| SEC-RLS-005 | Aislamiento con dos sesiones reales: SYN-064 y SYN-065 | Aprobado |
+| SEC-PGTAP-001 | Suite automatizada local pgTAP, migraciones 001–004 | 48/48 aprobadas |
+| SEC-PERM-003 | Denegación de escrituras en pgTAP local con rollback (errores 42501 por privilegio SQL) | Aprobado localmente; no probado mediante API remota |
+
+
 
 ## Incidencias y resolución
 
@@ -34,7 +37,7 @@
 
 Los resultados demuestran que las políticas filtran la lectura anónima de `dealers` y aíslan las lecturas simuladas del asesor a su concesionaria. Los permisos SQL de escritura también están ausentes en las seis tablas críticas consultadas.
 
-No se afirma todavía que toda la superficie de la API esté validada: falta probar sesiones reales de Auth, un segundo distribuidor y denegaciones de escritura desde la API. Tampoco se han probado aún reservas concurrentes, idempotencia ni transiciones de estado, porque las operaciones de escritura no están implementadas.
+Las sesiones reales verificaron el aislamiento de lectura en las seis tablas consultadas por el HTML y el rechazo de `error_logs`; no cubren las cinco tablas restantes mediante cliente real. La suite pgTAP local pasó 48/48 aserciones y comprueba privilegios/aislamiento dentro de transacciones con rollback. La denegación de escrituras se probó localmente por privilegios SQL (`42501`), no mediante API remota. No se han probado reservas concurrentes, idempotencia ni transiciones de estado, porque las operaciones de negocio todavía no están implementadas.
 
 ## Evidencias visuales
 
@@ -51,11 +54,12 @@ Las capturas reales de solo lectura se encuentran en `evidence/supabase/`:
 | Figura 07 | `fig-07-authenticated-select-grants.png` | `SEC-PERM-001`: permisos `SELECT` para `authenticated` y `error_logs` en `false` | Disponible |
 | Figura 08 | `fig-08-write-permissions-test.png` | `SEC-PERM-002`: `INSERT`, `UPDATE` y `DELETE` en `false` para 6 tablas críticas | Disponible |
 | Figura 09 | `fig-09-migration-003-applied.png` | Migraciones `001`, `002` y `003` (`20261119000100`, `20261119000200`, `20261119000300`) aplicadas y sincronizadas en local y remoto | Disponible |
-| Figura 10 | — | Validación con sesión real Supabase Auth y aislamiento entre dos asesores (`SEC-AUTH-001`, `SEC-RLS-005`, `SEC-PERM-003`) | Pendiente |
+| Figura 10 | `fig-10-auth-real-session-isolation.png` | Sesiones reales Supabase Auth y aislamiento de lectura entre SYN-064 y SYN-065; `error_logs` rechazado en ambas (`SEC-AUTH-001`, `SEC-RLS-005`) | Disponible |
 
-Nota: las pruebas `SEC-RLS-002` a `SEC-RLS-004` utilizaron claims simuladas dentro del SQL Editor y no una sesión real emitida por Supabase Auth. No se registran capturas ficticias ni se afirman pruebas pendientes como aprobadas. Las capturas no exponen contraseñas, tokens, API keys, claves `service_role` ni datos personales reales.
+Nota: `SEC-RLS-002` a `SEC-RLS-004` son pruebas SQL con claims simuladas; `SEC-AUTH-001` y `SEC-RLS-005` son pruebas independientes con sesiones reales de Auth desde el HTML local. `SEC-PGTAP-001` y `SEC-PERM-003` se ejecutaron en Supabase local tras `db reset`; no demuestran que la migración 004 esté aplicada en el proyecto remoto. Las capturas no exponen contraseñas, tokens, API keys ni claves privilegiadas.
 
 ## Próximas acciones
 
-1. Ejecutar pruebas `SEC-AUTH-001`, `SEC-RLS-005` y `SEC-PERM-003` con sesión real de Supabase Auth desde aplicación cliente y un segundo asesor de otra concesionaria.
-2. Capturar y adjuntar la Figura 10 como evidencia de las pruebas de autenticación real.
+1. Aplicar y verificar la migración 004 en Supabase remoto, después de revisar el dry-run.
+2. Diseñar una prueba segura de denegación de escritura vía API remota si la rúbrica requiere esa evidencia; no habilitar escrituras en el HTML actual.
+3. Implementar y probar operaciones transaccionales, idempotencia y protección contra sobre-reserva cuando inicie el workflow de negocio.
