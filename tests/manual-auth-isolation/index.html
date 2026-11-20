@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mazda Posventa Agent — Prueba de Aislamiento RLS (Sesiones Reales)</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --err: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    h1, h2, h3 { margin-top: 0; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .banner {
+      background: #1e1b4b;
+      border: 1px solid #4338ca;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      font-size: 0.92rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 20px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      margin-top: 10px;
+    }
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0284c7;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    button.secondary { background: #334155; }
+    button.danger { background: #b91c1c; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    pre {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 320px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .pill.ok { background: rgba(34, 197, 94, 0.2); color: var(--ok); }
+    .pill.err { background: rgba(239, 68, 68, 0.2); color: var(--err); }
+    .pill.warn { background: rgba(245, 158, 11, 0.2); color: var(--warn); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Prueba de Aislamiento RLS — Sesiones Reales Supabase Auth</h1>
+    <div class="banner">
+      <strong>Regla de seguridad:</strong> Usar únicamente la <strong>Supabase URL</strong> y la clave pública (<code>sb_publishable_*</code> o JWT <code>anon</code>). Nunca ingresar <code>service_role</code> ni <code>sb_secret_*</code> en el navegador. Las sesiones se mantienen solo en memoria (<code>persistSession: false</code>).
+    </div>
+
+    <div class="card">
+      <h2>1. Configuración del proyecto (en memoria)</h2>
+      <div class="grid-2">
+        <div>
+          <label for="supabaseUrl">Supabase URL</label>
+          <input id="supabaseUrl" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co" autocomplete="off" />
+        </div>
+        <div>
+          <label for="supabaseKey">Publishable / Anon Key</label>
+          <input id="supabaseKey" type="password" placeholder="sb_publishable_... o JWT anon" autocomplete="off" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="btnInit" type="button">Inicializar clientes independientes</button>
+        <button id="btnAnon" type="button" class="secondary">Probar acceso anónimo (SEC-RLS-001)</button>
+      </div>
+      <p id="initStatus">Estado: sin inicializar.</p>
+      <pre id="anonOutput">Resultado anónimo pendiente...</pre>
+    </div>
+
+    <div class="grid-2">
+      <!-- Asesor 1 -->
+      <div class="card">
+        <h2>2A. Asesor 1 — Esperado: SYN-064</h2>
+        <label for="email1">Correo</label>
+        <input id="email1" type="email" placeholder="asesor.demo@example.com" autocomplete="off" />
+        <label for="pass1">Contraseña</label>
+        <input id="pass1" type="password" placeholder="Contraseña ingresada manualmente" autocomplete="off" />
+        <div class="btn-row">
+          <button id="btnLogin1" type="button">Iniciar sesión</button>
+          <button id="btnRead1" type="button" class="secondary">Probar lecturas RLS</button>
+          <button id="btnWrite1" type="button" class="danger" disabled title="Las pruebas INSERT, UPDATE y DELETE se ejecutan únicamente en pgTAP local con ROLLBACK">Escrituras deshabilitadas (solo pgTAP local)</button>
+          <button id="btnLogout1" type="button" class="secondary">Cerrar sesión</button>
+        </div>
+        <p id="session1Status">Sesión: no iniciada.</p>
+        <pre id="output1">Sin resultados aún...</pre>
+      </div>
+
+      <!-- Asesor 2 -->
+      <div class="card">
+        <h2>2B. Asesor 2 — Esperado: SYN-065</h2>
+        <label for="email2">Correo</label>
+        <input id="email2" type="email" placeholder="asesor.demo2@example.com" autocomplete="off" />
+        <label for="pass2">Contraseña</label>
+        <input id="pass2" type="password" placeholder="Contraseña ingresada manualmente" autocomplete="off" />
+        <div class="btn-row">
+          <button id="btnLogin2" type="button">Iniciar sesión</button>
+          <button id="btnRead2" type="button" class="secondary">Probar lecturas RLS</button>
+          <button id="btnWrite2" type="button" class="danger" disabled title="Las pruebas INSERT, UPDATE y DELETE se ejecutan únicamente en pgTAP local con ROLLBACK">Escrituras deshabilitadas (solo pgTAP local)</button>
+          <button id="btnLogout2" type="button" class="secondary">Cerrar sesión</button>
+        </div>
+        <p id="session2Status">Sesión: no iniciada.</p>
+        <pre id="output2">Sin resultados aún...</pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Resumen comparativo de aislamiento (SYN-064 vs SYN-065)</h2>
+      <p style="color: var(--muted); font-size: 0.88rem;">
+        Esta vista verifica lecturas con sesiones reales sobre <code>advisor_profiles</code>, <code>dealers</code>, <code>dealer_business_hours</code>, <code>availability_slots</code>, <code>service_requests</code> y el bloqueo de <code>error_logs</code>. Las pruebas de escritura (<code>INSERT</code>, <code>UPDATE</code> y <code>DELETE</code>) están deshabilitadas en navegador para no asumir riesgo de persistencia en el proyecto remoto y se ejecutan únicamente en <code>pgTAP</code> local dentro de una transacción con <code>ROLLBACK</code>.
+      </p>
+      <div id="summaryBox">Ejecuta las pruebas de lectura en ambos asesores para generar el resumen.</div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      anonClient: null,
+      clients: { 1: null, 2: null },
+      results: {
+        1: { read: null, write: null },
+        2: { read: null, write: null }
+      }
+    };
+
+    function setStatusPill(elementId, text, level) {
+      const el = document.getElementById(elementId);
+      const pill = document.createElement('span');
+      pill.className = `pill ${level}`;
+      pill.textContent = text;
+      el.replaceChildren(pill);
+    }
+
+    function setOutput(id, data) {
+      document.getElementById(id).textContent =
+        typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    }
+
+    function decodeJwtPayload(token) {
+      const parts = token.split('.');
+      if (parts.length !== 3) {
+        return null;
+      }
+      try {
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+        const json = atob(padded);
+        return JSON.parse(json);
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    function validateSupabaseUrl(rawUrl) {
+      let parsed;
+      try {
+        parsed = new URL(rawUrl);
+      } catch (_err) {
+        return { ok: false, reason: 'URL inválida: ingresa una URL completa (ej. https://<ref>.supabase.co).' };
+      }
+
+      if (parsed.username || parsed.password) {
+        return { ok: false, reason: 'BLOQUEADO: la URL no debe incluir credenciales embebidas.' };
+      }
+
+      const host = parsed.hostname.toLowerCase();
+      const isLocalhost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      // Dominio estándar de proyecto Supabase Cloud (<project-ref>.supabase.co).
+      // Excepción: si se usa un Custom Domain verificado de Supabase, debe agregarse explícitamente aquí;
+      // no se aceptan dominios arbitrarios.
+      const isSupabaseCloudHost = /^[a-z0-9-]+\.supabase\.co$/i.test(host);
+
+      if (isLocalhost) {
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          return { ok: false, reason: 'Protocolo no permitido para Supabase local: usa http:// o https://.' };
+        }
+        return { ok: true, normalizedUrl: parsed.origin, kind: 'local' };
+      }
+
+      if (parsed.protocol !== 'https:') {
+        return { ok: false, reason: 'BLOQUEADO: se requiere HTTPS para proyectos Supabase remotos (HTTP solo se permite en localhost).' };
+      }
+
+      if (!isSupabaseCloudHost) {
+        return { ok: false, reason: 'BLOQUEADO: el dominio debe ser un proyecto Supabase válido (*.supabase.co) o localhost para Supabase local.' };
+      }
+
+      return { ok: true, normalizedUrl: parsed.origin, kind: 'cloud' };
+    }
+
+    function validatePublicApiKey(key) {
+      if (key.startsWith('sb_secret_')) {
+        return { ok: false, reason: 'BLOQUEADO: no se permite usar sb_secret_ en el navegador.' };
+      }
+      if (key.startsWith('sb_publishable_')) {
+        return { ok: true, kind: 'publishable' };
+      }
+
+      const payload = decodeJwtPayload(key);
+      if (!payload || typeof payload.role !== 'string') {
+        return {
+          ok: false,
+          reason: 'ADVERTENCIA: no se pudo verificar el tipo de clave (ni sb_publishable_ ni JWT válido con role). Clientes no inicializados.'
+        };
+      }
+      if (payload.role === 'service_role') {
+        return {
+          ok: false,
+          reason: 'BLOQUEADO: se detectó un JWT con role "service_role". Nunca uses service_role en el navegador.'
+        };
+      }
+      if (payload.role !== 'anon') {
+        return {
+          ok: false,
+          reason: `ADVERTENCIA: rol JWT no permitido para cliente público (${payload.role}). Se esperaba "anon".`
+        };
+      }
+
+      return { ok: true, kind: 'anon-jwt' };
+    }
+
+    function createIsolatedClient(url, key, storageKey) {
+      return window.supabase.createClient(url, key, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+          storageKey
+        }
+      });
+    }
+
+    document.getElementById('btnInit').addEventListener('click', () => {
+      const url = document.getElementById('supabaseUrl').value.trim();
+      const key = document.getElementById('supabaseKey').value.trim();
+
+      state.anonClient = null;
+      state.clients[1] = null;
+      state.clients[2] = null;
+
+      if (!url || !key) {
+        setStatusPill('initStatus', 'Error: faltan URL o clave pública', 'err');
+        setOutput('anonOutput', 'Error: ingresa Supabase URL y Publishable/Anon Key.');
+        return;
+      }
+
+      const urlCheck = validateSupabaseUrl(url);
+      if (!urlCheck.ok) {
+        setStatusPill('initStatus', 'URL rechazada — clientes no inicializados', 'err');
+        setOutput('anonOutput', urlCheck.reason);
+        return;
+      }
+
+      const check = validatePublicApiKey(key);
+      if (!check.ok) {
+        setStatusPill('initStatus', 'Clave rechazada — clientes no inicializados', 'err');
+        setOutput('anonOutput', check.reason);
+        return;
+      }
+
+      state.anonClient = createIsolatedClient(urlCheck.normalizedUrl, key, 'mazda-test-anon');
+      state.clients[1] = createIsolatedClient(urlCheck.normalizedUrl, key, 'mazda-test-advisor-1');
+      state.clients[2] = createIsolatedClient(urlCheck.normalizedUrl, key, 'mazda-test-advisor-2');
+
+      setStatusPill('initStatus', `Clientes independientes inicializados (${urlCheck.kind}, ${check.kind}, sin persistencia)`, 'ok');
+      setOutput('anonOutput', 'Clientes listos. Ejecuta "Probar acceso anónimo (SEC-RLS-001)".');
+    });
+
+    document.getElementById('btnAnon').addEventListener('click', async () => {
+      if (!state.anonClient) {
+        setOutput('anonOutput', 'Inicializa los clientes primero.');
+        return;
+      }
+      const { data, error } = await state.anonClient
+        .from('dealers')
+        .select('id, code, name');
+
+      setOutput('anonOutput', {
+        prueba: 'SEC-RLS-001 (anon sobre public.dealers)',
+        filas_visibles: data ? data.length : null,
+        datos: data,
+        error: error ? { message: error.message, code: error.code } : null,
+        aprobado: !error && Array.isArray(data) && data.length === 0
+      });
+    });
+
+    async function handleLogin(slot) {
+      const client = state.clients[slot];
+      if (!client) {
+        setOutput(`output${slot}`, 'Inicializa los clientes primero.');
+        return;
+      }
+      const email = document.getElementById(`email${slot}`).value.trim();
+      const password = document.getElementById(`pass${slot}`).value;
+
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
+      if (error) {
+        state.results[slot] = { read: null, write: null };
+        setStatusPill(`session${slot}Status`, 'Error de autenticación', 'err');
+        setOutput(`output${slot}`, { error: error.message, status: error.status });
+        renderSummary();
+        return;
+      }
+
+      state.results[slot] = { read: null, write: null };
+      setStatusPill(`session${slot}Status`, `Sesión activa: ${data.user.email} (${data.user.id})`, 'ok');
+      setOutput(`output${slot}`, {
+        evento: 'Sesión iniciada correctamente (tokens no mostrados)',
+        user_id: data.user.id,
+        email: data.user.email
+      });
+      renderSummary();
+    }
+
+    async function handleLogout(slot) {
+      const client = state.clients[slot];
+      if (client) {
+        await client.auth.signOut();
+      }
+      document.getElementById(`pass${slot}`).value = '';
+      document.getElementById(`session${slot}Status`).textContent = 'Sesión: cerrada.';
+      state.results[slot] = { read: null, write: null };
+      setOutput(`output${slot}`, 'Sesión cerrada. Resultados y contraseña limpiados.');
+      renderSummary();
+    }
+
+    function classifyErrorLogsResponse(res) {
+      if (!res || !res.error) {
+        return {
+          estado: 'inesperado_sin_error',
+          aprobado: false
+        };
+      }
+
+      const code = typeof res.error.code === 'string' ? res.error.code : '';
+      const msg = typeof res.error.message === 'string' ? res.error.message : '';
+      const isAuthOrNetworkNoise = /jwt|expired|invalid.*token|fetch|network|failed to fetch|apikey|api key/i.test(msg);
+
+      // Solo se considera denegación por autorización cuando PostgREST/PostgreSQL reporta
+      // explícitamente SQLSTATE 42501 (insufficient_privilege) sin señales de error de red,
+      // token vencido ni configuración inválida.
+      if (code === '42501' && !isAuthOrNetworkNoise) {
+        return {
+          estado: 'denegado_autorizacion',
+          aprobado: true
+        };
+      }
+
+      return {
+        estado: 'inconcluso',
+        aprobado: false
+      };
+    }
+
+    async function handleReadTest(slot) {
+      const client = state.clients[slot];
+      if (!client) {
+        setOutput(`output${slot}`, 'Inicializa los clientes primero.');
+        return;
+      }
+
+      const expectedDealerCode = slot === 1 ? 'SYN-064' : 'SYN-065';
+      const { data: userData, error: userError } = await client.auth.getUser();
+      const confirmedUser = !userError && userData && userData.user ? userData.user : null;
+
+      if (!confirmedUser || !confirmedUser.id) {
+        const inconclusive = {
+          estado: 'inconcluso',
+          motivo: userError
+            ? `No se pudo confirmar la sesión mediante getUser(): ${userError.message}`
+            : 'getUser() no devolvió un usuario autenticado activo. Prueba detenida sin ejecutar consultas.',
+          validaciones: null
+        };
+        state.results[slot].read = inconclusive;
+        setOutput(`output${slot}`, inconclusive);
+        renderSummary();
+        return;
+      }
+
+      const currentUserId = confirmedUser.id;
+
+      const [profiles, dealers, hours, slots, requests, errorLogs] = await Promise.all([
+        client.from('advisor_profiles').select('user_id, dealer_id, role, display_name, is_active'),
+        client.from('dealers').select('id, code, name, is_active'),
+        client.from('dealer_business_hours').select('id, dealer_id, weekday'),
+        client.from('availability_slots').select('id, dealer_id, service_type').limit(500),
+        client.from('service_requests').select('id, request_number, dealer_id, status'),
+        client.from('error_logs').select('id').limit(1)
+      ]);
+
+      const dealerRows = Array.isArray(dealers.data) ? dealers.data : [];
+      const dealerCodes = dealerRows.map((d) => d.code);
+      const dealersOk =
+        !dealers.error &&
+        dealerRows.length === 1 &&
+        dealerRows[0].code === expectedDealerCode &&
+        Boolean(dealerRows[0].id) &&
+        dealerRows[0].is_active === true;
+      const expectedDealerId = dealersOk ? dealerRows[0].id : null;
+
+      const profileRows = Array.isArray(profiles.data) ? profiles.data : [];
+      const profilesOk =
+        !profiles.error &&
+        profileRows.length === 1 &&
+        profileRows[0].user_id === currentUserId &&
+        Boolean(expectedDealerId) &&
+        profileRows[0].dealer_id === expectedDealerId &&
+        profileRows[0].role === 'advisor' &&
+        profileRows[0].is_active === true;
+
+      const hoursRows = Array.isArray(hours.data) ? hours.data : [];
+      const hoursOk =
+        !hours.error &&
+        Array.isArray(hours.data) &&
+        Boolean(expectedDealerId) &&
+        hoursRows.length > 0 &&
+        hoursRows.every((row) => row.dealer_id === expectedDealerId);
+
+      const slotsRows = Array.isArray(slots.data) ? slots.data : [];
+      const slotsOk =
+        !slots.error &&
+        Array.isArray(slots.data) &&
+        Boolean(expectedDealerId) &&
+        slotsRows.length > 0 &&
+        slotsRows.every((row) => row.dealer_id === expectedDealerId);
+
+      const requestRows = Array.isArray(requests.data) ? requests.data : [];
+      const requestsOk =
+        !requests.error &&
+        Array.isArray(requests.data) &&
+        Boolean(expectedDealerId) &&
+        requestRows.every((row) => row.dealer_id === expectedDealerId);
+
+      const errorLogsEval = classifyErrorLogsResponse(errorLogs);
+      const hasReadQueryError = Boolean(
+        profiles.error || dealers.error || hours.error || slots.error || requests.error
+      );
+
+      const aislamientoCompleto =
+        !hasReadQueryError &&
+        profilesOk &&
+        dealersOk &&
+        hoursOk &&
+        slotsOk &&
+        requestsOk &&
+        errorLogsEval.aprobado;
+
+      const hasInconclusive = hasReadQueryError || errorLogsEval.estado === 'inconcluso';
+      const estadoGeneral = aislamientoCompleto
+        ? 'aprobado'
+        : hasInconclusive
+          ? 'inconcluso'
+          : 'fallido';
+
+      const result = {
+        estado: estadoGeneral,
+        user_id_autenticado: currentUserId,
+        dealer_esperado: expectedDealerCode,
+        dealer_id_esperado: expectedDealerId,
+        perfiles_visibles: profiles.data ? profiles.data.length : null,
+        dealers_visibles: dealerCodes,
+        horarios_visibles: hours.data ? hours.data.length : null,
+        espacios_visibles: slots.data ? slots.data.length : null,
+        solicitudes_visibles: requests.data ? requests.data.length : null,
+        error_logs_bloqueado: errorLogsEval.aprobado,
+        error_logs_estado: errorLogsEval.estado,
+        error_logs_detalle: errorLogs.error
+          ? { status: errorLogs.status ?? null, code: errorLogs.error.code || null, message: errorLogs.error.message }
+          : { status: errorLogs.status ?? null, detalle: 'INESPERADO: consulta sin error' },
+        validaciones: {
+          advisor_profiles: { ok: profilesOk, error: Boolean(profiles.error) },
+          dealers: { ok: dealersOk, error: Boolean(dealers.error) },
+          dealer_business_hours: { ok: hoursOk, error: Boolean(hours.error) },
+          availability_slots: { ok: slotsOk, error: Boolean(slots.error) },
+          service_requests: { ok: requestsOk, error: Boolean(requests.error) },
+          error_logs_autorizacion: { ok: errorLogsEval.aprobado, estado: errorLogsEval.estado },
+          aislamiento_completo: aislamientoCompleto
+        },
+        errores: {
+          profiles: profiles.error?.message || null,
+          dealers: dealers.error?.message || null,
+          hours: hours.error?.message || null,
+          slots: slots.error?.message || null,
+          requests: requests.error?.message || null
+        }
+      };
+
+      state.results[slot].read = result;
+      setOutput(`output${slot}`, result);
+      renderSummary();
+    }
+
+    async function handleWriteTest(slot) {
+      // Deshabilitado intencionalmente: no se ejecutan INSERT, UPDATE ni DELETE contra el
+      // proyecto remoto desde el navegador. Las pruebas de escritura se ejecutan únicamente
+      // en pgTAP local dentro de una transacción con ROLLBACK.
+      const writeResults = {
+        habilitada: false,
+        motivo: 'Las pruebas INSERT, UPDATE y DELETE están deshabilitadas en este HTML para eliminar cualquier riesgo de persistencia en Supabase remoto. Ejecutar únicamente en pgTAP local (supabase/tests/database/rls_advisor_isolation.test.sql) dentro de BEGIN ... ROLLBACK.'
+      };
+
+      state.results[slot].write = writeResults;
+      setOutput(`output${slot}`, writeResults);
+      renderSummary();
+    }
+
+    function createSummaryItem(labelText, status, statusText) {
+      const li = document.createElement('li');
+      li.appendChild(document.createTextNode(`${labelText}: `));
+      const pill = document.createElement('span');
+      pill.className = `pill ${status}`;
+      pill.textContent = statusText;
+      li.appendChild(pill);
+      return li;
+    }
+
+    function appendAdvisorSummary(ul, labelPrefix, expectedCode, readResult) {
+      if (!readResult) {
+        ul.appendChild(createSummaryItem(`${labelPrefix} (${expectedCode})`, 'warn', 'Pendiente'));
+        return;
+      }
+
+      if (readResult.estado === 'inconcluso' && !readResult.validaciones) {
+        ul.appendChild(createSummaryItem(
+          `${labelPrefix} (${expectedCode})`,
+          'warn',
+          `Inconcluso: ${readResult.motivo || 'sesión no confirmada'}`
+        ));
+        return;
+      }
+
+      const v = readResult.validaciones;
+      const checkStatus = (entry) => {
+        if (entry.error) return 'warn';
+        return entry.ok ? 'ok' : 'err';
+      };
+      const checkText = (entry) => {
+        if (entry.error) return 'Inconcluso (error de consulta)';
+        return entry.ok ? 'Aprobado' : 'Falló';
+      };
+
+      ul.appendChild(createSummaryItem(`${labelPrefix} · advisor_profiles (user_id, dealer_id, advisor, activo)`, checkStatus(v.advisor_profiles), checkText(v.advisor_profiles)));
+      ul.appendChild(createSummaryItem(`${labelPrefix} · dealers (exclusivo ${expectedCode} activo)`, checkStatus(v.dealers), checkText(v.dealers)));
+      ul.appendChild(createSummaryItem(`${labelPrefix} · dealer_business_hours (>0 filas y dealer_id esperado)`, checkStatus(v.dealer_business_hours), checkText(v.dealer_business_hours)));
+      ul.appendChild(createSummaryItem(`${labelPrefix} · availability_slots (>0 filas y dealer_id esperado)`, checkStatus(v.availability_slots), checkText(v.availability_slots)));
+      ul.appendChild(createSummaryItem(`${labelPrefix} · service_requests (dealer_id esperado)`, checkStatus(v.service_requests), checkText(v.service_requests)));
+
+      let errLogsStatus = 'warn';
+      let errLogsText = 'Inconcluso (error no concluyente)';
+      if (readResult.error_logs_estado === 'denegado_autorizacion') {
+        errLogsStatus = 'ok';
+        errLogsText = 'Aprobado (SQLSTATE 42501)';
+      } else if (readResult.error_logs_estado === 'inesperado_sin_error') {
+        errLogsStatus = 'err';
+        errLogsText = 'Falló (lectura permitida)';
+      }
+      ul.appendChild(createSummaryItem(`${labelPrefix} · error_logs (rechazo de autorización)`, errLogsStatus, errLogsText));
+
+      let overallStatus = 'err';
+      let overallText = 'No aprobado';
+      if (readResult.estado === 'aprobado' && v.aislamiento_completo) {
+        overallStatus = 'ok';
+        overallText = 'Aprobado';
+      } else if (readResult.estado === 'inconcluso') {
+        overallStatus = 'warn';
+        overallText = 'Inconcluso';
+      }
+      ul.appendChild(createSummaryItem(`${labelPrefix} · Aislamiento completo`, overallStatus, overallText));
+    }
+
+    function renderSummary() {
+      const r1 = state.results[1];
+      const r2 = state.results[2];
+      const box = document.getElementById('summaryBox');
+
+      if (!r1.read && !r2.read) {
+        box.textContent = 'Ejecuta las pruebas de lectura en ambos asesores para generar el resumen.';
+        return;
+      }
+
+      const ul = document.createElement('ul');
+      appendAdvisorSummary(ul, 'Asesor 1', 'SYN-064', r1.read);
+      appendAdvisorSummary(ul, 'Asesor 2', 'SYN-065', r2.read);
+      box.replaceChildren(ul);
+    }
+
+    [1, 2].forEach((slot) => {
+      document.getElementById(`btnLogin${slot}`).addEventListener('click', () => handleLogin(slot));
+      document.getElementById(`btnLogout${slot}`).addEventListener('click', () => handleLogout(slot));
+      document.getElementById(`btnRead${slot}`).addEventListener('click', () => handleReadTest(slot));
+      document.getElementById(`btnWrite${slot}`).addEventListener('click', () => handleWriteTest(slot));
+    });
+  </script>
+</body>
+</html>

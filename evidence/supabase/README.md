@@ -15,6 +15,6 @@ Guardar aquí capturas reales de configuración y pruebas. Usar nombres numerado
 | `fig-07-authenticated-select-grants.png` | Prueba `SEC-PERM-001`: permisos `SELECT` para `authenticated` y `error_logs` en `false` | Disponible |
 | `fig-08-write-permissions-test.png` | Prueba `SEC-PERM-002`: `INSERT`, `UPDATE` y `DELETE` en `false` para 6 tablas críticas | Disponible |
 | `fig-09-migration-003-applied.png` | Migraciones `001`, `002` y `003` (`20261119000100`, `20261119000200`, `20261119000300`) aplicadas y sincronizadas en local y remoto (`npx supabase migration list --remote`) | Disponible |
-| `fig-10-auth-real-session-isolation.png` | Validación con sesión real Supabase Auth y aislamiento entre dos asesores | Pendiente |
+| `fig-10-auth-real-session-isolation.png` | Validación con sesión real Supabase Auth y aislamiento de lectura entre dos asesores (`SYN-064` y `SYN-065`) en las tablas consultadas por el HTML (`SEC-AUTH-001`, `SEC-RLS-005`) | Pendiente |
 
-Los resultados detallados y limitaciones se documentan en `docs/testing/rls-test-results.md`.
+Los resultados detallados y limitaciones se documentan en [`docs/testing/rls-test-results.md`](../../docs/testing/rls-test-results.md) y el procedimiento reproducible de aislamiento entre asesores en [`docs/testing/rls-advisor-isolation.md`](../../docs/testing/rls-advisor-isolation.md).
