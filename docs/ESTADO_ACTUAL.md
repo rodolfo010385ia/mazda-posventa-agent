@@ -48,7 +48,7 @@ Proyecto Supabase: `mazda-posventa` (región `us-east-2`).
 - Persistencia del directorio `/home/node/.n8n` mediante volumen Docker `n8n_data`.
 - El contenedor está conectado a su red bridge original y a la red Docker de Supabase `supabase_network_mazda-posventa-agent`.
 - Desde n8n se resolvió el host Docker `db` y se obtuvo la IP interna del contenedor PostgreSQL.
-- Prueba HTTP desde el contenedor n8n hacia `http://supabase_kong_mazda-posventa_agent:8000/rest/v1/` (el nombre real del host probado es `supabase_kong_mazda-posventa-agent`): respuesta HTTP 200 y documento Swagger de PostgREST.
+- Prueba HTTP desde el contenedor n8n hacia `http://supabase_kong_mazda-posventa-agent:8000/rest/v1/`: respuesta HTTP 200 y documento Swagger de PostgREST.
 - El acceso de usuario a la interfaz de n8n se realiza mediante HTTPS sobre Tailscale.
 
 ### Alcance exacto de lo validado
