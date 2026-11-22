@@ -156,3 +156,15 @@ Los archivos JSON exportados no contienen credenciales ni secretos. Para ejecuta
 3. **Privilegios de `service_role` en Supabase**: Como `service_role` elude RLS, cualquier escritura desde n8n debe limitarse estrictamente a los endpoints definidos y nunca exponerse al navegador ni al modelo LLM.
 4. **Datos y catálogo sintéticos**: Los precios, actividades y disponibilidad de citas son ficticios/referenciales y no representan disponibilidad real ni tarifas oficiales de distribuidores Mazda.
 5. **Validación completa de escritura en aprobación humana**: El workflow `02` valida autenticación Bearer y transiciones; los nodos de escritura final (`PATCH service_requests`, `INSERT appointments` y `INSERT approval_events`) deberán probarse primero contra Supabase local antes de cualquier integración adicional.
+
+---
+
+## 6. Evolución planeada hacia un estilo más nativo de n8n
+
+En la fase DEV (`Orchestrator DEV`) se optó deliberadamente por un pipeline determinista apoyado en nodos `Code` y `Switch` para validar contratos estrictos y ejecutar `TC-01`–`TC-08b` con **0 llamadas externas**.
+
+Para las siguientes etapas de integración real se plantea evolucionar hacia una **arquitectura híbrida más idiomática de n8n**:
+- **Canales y normalización nativos**: incorporar `Telegram Trigger` y `Chat Trigger` junto al `Webhook` del portal HTML, normalizando entradas con nodos `Set` en lugar de bloques extensos de `Code`.
+- **Capa conversacional nativa**: emplear el nodo nativo `Google Gemini Chat Model` (con modelo de respaldo y `Simple Memory`) acotado a orientación/clasificación y consultas de solo lectura.
+- **Resiliencia y aprobación nativa**: integrar nodos nativos de notificación/aprobación humana (HITL) y un `errorWorkflow` dedicado para fallos no capturados.
+- **Controles inamovibles**: mantener siempre las guardias deterministas previas (contrato, anti-prompt-injection y seguridad crítica de frenos/dirección) y el control de estados/escrituras fuera de la autonomía del modelo LLM.

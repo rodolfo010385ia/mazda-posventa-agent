@@ -19,6 +19,7 @@
 - Telegram complementa al portal web como canal de conversación y pruebas.
 - Python se utiliza para validación de contratos, reglas deterministas y pruebas automatizadas reproducibles.
 - El prototipo usa datos sintéticos y no se conecta a sistemas productivos de Mazda.
+- **Evolución hacia un estilo híbrido idiomático de n8n**: en la fase DEV se priorizó un pipeline determinista con nodos `Code` y simuladores locales para garantizar 0 llamadas externas y validación estricta de contratos. En las siguientes etapas de integración real se buscará que los flujos adopten progresivamente nodos nativos de n8n (`Telegram Trigger`, `Chat Trigger`, `Set` para normalización, `Google Gemini Chat Model` con modelo de respaldo y `Simple Memory`, nodos nativos de notificación/aprobación HITL y `errorWorkflow`), **conservando siempre** las guardias deterministas previas y sin delegar al LLM escrituras en Supabase ni confirmaciones de citas.
 
 ## Pendientes de validar
 - Ejecución viva de los workflows V1, V2 y aprobación humana dentro de la instancia local n8n 2.47.5 con credenciales configuradas manualmente.
