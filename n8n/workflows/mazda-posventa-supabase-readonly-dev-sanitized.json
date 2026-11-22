@@ -1,0 +1,300 @@
+{
+  "name": "Mazda Posventa - Supabase Read Only DEV",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const SUPABASE_REST_BASE_URL = 'https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1';\nconst allowedInputKeys = new Set(['correlation_id', 'resource', 'dealer_code', 'limit']);\nconst allowedResources = {\n  dealers: 'id,code,name,state,city,timezone,is_active',\n  availability_slots: 'id,dealer_id,service_type,starts_at,ends_at,capacity,reserved_count,is_active',\n  dealer_business_hours: 'id,dealer_id,weekday,opens_at,closes_at,is_closed,valid_from,valid_until'\n};\n\nconst incoming = $input.first().json || {};\nconst errors = [];\nlet errorCode = null;\nlet httpStatus = 200;\n\nfor (const key of Object.keys(incoming)) {\n  if (!allowedInputKeys.has(key)) {\n    errors.push('Campo no permitido en entrada: ' + key + '.');\n    errorCode = 'VALIDATION_ERROR';\n    httpStatus = 400;\n  }\n}\n\nconst correlationId = typeof incoming.correlation_id === 'string' ? incoming.correlation_id.trim() : '';\nif (!/^[a-zA-Z0-9_-]{8,64}$/.test(correlationId)) {\n  errors.push('correlation_id obligatorio (8 a 64 caracteres alfanumericos, _ o -).');\n  errorCode = 'VALIDATION_ERROR';\n  httpStatus = 400;\n}\n\nconst resource = incoming.resource !== undefined ? String(incoming.resource).trim() : 'dealers';\nif (!Object.prototype.hasOwnProperty.call(allowedResources, resource)) {\n  errors.push('resource no permitido. Valores validos: dealers, availability_slots, dealer_business_hours.');\n  errorCode = errorCode || 'VALIDATION_ERROR';\n  httpStatus = 400;\n}\n\nconst dealerCode = incoming.dealer_code !== undefined && incoming.dealer_code !== null && String(incoming.dealer_code).trim() !== ''\n  ? String(incoming.dealer_code).trim()\n  : null;\nif (dealerCode !== null && !/^SYN-[0-9]{3}$/.test(dealerCode)) {\n  errors.push('dealer_code invalido: formato esperado SYN-000.');\n  errorCode = errorCode || 'VALIDATION_ERROR';\n  httpStatus = 400;\n}\n\nconst rawLimit = incoming.limit !== undefined ? Number(incoming.limit) : 5;\nif (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 20) {\n  errors.push('limit debe ser un entero entre 1 y 20.');\n  errorCode = errorCode || 'VALIDATION_ERROR';\n  httpStatus = 400;\n}\n\nlet targetUrl = '';\nif (errors.length === 0) {\n  const selectFields = allowedResources[resource];\n  const params = [\n    'select=' + encodeURIComponent(selectFields),\n    'limit=' + encodeURIComponent(String(rawLimit))\n  ];\n  if (dealerCode !== null && resource === 'dealers') {\n    params.push('code=eq.' + encodeURIComponent(dealerCode));\n  }\n  targetUrl = SUPABASE_REST_BASE_URL + '/' + encodeURIComponent(resource) + '?' + params.join('&');\n}\n\nreturn [{\n  json: {\n    is_valid: errors.length === 0,\n    http_status: httpStatus,\n    error_code: errorCode,\n    validation_errors: errors,\n    correlation_id: correlationId || 'unknown',\n    resource,\n    dealer_code: dealerCode,\n    limit: rawLimit,\n    target_url: targetUrl,\n    result: errors.length === 0 ? null : {\n      ok: false,\n      mode: 'readonly_get',\n      correlation_id: correlationId || 'unknown',\n      error: {\n        code: errorCode || 'VALIDATION_ERROR',\n        retryable: false,\n        message_es: 'No se pudo iniciar la consulta de solo lectura: ' + errors.join(' ')\n      }\n    }\n  }\n}];"
+      },
+      "id": "ebf7d859-5b16-4f61-af4f-44f61439abe3",
+      "name": "Validar Entrada y Configuracion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1b27afd0-0f8c-4939-b0a4-93fd6ef3ab25",
+      "name": "If Configuracion y Entrada Validas",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        704,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.target_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "timeout": 5000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "method": "GET"
+      },
+      "id": "4b34b749-5cd2-44ca-ac64-f3ef5cdd7deb",
+      "name": "Consultar Supabase REST (GET)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        944,
+        176
+      ],
+      "retryOnFail": false,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Validar Entrada y Configuracion').first().json;\nconst first = $input.first().json || {};\nlet rows = [];\nif (Array.isArray(first.body)) {\n  rows = first.body;\n} else {\n  rows = $input.all().map((item) => item.json).filter((r) => r && Object.keys(r).length > 0 && !r.headers && !r.statusCode);\n}\n\nreturn [{\n  json: {\n    http_status: 200,\n    response: {\n      ok: true,\n      mode: 'readonly_get',\n      correlation_id: meta.correlation_id,\n      resource: meta.resource,\n      requested_dealer_code: meta.dealer_code,\n      row_count: rows.length,\n      empty_result: rows.length === 0,\n      rows\n    }\n  }\n}];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "dd51872c-a73c-4f15-85cb-614ec42bad5e",
+      "name": "Normalizar Respuesta ReadOnly",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Validar Entrada y Configuracion').first().json;\nconst errObj = $input.first().json || {};\nconst err = errObj.error !== undefined ? errObj.error : errObj;\nconst rawStatus = typeof err === 'object' && err !== null ? Number(err.httpCode || err.statusCode || err.status || 0) : 0;\nconst msg = (typeof err === 'string' ? err : String((err && (err.message || err.description)) || '')).toLowerCase();\n\nlet httpStatus = 502;\nlet code = 'UPSTREAM_ERROR';\nlet retryable = true;\nlet messageEs = 'Error temporal al consultar Supabase REST (solo lectura).';\n\nif (msg.includes('credentials not found') || (msg.includes('credential') && msg.includes('not found'))) {\n  httpStatus = 401;\n  code = 'AUTH_CREDENTIAL_MISSING';\n  retryable = false;\n  messageEs = 'Credencial de asesor sintetico no configurada o no asignada en n8n.';\n} else if (msg.includes('jwt expired') || msg.includes('token is expired')) {\n  httpStatus = 401;\n  code = 'AUTH_JWT_EXPIRED';\n  retryable = false;\n  messageEs = 'El JWT de sesion del asesor sintetico expiro; renuevalo en el gestor de credenciales de n8n.';\n} else if (rawStatus === 401 || msg.includes('401') || msg.includes('unauthorized') || msg.includes('jwt')) {\n  httpStatus = 401;\n  code = 'AUTH_UNAUTHORIZED';\n  retryable = false;\n  messageEs = 'Autenticacion ausente o invalida para el asesor sintetico.';\n} else if (rawStatus === 403 || msg.includes('403') || msg.includes('permission denied') || msg.includes('42501')) {\n  httpStatus = 403;\n  code = 'RLS_OR_PERMISSION_FORBIDDEN';\n  retryable = false;\n  messageEs = 'Acceso denegado por permisos minimos o politica RLS de Supabase.';\n} else if (rawStatus === 404 || msg.includes('404')) {\n  httpStatus = 404;\n  code = 'RESOURCE_NOT_FOUND';\n  retryable = false;\n  messageEs = 'Recurso REST no encontrado en Supabase.';\n} else if (rawStatus === 429 || msg.includes('429') || msg.includes('rate limit')) {\n  httpStatus = 429;\n  code = 'RATE_LIMITED';\n  retryable = true;\n  messageEs = 'Limite de solicitudes excedido al consultar Supabase.';\n} else if (rawStatus >= 500 || msg.includes('timeout') || msg.includes('etimedout') || msg.includes('econnrefused') || msg.includes('enotfound')) {\n  httpStatus = 503;\n  code = 'UPSTREAM_UNAVAILABLE';\n  retryable = true;\n  messageEs = 'Supabase no respondio o devolvio un error 5xx.';\n}\n\nreturn [{\n  json: {\n    http_status: httpStatus,\n    response: {\n      ok: false,\n      mode: 'readonly_get',\n      correlation_id: meta.correlation_id,\n      resource: meta.resource,\n      error: {\n        code,\n        upstream_status: rawStatus || null,\n        retryable,\n        message_es: messageEs\n      }\n    }\n  }\n}];"
+      },
+      "id": "627aafaf-2caa-4a4c-bca2-9b4e55dc3782",
+      "name": "Clasificar Error HTTP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "eb80b38f-1ff7-4002-b0f0-dfd76e199e2b",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p-corr",
+              "name": "correlation_id",
+              "type": "string",
+              "value": "RO-04-SYN064"
+            },
+            {
+              "id": "p-res",
+              "name": "resource",
+              "type": "string",
+              "value": "dealers"
+            },
+            {
+              "id": "p-dealer",
+              "name": "dealer_code",
+              "type": "string",
+              "value": "SYN-064"
+            },
+            {
+              "id": "p-limit",
+              "name": "limit",
+              "type": "number",
+              "value": 5
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": false,
+        "mode": "manual"
+      },
+      "id": "94d47882-dafc-4396-9e39-81a0c4905786",
+      "name": "Parametros Consulta Manual",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1b6e4c04-fbe1-48b3-99f0-f740213a0229",
+      "name": "Resultado Error Validacion",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        944,
+        416
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0fd6899e-c873-43c0-a9c1-f153c0084c14",
+      "name": "Resultado Consulta OK",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        128
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "daafd794-2ba7-4a3b-a96e-07295cbe37a6",
+      "name": "Resultado Error HTTP",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Validar Entrada y Configuracion": {
+      "main": [
+        [
+          {
+            "node": "If Configuracion y Entrada Validas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Configuracion y Entrada Validas": {
+      "main": [
+        [
+          {
+            "node": "Consultar Supabase REST (GET)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultado Error Validacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Supabase REST (GET)": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Respuesta ReadOnly",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clasificar Error HTTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parametros Consulta Manual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parametros Consulta Manual": {
+      "main": [
+        [
+          {
+            "node": "Validar Entrada y Configuracion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Respuesta ReadOnly": {
+      "main": [
+        [
+          {
+            "node": "Resultado Consulta OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar Error HTTP": {
+      "main": [
+        [
+          {
+            "node": "Resultado Error HTTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "sanitized_export": true,
+    "prototype_version": "supabase-readonly-dev-h01-h05",
+    "manual_credential_required": {
+      "node": "Consultar Supabase REST (GET)",
+      "credential_type": "httpCustomAuth",
+      "recommended_name": "Supabase Advisor ReadOnly Auth"
+    }
+  }
+}
