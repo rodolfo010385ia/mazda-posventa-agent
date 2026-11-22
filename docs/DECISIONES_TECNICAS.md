@@ -9,7 +9,18 @@
 - Contratos JSON y esquemas de validación: definidos y versionados en `n8n/schemas/` (`assistant-request`, `assistant-response`, `approval-webhook-request`, `gemini-classification`).
 - Pruebas automatizadas locales: Python con biblioteca estándar (`unittest`) sin dependencias externas para garantizar reproducibilidad en macOS Intel.
 - **Estrategia de mejora V1 → V2:** el diseño/versionado de V2 incorpora guardia previa anti-prompt-injection, detección determinista de datos faltantes de vehículo, delimitadores `<user_input>`, reintentos HTTP (`maxTries: 2`) y registro sanitizado previsto en `error_logs`. Estas capacidades no equivalen a una ejecución real de V2: los reintentos HTTP, la conexión a Gemini/Supabase y la escritura de registros aún no se han probado de extremo a extremo en n8n.
-- Repositorio y control de versiones: GitHub (`feat/n8n-assistant-core`, sin commits directos a `main`).
+- Repositorio y control de versiones: GitHub; trabajar en ramas de funcionalidad y no hacer commits directos a `main`.
+
+### Identidad de personas, vehículos e historial (decisión confirmada)
+- Cada persona conserva su propio registro en `customers`; cada automóvil conserva una identidad permanente en `vehicles.id`.
+- La relación entre personas y automóviles será múltiple y temporal mediante `vehicle_customer_relationships`. Una persona puede relacionarse con varios automóviles y un automóvil con varias personas simultáneamente.
+- No se usará `customer_groups` como entidad obligatoria ni se requerirá autorización especial para que una persona relacionada solicite una cita.
+- `service_requests.customer_id` conserva el significado de persona que realiza/representa la solicitud; `service_requests.vehicle_id` identifica el automóvil al que pertenece el historial.
+- Se propone `service_requests.vehicle_brought_by_customer_id` nullable para registrar quién lleva físicamente el automóvil, que puede ser distinto de quien agenda.
+- En una venta se cierran las relaciones anteriores y se crean las nuevas. No se cambia `vehicles.id`, ni se borran/reasignan solicitudes, citas o eventos históricos.
+- `vehicles.customer_id` se conserva temporalmente por compatibilidad; no se interpretará como propietario exclusivo ni se migrará a relación `owner` sin evidencia. Un backfill heredado debe usar `legacy_association`.
+- El historial técnico permanece con el vehículo, pero los datos personales, conversaciones y notas privadas de anteriores clientes no se transfieren automáticamente.
+- Esta decisión está documentada en `docs/DECISION-MODELO-PERSONA-VEHICULO-HISTORIAL.md`. La implementación SQL, los contratos, las políticas RLS y las pruebas siguen pendientes; la decisión no implica que estén implementados o ejecutados.
 
 ## Criterios
 - El agente no puede aprobar sus propias acciones ni modificar estados críticos sin autorización humana verificada.
@@ -29,3 +40,4 @@
 - Catálogo definitivo y vigencia de precios en la fuente pública de referencia.
 - Integración del portal web HTML y del bot de Telegram contra los webhooks locales de n8n.
 - KPI operativo y método de medición con resultados observados.
+- Implementación y pruebas de `vehicle_customer_relationships`, campo opcional de quién lleva el automóvil, backfill conservador, RLS y conservación del historial al transferir el vehículo.
