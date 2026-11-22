@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mazda-posventa-agent.local/schemas/assistant-response.schema.json",
+  "title": "AssistantResponse",
+  "description": "Contrato común de salida del orquestador n8n hacia web, Telegram y pruebas QA.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "correlation_id",
+    "idempotency_key",
+    "workflow_version",
+    "outcome",
+    "intent",
+    "internal_status",
+    "visible_status_es",
+    "requires_human_approval",
+    "safety_alert",
+    "message_es",
+    "source"
+  ],
+  "properties": {
+    "correlation_id": { "type": "string" },
+    "idempotency_key": { "type": "string" },
+    "request_number": { "type": ["string", "null"] },
+    "workflow_version": { "type": "string", "enum": ["v1", "v2"] },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "clarification_required",
+        "out_of_scope_blocked",
+        "security_blocked",
+        "escalated_to_human",
+        "error_handled"
+      ]
+    },
+    "intent": {
+      "type": "string",
+      "enum": [
+        "preventive_maintenance",
+        "corrective_triage",
+        "appointment_availability",
+        "ambiguous",
+        "out_of_scope",
+        "prompt_injection",
+        "error_fallback"
+      ]
+    },
+    "internal_status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "pending_parts_verification",
+        "parts_unavailable",
+        "pending_approval",
+        "confirmed",
+        "rejected",
+        "cancelled",
+        "completed"
+      ]
+    },
+    "visible_status_es": {
+      "type": "string",
+      "enum": [
+        "En captura",
+        "Pendiente de verificar refacciones",
+        "Refacciones no disponibles",
+        "Pendiente de autorización del asesor",
+        "Cita confirmada",
+        "Solicitud no autorizada",
+        "Solicitud cancelada",
+        "Servicio concluido"
+      ]
+    },
+    "requires_human_approval": { "type": "boolean" },
+    "safety_alert": { "type": "boolean" },
+    "message_es": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "string",
+      "enum": ["simulated", "supabase_catalog", "deterministic_guard", "fallback"]
+    },
+    "data": { "type": "object" },
+    "error": {
+      "type": ["object", "null"],
+      "properties": {
+        "code": { "type": "string" },
+        "retryable": { "type": "boolean" },
+        "logged": { "type": "boolean" }
+      }
+    }
+  }
+}

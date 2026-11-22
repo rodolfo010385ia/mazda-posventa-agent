@@ -1,0 +1,138 @@
+{
+  "name": "02 - Mazda Posventa - Aprobacion Humana",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/mazda-posventa/approval",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "app-node-webhook",
+      "name": "Webhook Aprobacion Humana",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 300],
+      "webhookId": "mazda-posventa-human-approval"
+    },
+    {
+      "parameters": {
+        "jsCode": "const headers = $input.first().json.headers || {};\nconst body = $input.first().json.body ?? $input.first().json;\nconst authHeader = headers.authorization || headers.Authorization || '';\nconst bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';\n\nconst allowedActions = [\n  'parts_available',\n  'parts_unavailable',\n  'parts_later_available',\n  'authorize',\n  'reject',\n  'cancel',\n  'complete'\n];\n\nconst errors = [];\nif (!bearerToken) errors.push('Token Bearer de Supabase Auth requerido.');\nif (!body?.request_id) errors.push('request_id obligatorio.');\nif (!body?.idempotency_key) errors.push('idempotency_key obligatorio.');\nif (!allowedActions.includes(body?.action)) errors.push('action no permitida.');\nif ((body?.action === 'parts_unavailable' || body?.action === 'reject') && !String(body?.observations || '').trim()) {\n  errors.push('observations obligatorio al rechazar o marcar refacciones no disponibles.');\n}\n\nreturn [{\n  json: {\n    is_valid: errors.length === 0,\n    errors,\n    bearer_token: bearerToken,\n    payload: body\n  }\n}];"
+      },
+      "id": "app-node-validate",
+      "name": "Validar Token y Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "app-node-if-valid",
+      "name": "If Payload y Token Presentes",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, errors: $json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "app-node-resp-400",
+      "name": "Responder Error Aprobacion",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [860, 500]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.SUPABASE_AUTH_URL || 'http://supabase_kong_mazda-posventa-agent:8000/auth/v1') + '/user' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.bearer_token }}"
+            }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "app-node-auth-user",
+      "name": "Autenticar Asesor Supabase Auth",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 220],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const userResp = $input.first().json;\nconst payload = $('Validar Token y Payload').first().json.payload;\nif (!userResp?.id || userResp.error) {\n  return [{ json: { authorized: false, reason: 'Sesión de asesor inválida o expirada.' } }];\n}\n\nconst transitions = {\n  pending_parts_verification: {\n    parts_available: 'pending_approval',\n    parts_unavailable: 'parts_unavailable',\n    cancel: 'cancelled'\n  },\n  parts_unavailable: {\n    parts_later_available: 'pending_approval',\n    cancel: 'cancelled'\n  },\n  pending_approval: {\n    authorize: 'confirmed',\n    reject: 'rejected',\n    cancel: 'cancelled'\n  },\n  confirmed: {\n    complete: 'completed',\n    cancel: 'cancelled'\n  }\n};\n\nreturn [{\n  json: {\n    authorized: true,\n    advisor_user_id: userResp.id,\n    action: payload.action,\n    request_id: payload.request_id,\n    transitions_map: transitions,\n    requires_slot_revalidation: payload.action === 'authorize'\n  }\n}];"
+      },
+      "id": "app-node-rules",
+      "name": "Preparar Validacion Transicion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.authorized ? 200 : 401 }}"
+        }
+      },
+      "id": "app-node-respond",
+      "name": "Responder Decision Aprobacion",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1360, 220]
+    }
+  ],
+  "connections": {
+    "Webhook Aprobacion Humana": {
+      "main": [[{ "node": "Validar Token y Payload", "type": "main", "index": 0 }]]
+    },
+    "Validar Token y Payload": {
+      "main": [[{ "node": "If Payload y Token Presentes", "type": "main", "index": 0 }]]
+    },
+    "If Payload y Token Presentes": {
+      "main": [
+        [{ "node": "Autenticar Asesor Supabase Auth", "type": "main", "index": 0 }],
+        [{ "node": "Responder Error Aprobacion", "type": "main", "index": 0 }]
+      ]
+    },
+    "Autenticar Asesor Supabase Auth": {
+      "main": [[{ "node": "Preparar Validacion Transicion", "type": "main", "index": 0 }]]
+    },
+    "Preparar Validacion Transicion": {
+      "main": [[{ "node": "Responder Decision Aprobacion", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "prototype_version": "v1"
+  }
+}

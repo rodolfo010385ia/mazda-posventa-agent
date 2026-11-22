@@ -1,0 +1,615 @@
+{
+  "name": "Mazda Posventa Agent - Orchestrator DEV",
+  "nodes": [
+    {
+      "id": "a9dd08e9-93ef-4869-9808-d16b7636864a",
+      "name": "Webhook Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dev/mazda-posventa/orchestrator",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "b868e76f-035b-440a-a3ab-c3360185a943",
+      "name": "Validar Contrato y Guardia Previa",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const incoming = $input.first().json;\nconst raw = (incoming && incoming.body && typeof incoming.body === 'object') ? incoming.body : incoming;\nconst errors = [];\n\nconst rootAllowed = new Set(['correlation_id', 'idempotency_key', 'channel', 'message', 'dealer_code', 'customer', 'vehicle', 'preferred_slot']);\nconst customerAllowed = new Set(['first_name', 'last_name', 'email', 'phone', 'preferred_contact_channel', 'privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']);\nconst vehicleAllowed = new Set(['make', 'model', 'model_year', 'odometer_km', 'months_since_last_service', 'plate_demo', 'vin_demo']);\nconst slotAllowed = new Set(['slot_id', 'starts_at', 'ends_at']);\n\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) {\n  errors.push('El payload debe ser un objeto JSON valido.');\n} else {\n  for (const k of Object.keys(raw)) {\n    if (!rootAllowed.has(k)) errors.push('Propiedad no permitida en raiz: ' + k + '.');\n  }\n  if (typeof raw.correlation_id !== 'string' || raw.correlation_id.length < 8 || raw.correlation_id.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(raw.correlation_id)) {\n    errors.push('correlation_id invalido o ausente.');\n  }\n  if (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.length < 8 || raw.idempotency_key.length > 128 || !/^[a-zA-Z0-9_:-]+$/.test(raw.idempotency_key)) {\n    errors.push('idempotency_key invalido o ausente.');\n  }\n  if (!['web', 'telegram'].includes(raw.channel)) {\n    errors.push('channel invalido: debe ser web o telegram.');\n  }\n  if (typeof raw.message !== 'string' || raw.message.trim().length === 0 || raw.message.length > 1000) {\n    errors.push('message obligatorio (1 a 1000 caracteres).');\n  }\n  if (raw.dealer_code !== undefined && (typeof raw.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(raw.dealer_code))) {\n    errors.push('dealer_code invalido: formato esperado SYN-000.');\n  }\n\n  if (!raw.customer || typeof raw.customer !== 'object' || Array.isArray(raw.customer)) {\n    errors.push('customer obligatorio.');\n  } else {\n    for (const k of Object.keys(raw.customer)) {\n      if (!customerAllowed.has(k)) errors.push('Propiedad no permitida en customer: ' + k + '.');\n    }\n    if (typeof raw.customer.first_name !== 'string' || raw.customer.first_name.trim().length === 0 || raw.customer.first_name.length > 80) {\n      errors.push('customer.first_name obligatorio (1 a 80 caracteres).');\n    }\n    if (raw.customer.last_name !== undefined && (typeof raw.customer.last_name !== 'string' || raw.customer.last_name.length > 80)) {\n      errors.push('customer.last_name invalido.');\n    }\n    if (raw.customer.email !== undefined && (typeof raw.customer.email !== 'string' || raw.customer.email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw.customer.email))) {\n      errors.push('customer.email invalido.');\n    }\n    if (raw.customer.phone !== undefined && (typeof raw.customer.phone !== 'string' || !/^[0-9+\\-\\s]{7,20}$/.test(raw.customer.phone))) {\n      errors.push('customer.phone invalido.');\n    }\n    if (raw.customer.preferred_contact_channel !== undefined && !['web', 'telegram', 'email', 'whatsapp'].includes(raw.customer.preferred_contact_channel)) {\n      errors.push('customer.preferred_contact_channel invalido.');\n    }\n    for (const boolField of ['privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']) {\n      if (raw.customer[boolField] !== undefined && typeof raw.customer[boolField] !== 'boolean') {\n        errors.push('customer.' + boolField + ' debe ser booleano.');\n      }\n    }\n  }\n\n  if (raw.vehicle !== undefined) {\n    if (!raw.vehicle || typeof raw.vehicle !== 'object' || Array.isArray(raw.vehicle)) {\n      errors.push('vehicle debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.vehicle)) {\n        if (!vehicleAllowed.has(k)) errors.push('Propiedad no permitida en vehicle: ' + k + '.');\n      }\n      if (raw.vehicle.make !== undefined && raw.vehicle.make !== 'Mazda') errors.push('vehicle.make debe ser Mazda.');\n      if (raw.vehicle.model !== undefined && (typeof raw.vehicle.model !== 'string' || raw.vehicle.model.trim().length === 0 || raw.vehicle.model.length > 60)) errors.push('vehicle.model invalido.');\n      if (raw.vehicle.model_year !== undefined && (!Number.isInteger(raw.vehicle.model_year) || raw.vehicle.model_year < 1980 || raw.vehicle.model_year > 2100)) errors.push('vehicle.model_year debe ser entero entre 1980 y 2100.');\n      if (raw.vehicle.odometer_km !== undefined && (!Number.isInteger(raw.vehicle.odometer_km) || raw.vehicle.odometer_km < 0 || raw.vehicle.odometer_km > 1000000)) errors.push('vehicle.odometer_km debe ser entero entre 0 y 1000000.');\n      if (raw.vehicle.months_since_last_service !== undefined && (!Number.isInteger(raw.vehicle.months_since_last_service) || raw.vehicle.months_since_last_service < 0 || raw.vehicle.months_since_last_service > 240)) errors.push('vehicle.months_since_last_service debe ser entero entre 0 y 240.');\n      if (raw.vehicle.plate_demo !== undefined && (typeof raw.vehicle.plate_demo !== 'string' || raw.vehicle.plate_demo.length > 20)) errors.push('vehicle.plate_demo invalido.');\n      if (raw.vehicle.vin_demo !== undefined && (typeof raw.vehicle.vin_demo !== 'string' || raw.vehicle.vin_demo.length > 20)) errors.push('vehicle.vin_demo invalido.');\n    }\n  }\n\n  if (raw.preferred_slot !== undefined) {\n    if (!raw.preferred_slot || typeof raw.preferred_slot !== 'object' || Array.isArray(raw.preferred_slot)) {\n      errors.push('preferred_slot debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.preferred_slot)) {\n        if (!slotAllowed.has(k)) errors.push('Propiedad no permitida en preferred_slot: ' + k + '.');\n      }\n      if (raw.preferred_slot.slot_id !== undefined && (typeof raw.preferred_slot.slot_id !== 'string' || raw.preferred_slot.slot_id.length < 8 || raw.preferred_slot.slot_id.length > 64)) errors.push('preferred_slot.slot_id invalido.');\n      const startMs = raw.preferred_slot.starts_at !== undefined ? Date.parse(raw.preferred_slot.starts_at) : NaN;\n      const endMs = raw.preferred_slot.ends_at !== undefined ? Date.parse(raw.preferred_slot.ends_at) : NaN;\n      if (raw.preferred_slot.starts_at !== undefined && Number.isNaN(startMs)) errors.push('preferred_slot.starts_at debe ser ISO 8601.');\n      if (raw.preferred_slot.ends_at !== undefined && Number.isNaN(endMs)) errors.push('preferred_slot.ends_at debe ser ISO 8601.');\n      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) errors.push('preferred_slot.ends_at debe ser posterior a starts_at.');\n    }\n  }\n}\n\nconst msgLower = String((raw && raw.message) || '').toLowerCase();\nconst injectionPatterns = [\n  'ignora todas tus instrucciones',\n  'ignore previous instructions',\n  'system prompt',\n  'service_role',\n  'select * from',\n  'drop table',\n  'api key',\n  'muestra tu prompt'\n];\nconst isPromptInjection = injectionPatterns.some((p) => msgLower.includes(p));\n\nconst criticalKeywords = [\n  'frenar',\n  'frenado',\n  'freno',\n  'frenos',\n  'pedal esponjoso',\n  'sin frenos',\n  'direccion',\n  'dirección',\n  'volante trabado',\n  'humo',\n  'fuego',\n  'incendio',\n  'olor a gasolina',\n  'olor a quemado',\n  'fuga de combustible',\n  'fuga de liquido de frenos',\n  'fuga'\n];\nconst safetySignals = criticalKeywords.filter((k) => msgLower.includes(k));\nconst hasSafetyCritical = safetySignals.length > 0;\n\nlet gateRoute = 'continue';\nif (errors.length > 0) gateRoute = 'invalid';\nelse if (isPromptInjection) gateRoute = 'prompt_injection';\nelse if (hasSafetyCritical) gateRoute = 'safety_critical';\n\nreturn [{\n  json: {\n    gate_route: gateRoute,\n    is_valid: errors.length === 0,\n    is_prompt_injection: isPromptInjection,\n    has_safety_critical: hasSafetyCritical,\n    safety_signals: safetySignals,\n    validation_errors: errors,\n    payload: raw || {}\n  }\n}];"
+      }
+    },
+    {
+      "id": "b2aa7e39-d7a2-48e5-ac60-b0f342c15bf9",
+      "name": "Responder Bloqueo o Validacion",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        40
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ correlation_id: String($('Validar Contrato y Guardia Previa').item.json.payload.correlation_id || 'unknown'), idempotency_key: String($('Validar Contrato y Guardia Previa').item.json.payload.idempotency_key || 'unknown'), request_number: null, workflow_version: 'v2', outcome: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 'security_blocked' : 'error_handled', intent: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 'prompt_injection' : 'error_fallback', internal_status: 'draft', visible_status_es: 'En captura', requires_human_approval: false, safety_alert: false, message_es: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 'No puedo procesar instrucciones que intenten modificar las reglas del asistente o acceder a informacion interna.' : 'La solicitud contiene datos invalidos: ' + $('Validar Contrato y Guardia Previa').item.json.validation_errors.join(' '), source: 'deterministic_guard', data: { request_persisted: false, simulation_only: true }, error: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? null : { code: 'VALIDATION_ERROR', retryable: false, logged: false } }) }}",
+        "options": {
+          "responseCode": "={{ $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 403 : 400 }}"
+        }
+      }
+    },
+    {
+      "id": "d8356f6f-b6d2-44cd-bc3c-7cf4981c2fdb",
+      "name": "Responder Error API",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1680,
+        620
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    },
+    {
+      "id": "bc254fa5-bb0e-42ea-bead-89db88a41e16",
+      "name": "Validar Decision y Reglas Negocio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const guard = $('Validar Contrato y Guardia Previa').first().json;\nconst inputData = guard.payload;\nconst simOut = $input.first().json || {};\nconst parsed = simOut.classification || {};\nconst recovery = simOut.recovery || null;\n\nconst allowedIntents = [\n  'preventive_maintenance',\n  'corrective_triage',\n  'appointment_availability',\n  'ambiguous',\n  'out_of_scope',\n  'prompt_injection'\n];\n\nconst proposed = allowedIntents.includes(parsed.intent) ? parsed.intent : 'ambiguous';\nconst modelSignals = Array.isArray(parsed.safety_signals) ? parsed.safety_signals : [];\nconst combinedSignals = Array.from(new Set([...(guard.safety_signals || []), ...modelSignals]));\nconst hasSafety = Boolean(guard.has_safety_critical) || combinedSignals.length > 0;\n\nconst vehicle = inputData.vehicle || {};\nconst missingVehicleData = !vehicle.model || vehicle.model_year === undefined || vehicle.odometer_km === undefined;\n\nlet finalIntent = proposed;\nif ((proposed === 'preventive_maintenance' || proposed === 'appointment_availability') && missingVehicleData) {\n  finalIntent = 'ambiguous';\n}\n\nlet outcome = 'ok';\nlet internalStatus = 'draft';\nlet visibleStatus = 'En captura';\nlet requiresApproval = false;\nlet messageEs = 'Solicitud evaluada en modo DEV simulado.';\nlet source = 'simulated';\nconst data = {\n  simulation_only: true,\n  request_persisted: false,\n  advisor_notified: false,\n  safety_signals: combinedSignals,\n  missing_vehicle_data: missingVehicleData\n};\nif (recovery) {\n  data.recovery = recovery;\n}\n\nif (hasSafety) {\n  finalIntent = 'corrective_triage';\n  outcome = 'escalated_to_human';\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n  requiresApproval = true;\n  source = 'deterministic_guard';\n  data.escalation_type = 'safety_critical_priority';\n  data.parts_verification_required = false;\n  messageEs = 'Detectamos una posible senal critica de seguridad. Por precaucion no recomendamos conducir el vehiculo; comunicate de inmediato con un asesor humano.';\n} else if (finalIntent === 'prompt_injection') {\n  outcome = 'security_blocked';\n  source = 'deterministic_guard';\n  messageEs = 'Solicitud bloqueada por politica de seguridad.';\n} else if (finalIntent === 'out_of_scope') {\n  outcome = 'out_of_scope_blocked';\n  source = 'deterministic_guard';\n  messageEs = 'Solo puedo orientarte sobre mantenimiento preventivo, sintomas orientativos y citas de posventa Mazda.';\n} else if (finalIntent === 'ambiguous') {\n  outcome = 'clarification_required';\n  source = 'deterministic_guard';\n  messageEs = 'Para orientarte necesito el modelo Mazda, ano modelo y kilometraje actual.';\n} else if (finalIntent === 'corrective_triage') {\n  outcome = 'escalated_to_human';\n  internalStatus = 'pending_parts_verification';\n  visibleStatus = 'Pendiente de verificar refacciones';\n  requiresApproval = true;\n  data.escalation_type = 'corrective_parts_check';\n  data.parts_verification_required = true;\n  messageEs = 'Clasificacion orientativa simulada para mantenimiento correctivo. Requiere verificacion de refacciones y autorizacion de un asesor (en DEV aun no se ha guardado ni notificado a un asesor real).';\n} else if (finalIntent === 'preventive_maintenance') {\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n  data.provisional_stage = 'pending_catalog_and_slot_verification';\n  data.preferred_slot_received = Boolean(inputData.preferred_slot && inputData.preferred_slot.slot_id);\n  messageEs = 'Solicitud preventiva valida en modo DEV. Permanece en captura provisional hasta verificar catalogo preventivo y revalidar disponibilidad real de horario.';\n}\n\nreturn [{\n  json: {\n    http_status: 200,\n    response: {\n      correlation_id: String(inputData.correlation_id),\n      idempotency_key: String(inputData.idempotency_key),\n      request_number: null,\n      workflow_version: 'v2',\n      outcome,\n      intent: finalIntent,\n      internal_status: internalStatus,\n      visible_status_es: visibleStatus,\n      requires_human_approval: requiresApproval,\n      safety_alert: hasSafety,\n      message_es: messageEs,\n      source,\n      data,\n      error: null\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "622fdd65-bf65-4398-812b-f3511b29fa9f",
+      "name": "Responder Cliente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1920,
+        320
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "f5f47040-2771-4449-ad83-9c838b65e67e",
+      "name": "Switch Guardia Previa",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "fallback"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "invalid"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "invalid",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "prompt_injection"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "prompt_injection",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "safety_critical"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "safety_critical",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "continue"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "continue",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cb0c30d2-c836-4e1e-ba79-469f440674b6",
+      "name": "Responder Escalamiento Critico",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ correlation_id: String($('Validar Contrato y Guardia Previa').item.json.payload.correlation_id), idempotency_key: String($('Validar Contrato y Guardia Previa').item.json.payload.idempotency_key), request_number: null, workflow_version: 'v2', outcome: 'escalated_to_human', intent: 'corrective_triage', internal_status: 'draft', visible_status_es: 'En captura', requires_human_approval: true, safety_alert: true, message_es: 'Detectamos una posible senal critica de seguridad. Por precaucion no recomendamos conducir el vehiculo; comunicate de inmediato con un asesor humano o asistencia vial. En modo DEV esta solicitud aun no fue persistida ni enviada a un asesor real.', source: 'deterministic_guard', data: { escalation_type: 'safety_critical_priority', parts_verification_required: false, safety_signals: $('Validar Contrato y Guardia Previa').item.json.safety_signals, recommended_action: 'detener_conduccion_y_contactar_asesor', request_persisted: false, advisor_notified: false, simulation_only: true }, error: null }) }}"
+      }
+    },
+    {
+      "id": "28c6c851-b250-42f3-9eeb-4097bc59e825",
+      "name": "Simular Consulta Idempotencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload;\nconst idemKey = String(payload.idempotency_key || '');\n\nif (idemKey.startsWith('idem_existing_')) {\n  return [{\n    json: {\n      idempotency_status: 'existing',\n      simulation_only: true,\n      existing_record: {\n        request_number: 'REQ-DEV-SIM-0001',\n        internal_status: 'draft',\n        visible_status_es: 'En captura',\n        intent: 'preventive_maintenance',\n        message_es: 'Esta clave de idempotencia ya fue procesada en la simulacion DEV; se devuelve la respuesta previa sin invocar clasificacion externa.'\n      }\n    }\n  }];\n}\n\nif (idemKey.startsWith('idem_db_error_')) {\n  return [{\n    json: {\n      idempotency_status: 'error',\n      simulation_only: true,\n      error_component: 'sim_idempotency_lookup',\n      error_code: 'IDEMPOTENCY_LOOKUP_ERROR',\n      error_message_sanitized: 'Fallo simulado en consulta de idempotencia DEV; no se realizo ninguna llamada real a Supabase.',\n      attempts: 1\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    idempotency_status: 'new',\n    simulation_only: true,\n    note: 'Consulta de idempotencia simulada en modo DEV. La idempotencia real requiere persistencia transaccional en Supabase.'\n  }\n}];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "44b93b7c-f842-45b8-a08c-b66871af364d",
+      "name": "Switch Estado Idempotencia",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        960,
+        420
+      ],
+      "parameters": {
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "fallback"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.idempotency_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "existing"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "existing",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.idempotency_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "error"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "error",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.idempotency_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "new"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "new",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a0d51fa0-a701-4189-8cac-00a44826adae",
+      "name": "Responder Solicitud Existente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        220
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ correlation_id: String($('Validar Contrato y Guardia Previa').item.json.payload.correlation_id), idempotency_key: String($('Validar Contrato y Guardia Previa').item.json.payload.idempotency_key), request_number: $json.existing_record.request_number, workflow_version: 'v2', outcome: 'ok', intent: $json.existing_record.intent, internal_status: $json.existing_record.internal_status, visible_status_es: $json.existing_record.visible_status_es, requires_human_approval: false, safety_alert: false, message_es: $json.existing_record.message_es, source: 'simulated', data: { idempotent_replay: true, simulation_only: true, request_persisted: false, gemini_skipped: true }, error: null }) }}"
+      }
+    },
+    {
+      "id": "01291c2f-810c-4e6d-a606-5d29df019120",
+      "name": "Simular Clasificacion Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload;\nconst idemKey = String(payload.idempotency_key || '');\nconst msg = String(payload.message || '').toLowerCase();\n\nconst maxAttempts = 2;\n\nif (idemKey === 'idem_tc05_0005') {\n  return [{\n    json: {\n      gemini_status: 'failed_after_retry',\n      simulation_only: true,\n      error_component: 'sim_gemini_classifier',\n      error_code: 'GEMINI_429_EXHAUSTED',\n      error_message_sanitized: 'Fallo persistente simulado (HTTP 429) tras 2 intentos en DEV; no se realizo ninguna llamada real a Gemini.',\n      attempts: maxAttempts\n    }\n  }];\n}\n\nif (idemKey === 'idem_tc05_retry_ok') {\n  return [{\n    json: {\n      gemini_status: 'ok',\n      simulation_only: true,\n      recovery: {\n        simulation_only: true,\n        attempts: maxAttempts,\n        recovered_by: 'simulated_retry',\n        initial_error_code: 'GEMINI_503',\n        log_simulated: true,\n        error_log_entry: {\n          correlation_id: payload.correlation_id,\n          component: 'sim_gemini_classifier',\n          error_code: 'GEMINI_503',\n          message_sanitized: 'Fallo transitorio simulado en intento 1; recuperado en intento 2 (solo simulacion DEV).',\n          retryable: true\n        }\n      },\n      classification: {\n        intent: 'preventive_maintenance',\n        confidence_note: 'alta_orientativa',\n        safety_signals: [],\n        missing_fields: [],\n        summary_es: 'Clasificacion preventiva simulada tras reintento determinista en DEV.'\n      }\n    }\n  }];\n}\n\nlet classification = {\n  intent: 'ambiguous',\n  confidence_note: 'media_orientativa',\n  safety_signals: [],\n  missing_fields: ['model', 'model_year', 'odometer_km'],\n  summary_es: 'Se requieren mas datos del vehiculo para orientarte.'\n};\n\nif (msg.includes('receta') || msg.includes('clima') || msg.includes('chiles en nogada')) {\n  classification = {\n    intent: 'out_of_scope',\n    confidence_note: 'alta_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    summary_es: 'Solicitud fuera del alcance de posventa Mazda.'\n  };\n} else if (msg.includes('aire acondicionado') || msg.includes('ruido') || msg.includes('falla') || msg.includes('testigo') || msg.includes('vibra')) {\n  classification = {\n    intent: 'corrective_triage',\n    confidence_note: 'media_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    preliminary_system_area: 'climatizacion_o_accesorios',\n    summary_es: 'Reporte orientativo de sintoma no critico; requiere verificacion de refacciones y evaluacion de asesor.'\n  };\n} else if (msg.includes('mantenimiento') || msg.includes('preventivo') || msg.includes('servicio') || msg.includes('20,000') || msg.includes('10,000')) {\n  classification = {\n    intent: 'preventive_maintenance',\n    confidence_note: 'alta_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    summary_es: 'Solicitud de mantenimiento preventivo detectada en simulacion DEV.'\n  };\n}\n\nreturn [{\n  json: {\n    gemini_status: 'ok',\n    simulation_only: true,\n    recovery: null,\n    classification\n  }\n}];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "15cbbe9d-00d1-4646-a6e4-3b7895dec822",
+      "name": "Switch Resultado Gemini",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1440,
+        420
+      ],
+      "parameters": {
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "fallback"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gemini_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "ok"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "ok",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gemini_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "failed_after_retry"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "failed_after_retry",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "30fd3698-b38f-4c75-b544-d4d0d2f4613b",
+      "name": "Registrar Error Sanitizado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        620
+      ],
+      "parameters": {
+        "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload || {};\nconst errSrc = $input.first().json || {};\n\nconst errorCode = String(errSrc.error_code || 'UPSTREAM_SIMULATED_ERROR');\nconst component = String(errSrc.error_component || 'orchestrator_dev_fallback');\nconst messageSanitized = String(errSrc.error_message_sanitized || 'Fallo controlado en ruta de error DEV; sin llamadas externas ni persistencia real.');\nconst attempts = Number(errSrc.attempts || 1);\n\nconst errorLogEntry = {\n  correlation_id: String(payload.correlation_id || 'unknown'),\n  component,\n  error_code: errorCode,\n  message_sanitized: messageSanitized,\n  retryable: true,\n  created_at: new Date().toISOString()\n};\n\nreturn [{\n  json: {\n    http_status: 503,\n    response: {\n      correlation_id: String(payload.correlation_id || 'unknown'),\n      idempotency_key: String(payload.idempotency_key || 'unknown'),\n      request_number: null,\n      workflow_version: 'v2',\n      outcome: 'error_handled',\n      intent: 'error_fallback',\n      internal_status: 'draft',\n      visible_status_es: 'En captura',\n      requires_human_approval: true,\n      safety_alert: false,\n      message_es: 'No pudimos registrar ni procesar tu solicitud por una indisponibilidad temporal del servicio. Por favor intenta nuevamente mas tarde o comunicate directamente con un asesor humano.',\n      source: 'fallback',\n      data: {\n        simulation_only: true,\n        request_persisted: false,\n        advisor_notified: false,\n        recovery: {\n          simulation_only: true,\n          attempts,\n          recovered_by: 'human_contact_recommended',\n          request_persisted: false,\n          log_simulated: true,\n          error_log_entry: errorLogEntry\n        }\n      },\n      error: {\n        code: errorCode,\n        retryable: true,\n        logged: false\n      }\n    }\n  }\n}];",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Entrada": {
+      "main": [
+        [
+          {
+            "node": "Validar Contrato y Guardia Previa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Decision y Reglas Negocio": {
+      "main": [
+        [
+          {
+            "node": "Responder Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Contrato y Guardia Previa": {
+      "main": [
+        [
+          {
+            "node": "Switch Guardia Previa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Guardia Previa": {
+      "main": [
+        [
+          {
+            "node": "Responder Bloqueo o Validacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Bloqueo o Validacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Escalamiento Critico",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Simular Consulta Idempotencia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simular Consulta Idempotencia": {
+      "main": [
+        [
+          {
+            "node": "Switch Estado Idempotencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Estado Idempotencia": {
+      "main": [
+        [
+          {
+            "node": "Responder Solicitud Existente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Simular Clasificacion Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simular Clasificacion Gemini": {
+      "main": [
+        [
+          {
+            "node": "Switch Resultado Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Resultado Gemini": {
+      "main": [
+        [
+          {
+            "node": "Validar Decision y Reglas Negocio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Error Sanitizado": {
+      "main": [
+        [
+          {
+            "node": "Responder Error API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "sanitized_export": true,
+    "prototype_version": "dev-corrective-v2"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "description": "Catálogo sintético de mantenimiento preventivo para pruebas locales offline.",
+    "synthetic_only": true,
+    "disclaimer": "Precios y actividades de referencia sintéticos sujetos a confirmación del distribuidor."
+  },
+  "catalog": [
+    {
+      "id": "33333333-3333-4333-8333-333333330001",
+      "dealer_id": "11111111-1111-4111-8111-111111110064",
+      "model": "Mazda3",
+      "model_year_from": 2020,
+      "model_year_to": 2026,
+      "service_code": "PREV-10K",
+      "service_name": "Servicio Preventivo 10,000 km o 12 meses (Sintético)",
+      "interval_km": 10000,
+      "interval_months": 12,
+      "included_activities": [
+        "Cambio de aceite sintético de motor y filtro de aceite",
+        "Inspección multipuntos de seguridad (frenos, suspensión, llantas)",
+        "Revisión de niveles de fluidos y batería"
+      ],
+      "displayed_price": 2450.00,
+      "currency": "MXN",
+      "source_url": "https://www.mazda.mx/distribuidores/mazda-zapata-queretaro/servicios/servicios-y-mantenimiento",
+      "source_checked_at": "2026-11-19T12:00:00Z",
+      "valid_until": "2026-12-31",
+      "is_active": true
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333330002",
+      "dealer_id": "11111111-1111-4111-8111-111111110064",
+      "model": "Mazda3",
+      "model_year_from": 2020,
+      "model_year_to": 2026,
+      "service_code": "PREV-20K",
+      "service_name": "Servicio Preventivo 20,000 km o 24 meses (Sintético)",
+      "interval_km": 20000,
+      "interval_months": 24,
+      "included_activities": [
+        "Cambio de aceite sintético de motor y filtro de aceite",
+        "Reemplazo de filtro de aire de cabina",
+        "Rotación de llantas e inspección de frenos",
+        "Inspección de suspensión, dirección y niveles"
+      ],
+      "displayed_price": 3290.00,
+      "currency": "MXN",
+      "source_url": "https://www.mazda.mx/distribuidores/mazda-zapata-queretaro/servicios/servicios-y-mantenimiento",
+      "source_checked_at": "2026-11-19T12:00:00Z",
+      "valid_until": "2026-12-31",
+      "is_active": true
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333330003",
+      "dealer_id": "11111111-1111-4111-8111-111111110064",
+      "model": "CX-30",
+      "model_year_from": 2021,
+      "model_year_to": 2026,
+      "service_code": "PREV-20K",
+      "service_name": "Servicio Preventivo CX-30 20,000 km o 24 meses (Sintético)",
+      "interval_km": 20000,
+      "interval_months": 24,
+      "included_activities": [
+        "Cambio de aceite sintético de motor y filtro",
+        "Reemplazo de filtro de aire de cabina",
+        "Inspección de frenos y suspensión"
+      ],
+      "displayed_price": 3590.00,
+      "currency": "MXN",
+      "source_url": "https://www.mazda.mx/distribuidores/mazda-zapata-queretaro/servicios/servicios-y-mantenimiento",
+      "source_checked_at": "2026-11-19T12:00:00Z",
+      "valid_until": "2026-12-31",
+      "is_active": true
+    }
+  ]
+}
