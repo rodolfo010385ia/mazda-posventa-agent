@@ -1,5 +1,8 @@
 # Estado de avance — 20 de noviembre de 2026
 
+> [!NOTE]
+> **Registro histórico.** Este documento conserva el estado del proyecto al **20 de noviembre de 2026** y no se actualiza con avances posteriores. El estado vigente (incluyendo los artefactos n8n de la rama `feat/n8n-assistant-core`, el `Orchestrator DEV` y sus pruebas) está documentado en [`docs/PROJECT_STATUS.md`](PROJECT_STATUS.md).
+
 Este documento registra únicamente avances comprobados del prototipo académico. No equivale a una validación de integración productiva ni sustituye las evidencias del reporte.
 
 ## Resumen

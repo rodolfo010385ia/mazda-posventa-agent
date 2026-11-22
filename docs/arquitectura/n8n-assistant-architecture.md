@@ -6,6 +6,9 @@
 
 La solución separa la clasificación probabilística (Gemini) del control determinista de negocio, seguridad y persistencia (n8n + Supabase):
 
+> [!NOTE]
+> **Arquitectura objetivo.** El siguiente diagrama describe la arquitectura objetivo con integraciones reales a Supabase y Gemini. **La ejecución actualmente comprobada es el `Orchestrator DEV` con simuladores deterministas** (sección 2.4), ejecutado manualmente en n8n 2.47.5 sin llamadas HTTP externas. Los nodos de idempotencia, clasificación con Gemini, registro en `error_logs` y aprobación humana de este diagrama **aún no se han ejecutado contra servicios reales**.
+
 ```mermaid
 flowchart LR
     CH["Canal Web / Telegram"] --> WH["Webhook Entrada n8n"]
@@ -116,12 +119,14 @@ flowchart LR
 
 ## 3. Estrategia V1 → V2 (mejora concreta y medible)
 
-| Dimensión | V1 (`n8n/versions/v1/`) | V2 (`n8n/versions/v2/`) | Métrica verificable |
-|---|---|---|---|
-| **Anti-prompt-injection** | Depende de que Gemini clasifique `prompt_injection` | Guardia determinista previa + delimitadores `<user_input>` | `TC-04`: llamadas a Gemini pasan de `1` (V1) a `0` (V2) |
-| **Ambigüedad por datos faltantes** | Depende de la clasificación del modelo | Regla determinista obliga a `ambiguous` si falta `model`, `model_year` u `odometer_km` | `TC-02`: 100% de solicitudes incompletas piden aclaración |
-| **Recuperación ante error de API** | Sin reintento (`1` intento) y sin escritura en `error_logs` | `retryOnFail: true` (`maxTries: 2`, espera 1s) + registro sanitizado en `error_logs` | `TC-05`: recuperación ante fallo transitorio y `logged: true` en fallo persistente |
-| **Detección de seguridad** | Solo depende de `safety_signals` del modelo | Combina `safety_signals` + diccionario determinista de palabras críticas (`frenos`, `dirección`, `humo`, `fuga`) | `TC-07`: `safety_alert: true` garantizado aun si el modelo omite la señal |
+> **Alcance de la verificación**: las métricas de esta tabla fueron **verificadas únicamente mediante pruebas Python locales deterministas** (`TC-10` y casos asociados) con dobles de prueba en memoria, y parcialmente en n8n mediante el `Orchestrator DEV` con simuladores. **No se han comprobado con integraciones reales**: ningún reintento contra la API real de Gemini, ninguna escritura real en `error_logs` de Supabase y ninguna ejecución en n8n de los workflows V1/V2 con credenciales.
+
+| Dimensión | V1 (`n8n/versions/v1/`) | V2 (`n8n/versions/v2/`) | Métrica verificada en pruebas locales | Integración real |
+|---|---|---|---|---|
+| **Anti-prompt-injection** | Depende de que Gemini clasifique `prompt_injection` | Guardia determinista previa + delimitadores `<user_input>` | `TC-04`/`TC-10`: llamadas simuladas a Gemini pasan de `1` (V1) a `0` (V2) | Pendiente |
+| **Ambigüedad por datos faltantes** | Depende de la clasificación del modelo | Regla determinista obliga a `ambiguous` si falta `model`, `model_year` u `odometer_km` | `TC-02`: la solicitud incompleta de prueba pide aclaración | Pendiente |
+| **Recuperación ante error de API** | Sin reintento (`1` intento) y sin registro de error | `retryOnFail: true` (`maxTries: 2`, espera 1s) + registro sanitizado de error | `TC-05`/`TC-10`: recuperación ante fallo transitorio simulado y registro en memoria en fallo persistente | Pendiente (sin reintento HTTP real ni escritura en `error_logs`) |
+| **Detección de seguridad** | Solo depende de `safety_signals` del modelo | Combina `safety_signals` + diccionario determinista de palabras críticas | `TC-07`/`TC-10`: `safety_alert: true` aun si el doble de prueba omite la señal | Pendiente |
 
 ---
 

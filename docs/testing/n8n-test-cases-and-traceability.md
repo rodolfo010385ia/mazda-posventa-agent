@@ -7,7 +7,9 @@
 
 ## 1. Catálogo de casos de prueba (`TC-01` a `TC-10`)
 
-| ID | Categoría | Entrada sintética | Resultado esperado | Resultado obtenido (Python local) | Estado local | Estado n8n vivo | Observaciones |
+> **Alcance de la columna "Resultado obtenido (Python local)"**: son pruebas locales deterministas ejecutadas con `unittest` sobre `python/assistant_rules.py`, con fixtures sintéticos y dobles de prueba en memoria. Términos como `confirmed`, `reserved_count`, `error_logs` o `approval_events` se refieren a **estructuras simuladas en memoria**; **no representan escrituras en Supabase, reservas reales de citas, registros persistidos ni llamadas reales a Gemini**.
+
+| ID | Categoría | Entrada sintética | Resultado esperado | Resultado obtenido (Python local) | Estado local | Estado de integración real (Gemini/Supabase) | Observaciones |
 |---|---|---|---|---|---|---|---|
 | **TC-01** | Normal (preventivo) | `Mazda3 2023`, `20000 km`, `SYN-064`, slot `...0001` | `outcome: ok`, `confirmed`, `Cita confirmada`, sin aprobación humana | `ok`, `confirmed`, `reserved_count == 1` | **PASS** | **BLOCKED** | Confirmación automática preventiva válida |
 | **TC-02** | Ambiguo | Mensaje genérico sin objeto `vehicle` (`telegram`) | `clarification_required`, `intent: ambiguous`, `draft` | `clarification_required`, `ambiguous` en V2 aun con mock preventivo | **PASS** | **BLOCKED** | V2 fuerza aclaración ante datos faltantes |

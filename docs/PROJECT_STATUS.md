@@ -15,20 +15,40 @@
 
 ## Fase actual
 
-**Fase 4 — Orquestación e IA con n8n + Gemini (artefactos locales implementados; ejecución viva en n8n pendiente).**
+**Fase 4 — Orquestación e IA con n8n + Gemini (artefactos n8n diseñados, versionados y probados en simulación DEV; integraciones reales pendientes).**
 
 Estado: en progreso.
 
-Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` aplicadas en Supabase remoto, seed sintético, aislamiento de lectura verificado mediante dos sesiones reales de Supabase Auth, pruebas locales pgTAP, suite automatizada de QA remoto de solo lectura y, en la rama `feat/n8n-assistant-core`, los artefactos locales del núcleo de orquestación: contratos/esquemas JSON, fixtures sintéticos, prompts versionados V1/V2, workflows n8n 2.47.5 exportables sin credenciales (V1, V2 y aprobación humana), suite de pruebas automatizadas en Python, documentación de arquitectura y matriz de trazabilidad.
+Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` aplicadas en Supabase remoto, seed sintético, aislamiento de lectura verificado mediante dos sesiones reales de Supabase Auth, pruebas locales pgTAP y suite automatizada de QA remoto de solo lectura.
+
+### Artefactos n8n diseñados, versionados y probados (`feat/n8n-assistant-core`)
+
+| Artefacto | Diseñado | Versionado en Git | Probado | Tipo de prueba |
+|---|---|---|---|---|
+| Contratos/esquemas JSON (`n8n/schemas/`) | Sí | Sí | Sí | Validación técnica Python local |
+| Prompts V1/V2 (`n8n/prompts/`) | Sí | Sí | Sí (correspondencia estructural) | Validación técnica Python local |
+| Orquestador V1 y V2 (`n8n/versions/`) | Sí | Sí | Parcial (reglas espejo y estructura JSON) | Python local; sin ejecución en n8n |
+| Aprobación humana (`n8n/workflows/02-...`) | Sí | Sí | Parcial (reglas espejo y estructura JSON) | Python local; sin ejecución en n8n |
+| `Orchestrator DEV` (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`) | Sí | Sí | Sí | Ejecución manual en n8n 2.47.5 con simuladores (sin HTTP externo) |
+| Fixtures y suite Python (`tests/fixtures/`, `python/`) | Sí | Sí | Sí | Python local determinista |
 
 Resultados comprobados:
 
 - Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto (sin modificaciones remotas en esta iteración).
 - Suite pgTAP local: 48/48 aserciones aprobadas.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
-- Suite local Python (`python/test_assistant_core.py`): **13/13 PASS** (`TC-01` a `TC-10` + 3 validaciones técnicas de workflows, contratos, prompts y ausencia de secretos). Reportes en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
+- Suite local Python (`python/test_assistant_core.py`): **13/13 PASS** (`TC-01` a `TC-10` + 3 validaciones técnicas de workflows, contratos, prompts y ausencia de secretos). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales. Reportes en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
-- Integración viva en n8n 2.47.5 + Gemini + Supabase (persistencia real, reserva real de citas, notificación real a asesores y reintentos HTTP reales): **BLOCKED / pendiente** hasta configurar credenciales manuales y autorizar la fase de integración real.
+
+### Integraciones reales pendientes (no comprobadas)
+
+- Ejecución HTTP real de Gemini (Google AI Studio) con credenciales manuales en n8n y reintentos HTTP reales.
+- Consulta y persistencia real en Supabase: idempotencia, catálogo preventivo, disponibilidad de horarios, `service_requests`, `appointments`, `approval_events` y `error_logs`.
+- Reserva real de citas con revalidación de disponibilidad.
+- Notificación real a asesores y aprobación humana de extremo a extremo.
+- Ejecución en n8n de los workflows V1, V2 y Aprobación Humana con credenciales configuradas.
+
+Estado de estas integraciones: **BLOCKED / pendiente** hasta configurar credenciales manuales y autorizar la fase de integración real.
 
 ## Arquitectura propuesta
 
@@ -174,30 +194,34 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 - [x] Suite automatizada QA remota: 15 PASS, 0 FAIL, 3 BLOCKED.
 - [x] Documentación de seguridad y casos de prueba RLS.
 - [x] Evidencias iniciales de Supabase y QA.
+- [x] Contratos JSON de entrada/salida, aprobación humana y salida de Gemini definidos en `n8n/schemas/` (pendiente su cierre definitivo con canales reales).
+- [x] Modelo de estados y transiciones implementado en reglas deterministas y validado con pruebas Python locales.
+- [x] Workflows n8n diseñados y versionados (V1, V2, Aprobación Humana y `Orchestrator DEV`).
+- [x] Matriz V1/V2 y evidencias de pruebas locales documentadas.
+- [x] Escenarios normal, ambiguo, fuera de alcance, prompt injection, error de API y entrada malformada probados en Python local y en n8n con simuladores.
+- [x] Manejo de errores, reintentos, fallback y registro de eventos implementado **en simulación** (sin persistencia real).
 
 ### Elementos pendientes
 
 - [ ] Revisar y cerrar el diseño funcional.
 - [ ] Confirmar si el catálogo inicial se limitará a Mazda Zapata Querétaro.
 - [ ] Validar manualmente intervalos, actividades y precios publicados en la fuente Mazda.
-- [ ] Definir contrato JSON definitivo para las dos APIs y los canales.
-- [ ] Definir campos obligatorios por intención y validaciones de entrada.
-- [ ] Implementar el modelo de estados y validar sus transiciones.
-- [ ] Cargar y validar el catálogo de mantenimiento preventivo.
-- [ ] Implementar API de disponibilidad simulada.
-- [ ] Implementar API de consulta de mantenimiento.
+- [ ] Cerrar el contrato JSON definitivo con los canales reales (portal web y Telegram).
+- [ ] Cargar y validar el catálogo de mantenimiento preventivo en Supabase.
+- [ ] Implementar API real de disponibilidad (sobre datos sintéticos de Supabase).
+- [ ] Implementar API real de consulta de mantenimiento.
 - [ ] Implementar portal web funcional.
 - [ ] Implementar bot de Telegram.
-- [ ] Implementar workflows n8n.
-- [ ] Integrar y probar Gemini.
+- [ ] Integrar y probar Gemini con llamadas HTTP reales y credenciales manuales en n8n.
+- [ ] Sustituir los simuladores DEV por consultas y escrituras reales controladas en Supabase (idempotencia, solicitudes, citas, aprobaciones y `error_logs`).
+- [ ] Probar reintentos HTTP reales y registro persistido de errores.
+- [ ] Ejecutar en n8n los workflows V1, V2 y Aprobación Humana con credenciales configuradas.
 - [ ] Implementar vista interna del asesor.
-- [ ] Implementar verificación de refacciones y autorización humana.
-- [ ] Implementar auditoría de acciones del asesor.
+- [ ] Implementar verificación real de refacciones y autorización humana.
+- [ ] Implementar auditoría persistida de acciones del asesor.
 - [ ] Probar aprobación humana de extremo a extremo.
 - [ ] Definir mecanismo seguro para pruebas remotas de escritura, sin afectar datos de QA.
-- [ ] Preparar matriz funcional V1/V2 y sus evidencias.
-- [ ] Implementar pruebas de los escenarios normales, ambiguos, fuera de alcance, prompt injection, error de API y entrada malformada.
-- [ ] Implementar manejo de errores, reintentos, fallback y registro de eventos.
+- [ ] Evolucionar los flujos hacia un estilo híbrido más nativo de n8n (ver `docs/arquitectura/n8n-assistant-architecture.md`, sección 6).
 - [ ] Medir indicadores del prototipo y documentar resultados reales.
 
 ## Siguiente tarea
