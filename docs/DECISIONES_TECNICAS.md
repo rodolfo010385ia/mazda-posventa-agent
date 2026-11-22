@@ -20,7 +20,7 @@
 - En una venta se cierran las relaciones anteriores y se crean las nuevas. No se cambia `vehicles.id`, ni se borran/reasignan solicitudes, citas o eventos históricos.
 - `vehicles.customer_id` se conserva temporalmente por compatibilidad; no se interpretará como propietario exclusivo ni se migrará a relación `owner` sin evidencia. Un backfill heredado debe usar `legacy_association`.
 - El historial técnico permanece con el vehículo, pero los datos personales, conversaciones y notas privadas de anteriores clientes no se transfieren automáticamente.
-- Esta decisión está documentada en `docs/DECISION-MODELO-PERSONA-VEHICULO-HISTORIAL.md`. La implementación SQL, los contratos, las políticas RLS y las pruebas siguen pendientes; la decisión no implica que estén implementados o ejecutados.
+- Esta decisión está documentada en `docs/DECISION-MODELO-PERSONA-VEHICULO-HISTORIAL.md`. En la rama `feat/n8n-request-persistence` se implementaron y validaron localmente la migración aditiva (`supabase/migrations/20261122000500_vehicle_customer_relationships.sql`), los ajustes compatibles a los contratos (`n8n/schemas/`), las reglas deterministas en Python (`python/vehicle_relationships.py`) y las suites locales (Python `unittest` y pgTAP). La aplicación de la migración y las pruebas en Supabase remoto siguen pendientes de autorización explícita.
 
 ## Criterios
 - El agente no puede aprobar sus propias acciones ni modificar estados críticos sin autorización humana verificada.

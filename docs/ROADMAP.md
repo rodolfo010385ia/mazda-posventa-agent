@@ -31,9 +31,9 @@
 - [ ] Cerrar contrato JSON común de entrada/salida para web, Telegram y n8n.
 - [ ] Definir KPI y método de medición de línea base.
 - [x] Acordar identidad permanente del vehículo y relaciones persona–vehículo temporales.
-- [ ] Incorporar al contrato la distinción entre quien solicita y quien lleva el vehículo.
+- [x] Incorporar al contrato (`assistant-request.schema.json`) la distinción opcional entre quien solicita y quien lleva el vehículo (`vehicle_brought_by`), manteniendo compatibilidad.
 
-**Estado:** diseño funcional y datos de prueba avanzados; contrato de integración y KPI pendientes. La decisión persona–vehículo está documentada, pero no implementada.
+**Estado:** diseño funcional y datos de prueba avanzados; contrato de integración para canales reales y KPI pendientes. La ampliación persona–vehículo ya está reflejada en contrato JSON y reglas locales.
 
 ### Fase 2 — Diseño de datos y persistencia
 - [x] Diseñar y crear el esquema inicial de 11 tablas en Supabase.
@@ -41,13 +41,13 @@
 - [x] Separar configuración local de secretos y excluir archivos sensibles de Git.
 - [x] Ejecutar pruebas locales pgTAP: 48/48 assertions aprobadas.
 - [x] Ejecutar QA remoto de solo lectura: 15 PASS, 0 FAIL, 3 BLOCKED.
-- [ ] Diseñar migración aditiva para `vehicle_customer_relationships` y `vehicle_brought_by_customer_id`.
-- [ ] Definir backfill conservador desde `vehicles.customer_id` como `legacy_association`, sin inferir propiedad.
-- [ ] Revisar políticas RLS y privilegios mínimos para la nueva tabla.
-- [ ] Probar relaciones múltiples, cierre de relaciones y transferencia de vehículo en entorno local.
-- [ ] Validar operaciones de escritura controladas con datos sintéticos y permisos explícitos.
+- [x] Diseñar migración aditiva para `vehicle_customer_relationships` y `vehicle_brought_by_customer_id` (`supabase/migrations/20261122000500_vehicle_customer_relationships.sql`).
+- [x] Definir backfill conservador desde `vehicles.customer_id` como `legacy_association`, sin inferir propiedad.
+- [x] Revisar políticas RLS y privilegios mínimos para la nueva tabla.
+- [x] Probar relaciones múltiples, cierre de relaciones y transferencia de vehículo en entorno local (`unittest` + `pgTAP`).
+- [ ] Validar operaciones de escritura controladas con datos sintéticos y permisos explícitos en Supabase remoto.
 
-**Estado:** esquema y seguridad iniciales implementados; ampliación persona–vehículo pendiente de migración, pruebas y revisión RLS. No ejecutar migraciones remotas hasta autorización explícita.
+**Estado:** esquema, migración aditiva y pruebas locales de relación persona–vehículo implementados; pendiente aplicación y validación en Supabase remoto (no ejecutar migraciones remotas hasta autorización explícita).
 
 ### Fase 3 — Prototipo web y canal Telegram
 - [ ] Construir formulario web HTML.

@@ -11,11 +11,11 @@
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
 - Última actualización: 2026-11-22.
-- Rama de trabajo actual: `feat/supabase-n8n-readonly-integration`.
+- Rama de trabajo actual: `feat/n8n-request-persistence`.
 
 ## Fase actual
 
-**Fase 4 — Orquestación e IA con n8n + Gemini (núcleo DEV probado en simulación; conectividad autenticada de solo lectura n8n local–Supabase remoto por HTTPS comprobada; integraciones de escritura y Gemini reales pendientes).**
+**Fase 4 — Orquestación e IA con n8n + Gemini (núcleo DEV probado en simulación; conectividad autenticada de solo lectura n8n local–Supabase remoto por HTTPS comprobada; modelo temporal persona–vehículo implementado y validado localmente; integraciones de escritura remotas y Gemini reales pendientes).**
 
 Estado: en progreso.
 
@@ -35,10 +35,10 @@ Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` apli
 
 Resultados comprobados:
 
-- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto (sin modificaciones remotas en esta iteración).
-- Suite pgTAP local: 48/48 aserciones aprobadas.
+- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005` (`20261122000500_vehicle_customer_relationships.sql`) y `006` (`20261122000600_vehicle_relationships_hardening.sql`, atendiendo `M-01`, `M-02` y `L-01`) aplicadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
+- Suite pgTAP local: `rls_advisor_isolation.test.sql` (`48`), `vehicle_customer_relationships.test.sql` (`16`) y `vehicle_relationships_hardening.test.sql` (`9`) — **73/73 aserciones aprobadas**.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
-- Suite local Python (`python/test_assistant_core.py`): **13/13 PASS** (`TC-01` a `TC-10` + 3 validaciones técnicas de workflows, contratos, prompts y ausencia de secretos). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales. Reportes en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
+- Suite local Python (`python/test_assistant_core.py` y `python/test_vehicle_relationships.py`): **26/26 PASS** (`13/13` de `TC-01` a `TC-10` + validaciones técnicas, y `13/13` del modelo temporal persona–vehículo, endurecimiento `M-01`/`M-02`/`L-02` e historial permanente). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales en Supabase remoto. Reportes en `evidence/qa/n8n-local-test-report.md`, `evidence/qa/n8n-local-test-report.json`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-test-report.json` y `evidence/qa/vehicle-relationships-hardening-report.md`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
 - Pruebas de `Mazda Posventa - Supabase Read Only DEV` (`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`, borrador inactivo `active: false`, tras correcciones `H-01`–`H-05`):
   - **Conectividad autenticada de solo lectura comprobada**: n8n ejecutado localmente (`2.47.5`) consultó mediante **HTTPS** el proyecto **Supabase remoto** en el destino fijo `https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1` (sin gateway Docker local, sin `service_role`, método exclusivamente `GET`, clave pública + JWT de sesión del asesor sintético y lista blanca cerrada de recursos). Esta capacidad de solo lectura es independiente de las **integraciones de escritura**, que siguen pendientes.
@@ -235,11 +235,19 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Revisar la incorporación de `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` en `feat/n8n-assistant-core`, autorizar publicación remota/PR si corresponde y, en una fase posterior autorizada, sustituir los simuladores DEV por integración real con Supabase (idempotencia, catálogo, disponibilidad y `error_logs`), Gemini (con credenciales manuales y reintentos HTTP reales) y notificación real a asesores.
+Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo temporal persona–vehículo e historial permanente (migraciones `005` y `006`, contratos, suite Python `26/26 PASS` y `pgTAP` `73/73 PASS`) y, en la siguiente iteración autorizada, diseñar el RPC SQL transaccional de escritura (`SECURITY DEFINER`, `SET search_path = ''`) validando que no se programen vigencias futuras (`valid_from > now()`) mientras relación activa equivalga a `valid_until IS NULL`.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-22 — Modelo temporal persona–vehículo, historial permanente y endurecimiento (`feat/n8n-request-persistence`)
+
+- Se implementaron las migraciones aditivas `20261122000500_vehicle_customer_relationships.sql` y `20261122000600_vehicle_relationships_hardening.sql` (sin modificar `001`–`004` ni ejecutar migraciones remotas): tabla `vehicle_customer_relationships`, campo opcional `service_requests.vehicle_brought_by_customer_id`, backfill conservador `legacy_association`, índices únicos parciales `M-01` (`uq_vcr_active_vehicle_customer_type`) y `M-02` (`uq_vcr_one_primary_contact_per_vehicle`) y política RLS endurecida `L-01`.
+- Se actualizaron `n8n/schemas/assistant-request.schema.json`, `assistant-response.schema.json` y `python/assistant_rules.py` con paridad de validación (`L-02`) y compatibilidad retroactiva.
+- Se agregaron `python/vehicle_relationships.py`, `python/test_vehicle_relationships.py`, `tests/fixtures/vehicle_relationships_cases.json` y suites `pgTAP` (`vehicle_customer_relationships.test.sql` y `vehicle_relationships_hardening.test.sql`).
+- Pruebas locales: Python `unittest` **`26/26 PASS`** (`0.019s`) y `pgTAP` local **`73/73 PASS`** (`3` archivos); Supabase remoto permanece `BLOCKED`.
+- Documentación y reportes QA generados en `docs/arquitectura/n8n-request-persistence-model.md`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-code-review.md` y `evidence/qa/vehicle-relationships-hardening-report.md`.
 
 ### 2026-11-21 — Incorporación de `Mazda Posventa Agent - Orchestrator DEV` saneado y pruebas controladas en n8n 2.47.5
 
@@ -330,4 +338,5 @@ Revisar la incorporación de `n8n/workflows/mazda-posventa-orchestrator-dev-sani
 - Definir contratos JSON definitivos y políticas de validación.
 - Definir caducidad de precios y manejo de respuestas ambiguas o sin datos.
 - Diseñar pruebas controladas de escritura remota antes de habilitarlas.
-- Completar la sincronización de la rama de QA y revisar PR #3.
+- Definir en el futuro RPC transaccional de escritura (`SECURITY DEFINER`, `SET search_path = ''`) la validación de que `valid_from` y `valid_until` no se programen en el futuro (`valid_from <= now()`) mientras la definición de relación activa sea `valid_until IS NULL`.
+- Completar la sincronización de migraciones pendientes (`004`, `005` y `006`) en Supabase remoto cuando se autorice.
