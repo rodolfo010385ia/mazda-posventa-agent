@@ -10,12 +10,12 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-21.
+- Última actualización: 2026-11-22.
 - Rama de trabajo actual: `feat/supabase-n8n-readonly-integration`.
 
 ## Fase actual
 
-**Fase 4 — Orquestación e IA con n8n + Gemini (artefactos n8n diseñados, versionados y probados en simulación DEV; integraciones reales pendientes).**
+**Fase 4 — Orquestación e IA con n8n + Gemini (núcleo DEV probado en simulación; conectividad autenticada de solo lectura n8n local–Supabase remoto por HTTPS comprobada; integraciones de escritura y Gemini reales pendientes).**
 
 Estado: en progreso.
 
@@ -30,7 +30,7 @@ Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` apli
 | Orquestador V1 y V2 (`n8n/versions/`) | Sí | Sí | Parcial (reglas espejo y estructura JSON) | Python local; sin ejecución en n8n |
 | Aprobación humana (`n8n/workflows/02-...`) | Sí | Sí | Parcial (reglas espejo y estructura JSON) | Python local; sin ejecución en n8n |
 | `Orchestrator DEV` (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`) | Sí | Sí | Sí | Ejecución manual en n8n 2.47.5 con simuladores (sin HTTP externo) |
-| `Supabase Read Only DEV` (`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`) | Sí | Local (pendiente commit) | Sí (`RO-00`..`RO-05` en n8n 2.47.5) | Consulta HTTP GET real autenticada y aislamiento RLS bidireccional `SYN-064` / `SYN-065` (`exec 88`–`91`); `RO-06` `BLOCKED` |
+| `Supabase Read Only DEV` (`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`) | Sí | Sí (`feat/supabase-n8n-readonly-integration`) | Sí (`RO-00`..`RO-05` en n8n 2.47.5) | Consulta HTTP GET real autenticada desde n8n local hacia Supabase remoto HTTPS (`https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1`) y aislamiento RLS bidireccional `SYN-064` / `SYN-065` (`exec 88`–`91`); `RO-06` `BLOCKED` |
 | Fixtures y suite Python (`tests/fixtures/`, `python/`) | Sí | Sí | Sí | Python local determinista |
 
 Resultados comprobados:
@@ -41,9 +41,10 @@ Resultados comprobados:
 - Suite local Python (`python/test_assistant_core.py`): **13/13 PASS** (`TC-01` a `TC-10` + 3 validaciones técnicas de workflows, contratos, prompts y ausencia de secretos). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales. Reportes en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
 - Pruebas de `Mazda Posventa - Supabase Read Only DEV` (`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`, borrador inactivo `active: false`, tras correcciones `H-01`–`H-05`):
+  - **Conectividad autenticada de solo lectura comprobada**: n8n ejecutado localmente (`2.47.5`) consultó mediante **HTTPS** el proyecto **Supabase remoto** en el destino fijo `https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1` (sin gateway Docker local, sin `service_role`, método exclusivamente `GET`, clave pública + JWT de sesión del asesor sintético y lista blanca cerrada de recursos). Esta capacidad de solo lectura es independiente de las **integraciones de escritura**, que siguen pendientes.
   - **Validación estática (`RO-00`)**: **PASS** (`10` nodos, `Manual Trigger`, `retryOnFail: false`, `empty_result`, 0 secretos).
   - **Manejo de errores de configuración y autenticación (`RO-01`..`RO-03b`)**: **PASS** (`exec 78`, `79`, `83` sin credencial `401 AUTH_CREDENTIAL_MISSING` en `4 ms`, y `exec 87` con rol `anon` sobre `dealer_business_hours` → `401 AUTH_UNAUTHORIZED` / `42501`).
-  - **Consulta HTTP GET real autenticada (`RO-04`, `executionId: 88`)**: **PASS** — el asesor sintético `SYN-064` consultó `dealers?code=eq.SYN-064` y recibió `200 OK`, `row_count: 1`, `empty_result: false` (`Concesionaria ficticia 064 — NO REAL`).
+  - **Consulta HTTP GET real autenticada (`RO-04`, `executionId: 88`)**: **PASS** — el asesor sintético `SYN-064` consultó `dealers?code=eq.SYN-064` en Supabase remoto HTTPS y recibió `200 OK`, `row_count: 1`, `empty_result: false` (`Concesionaria ficticia 064 — NO REAL`).
   - **Aislamiento RLS bidireccional con contraprueba positiva en n8n (`RO-05`, `executionId: 89`, `90`, `91`)**: **PASS** — el asesor `SYN-065` consultó su propia concesionaria `SYN-065` (`exec 90`: `200 OK`, `row_count: 1`, `empty_result: false`, `Concesionaria ficticia 065 — NO REAL`); el asesor `SYN-064` consultó `SYN-065` (`exec 89`: `200 OK`, `row_count: 0`, `empty_result: true`); y el asesor `SYN-065` consultó `SYN-064` (`exec 91`: `200 OK`, `row_count: 0`, `empty_result: true`).
   - **Fallo 5xx/timeout (`RO-06`)**: **BLOCKED** (no inducido contra Supabase remoto con destino fijo).
   - **Evidencias generadas**: reportes en `evidence/qa/n8n-supabase-readonly-report.md` y `evidence/qa/n8n-supabase-readonly-report.json`, y capturas numeradas `fig-11` a `fig-15` en `evidence/n8n/`.
@@ -51,7 +52,7 @@ Resultados comprobados:
 ### Integraciones reales pendientes (no comprobadas)
 
 - Ejecución HTTP real de Gemini (Google AI Studio) con credenciales manuales en n8n y reintentos HTTP reales.
-- Consulta y persistencia real en Supabase: idempotencia, catálogo preventivo, disponibilidad de horarios, `service_requests`, `appointments`, `approval_events` y `error_logs`.
+- Integraciones de escritura y operación completa en Supabase: persistencia real (idempotencia, `service_requests`, `appointments`, `approval_events`, `error_logs`) y consultas de catálogo preventivo o disponibilidad conectadas al orquestador principal (a diferencia de la conectividad autenticada de solo lectura n8n–Supabase remoto HTTPS, ya comprobada en `Mazda Posventa - Supabase Read Only DEV`).
 - Reserva real de citas con revalidación de disponibilidad.
 - Notificación real a asesores y aprobación humana de extremo a extremo.
 - Ejecución en n8n de los workflows V1, V2 y Aprobación Humana con credenciales configuradas.

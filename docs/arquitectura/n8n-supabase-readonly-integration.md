@@ -1,6 +1,6 @@
 # Integración n8n–Supabase de Solo Lectura — `Mazda Posventa - Supabase Read Only DEV`
 
-> Prototipo académico con datos 100% sintéticos. Workflow independiente (`active: false`), disparado exclusivamente mediante **`Manual Trigger`** (sin webhook expuesto), exclusivamente de lectura (`HTTP GET`), bajo RLS por concesionaria y **sin `service_role`**.
+> Prototipo académico con datos 100% sintéticos. Workflow independiente (`active: false`) ejecutado en **n8n local (`2.47.5`)** que consulta el proyecto **Supabase remoto mediante HTTPS** en el destino fijo `https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1` (sin utilizar el gateway Docker local). Disparado exclusivamente mediante **`Manual Trigger`** (sin webhook expuesto), exclusivamente de lectura (`HTTP GET`), bajo RLS por concesionaria, con clave pública + JWT de sesión del asesor sintético y **sin `service_role`**.
 
 ## 1. Fundamento verificado en migraciones Supabase (`001`–`004`)
 
@@ -18,7 +18,7 @@
 ```mermaid
 flowchart LR
     MT["1. Manual Trigger<br/>(sin webhook expuesto)"] --> PAR["2. Parametros Consulta Manual<br/>(Set v3.5)"]
-    PAR --> VAL["3. Validar Entrada y Configuracion<br/>(Code v2 - URL fija local y lista blanca)"]
+    PAR --> VAL["3. Validar Entrada y Configuracion<br/>(Code v2 - URL fija Supabase remoto HTTPS y lista blanca)"]
     VAL --> IF1["4. If Configuracion y Entrada Validas<br/>(If v2.4)"]
     IF1 -->|"false"| RVAL["5. Resultado Error Validacion<br/>(NoOp inspeccionable)"]
     IF1 -->|"true"| GET["6. Consultar Supabase REST (GET)<br/>(HTTP Request v4.5, timeout 5s, retryOnFail: false)"]
@@ -43,7 +43,13 @@ flowchart LR
 
 ### Controles de seguridad y decisiones técnicas clave
 - **Sin exposición HTTP en DEV (`H-01`)**: no existe ningún webhook activo ni alternativo. **Requisito obligatorio antes de exponer este flujo como servicio HTTP en el futuro**: configurar autenticación entrante en el Webhook, control de acceso por identidad y limitación de solicitudes (rate limiting) para impedir uso indirecto de la credencial de Supabase.
-- **Destino Supabase fijado internamente (`H-02`)**: el usuario no puede suministrar `supabase_rest_url`, hosts, protocolos ni `project_ref` desde la entrada; cualquier campo fuera de `{ correlation_id, resource, dealer_code, limit }` se rechaza con `VALIDATION_ERROR`.
+- **Destino Supabase remoto HTTPS fijado internamente (`H-02`)**: n8n se ejecuta localmente (`n8n 2.47.5`), pero consulta el proyecto **Supabase remoto mediante HTTPS** en el destino fijo `https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1` (no utiliza el gateway Docker local).
+  - El destino no se recibe desde la entrada del usuario.
+  - No se permite modificar el host, protocolo o `project_ref` mediante parámetros; cualquier campo fuera de `{ correlation_id, resource, dealer_code, limit }` se rechaza con `VALIDATION_ERROR`.
+  - Los recursos siguen sujetos a la lista blanca cerrada (`dealers`, `availability_slots`, `dealer_business_hours`).
+  - El método HTTP continúa siendo exclusivamente `GET`.
+  - La autenticación utiliza la clave pública del proyecto y el JWT de sesión del asesor sintético (`Custom Auth`).
+  - Nunca se utiliza `service_role`.
 - **Política de reintentos (`H-03`)**: `retryOnFail` está desactivado (`false`) porque el nodo `HTTP Request` v4.5 de n8n reintenta cualquier fallo sin discriminar por código de estado (reintentando también errores no recuperables como credencial ausente, `401`, `403` o `404`). Se prioriza **no reintentar** hasta implementar una lógica que identifique exclusivamente errores transitorios recuperables (`429`, `5xx`, timeout).
 - **Interpretación neutra de respuestas vacías (`H-04`)**: `Normalizar Respuesta ReadOnly` emite `empty_result: rows.length === 0`. Una respuesta vacía **no demuestra por sí sola** filtrado RLS; para comprobar aislamiento RLS se requiere una contraprueba positiva que confirme que el registro sí existe bajo la sesión de su concesionaria propietaria.
 
@@ -73,7 +79,7 @@ flowchart LR
 
 ### Expiración del JWT y procedimiento de renovación
 1. **Detección de expiración**: los `access_token` de Supabase Auth tienen vigencia limitada (por defecto ~1 hora). Al caducar, Supabase devuelve HTTP `401` y `Clasificar Error HTTP` responde `AUTH_JWT_EXPIRED` (`retryable: false`).
-2. **Obtención de un nuevo JWT**: iniciar una nueva sesión del usuario asesor sintético contra Supabase Auth (por ejemplo, mediante el flujo local de pruebas de autenticación o el endpoint `/auth/v1/token?grant_type=password` en entorno local, fuera de Git y sin guardar la respuesta en el repositorio).
+2. **Obtención de un nuevo JWT**: iniciar una nueva sesión del usuario asesor sintético contra Supabase Auth del proyecto remoto (`https://kvhhrtvvtsiczdikdyqw.supabase.co/auth/v1/token?grant_type=password`) desde el cliente local, fuera de Git y sin guardar la respuesta en el repositorio.
 3. **Sustitución segura en n8n**: abrir **Settings → Credentials → `Supabase Advisor ReadOnly Auth`**, reemplazar únicamente el valor de `Authorization` por el nuevo `Bearer <JWT>` y guardar. No es necesario editar ni re-exportar el workflow.
 4. **Protección estricta del token**: está terminantemente prohibido registrar, pegar o conservar JWTs o claves en logs, capturas de pantalla, JSON exportados, mensajes de chat o archivos de Git.
 
