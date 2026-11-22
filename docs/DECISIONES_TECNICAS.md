@@ -1,14 +1,14 @@
 # Decisiones técnicas
 
 ## Confirmadas
-- Canales de interacción: web HTML y Telegram.
-- Motor de orquestación: n8n local (`2.47.5`).
-- Modelo: Gemini mediante Google AI Studio, plan gratuito.
-- Aprobación humana: módulo desacoplado en n8n mediante webhook dedicado (`02-mazda-posventa-human-approval.json`), compatible con vista del asesor, Slack o correo electrónico, autenticado vía Supabase Auth (`Bearer` JWT) y validado por concesionaria y máquina de estados.
-- Persistencia: Supabase (credencial de backend almacenada exclusivamente en n8n; sin cambios ni escrituras en Supabase remoto durante desarrollo local).
-- Contratos JSON y esquemas de validación: definidos en `n8n/schemas/` (`assistant-request`, `assistant-response`, `approval-webhook-request`, `gemini-classification`).
+- Canales de interacción previstos para el prototipo: web HTML y Telegram. Su integración funcional contra n8n sigue pendiente.
+- Motor de orquestación seleccionado: n8n local (versión comprobada: `2.47.5`).
+- Modelo seleccionado: Gemini mediante Google AI Studio, plan gratuito. La ejecución HTTP real desde n8n con credenciales configuradas sigue pendiente.
+- **Aprobación humana:** se diseñó y versionó un módulo desacoplado en n8n mediante webhook dedicado (`02-mazda-posventa-human-approval.json`). La autenticación de extremo a extremo con Supabase Auth (`Bearer` JWT), la validación de concesionaria y las transiciones de la máquina de estados aún no se han ejecutado ni verificado en una integración viva. La vista del asesor, Slack o correo electrónico son posibles superficies de interacción/notificación; no se consideran integradas todavía.
+- **Persistencia:** Supabase es el motor de persistencia seleccionado. La configuración de credenciales de backend en n8n y las operaciones reales de lectura y escritura quedan pendientes de la fase de integración. No se han ejecutado escrituras remotas desde n8n.
+- Contratos JSON y esquemas de validación: definidos y versionados en `n8n/schemas/` (`assistant-request`, `assistant-response`, `approval-webhook-request`, `gemini-classification`).
 - Pruebas automatizadas locales: Python con biblioteca estándar (`unittest`) sin dependencias externas para garantizar reproducibilidad en macOS Intel.
-- Estrategia de mejora V1 → V2: V2 añade guardia previa anti-prompt-injection, detección determinista de datos faltantes de vehículo, delimitadores `<user_input>`, reintentos HTTP (`maxTries: 2`) y registro sanitizado en `error_logs`.
+- **Estrategia de mejora V1 → V2:** el diseño/versionado de V2 incorpora guardia previa anti-prompt-injection, detección determinista de datos faltantes de vehículo, delimitadores `<user_input>`, reintentos HTTP (`maxTries: 2`) y registro sanitizado previsto en `error_logs`. Estas capacidades no equivalen a una ejecución real de V2: los reintentos HTTP, la conexión a Gemini/Supabase y la escritura de registros aún no se han probado de extremo a extremo en n8n.
 - Repositorio y control de versiones: GitHub (`feat/n8n-assistant-core`, sin commits directos a `main`).
 
 ## Criterios
@@ -23,6 +23,9 @@
 
 ## Pendientes de validar
 - Ejecución viva de los workflows V1, V2 y aprobación humana dentro de la instancia local n8n 2.47.5 con credenciales configuradas manualmente.
+- Configuración y prueba de autenticación/lectura/escritura de Supabase desde n8n, con permisos mínimos y datos sintéticos.
+- Integración real de Gemini desde n8n, incluidos límites de cuota y reintentos HTTP.
+- Ejecución de extremo a extremo de aprobación humana: JWT de Supabase Auth, validación de concesionaria, autorización explícita y auditoría de transiciones.
 - Catálogo definitivo y vigencia de precios en la fuente pública de referencia.
 - Integración del portal web HTML y del bot de Telegram contra los webhooks locales de n8n.
-- Límites de cuota reales de Gemini en pruebas vivas y KPI operativo medido.
+- KPI operativo y método de medición con resultados observados.
