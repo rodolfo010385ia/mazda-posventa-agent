@@ -26,8 +26,8 @@ Resultados comprobados:
 - Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto (sin modificaciones remotas en esta iteración).
 - Suite pgTAP local: 48/48 aserciones aprobadas.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
-- Suite local Python (`python/test_assistant_core.py`): **10/10 PASS** (integridad de workflows/fixtures sin secretos, 6 casos obligatorios + correctivo crítico, comparativa V1→V2 y aprobación humana).
-- Ejecución viva en n8n 2.47.5 + Gemini + Supabase: **BLOCKED** hasta importar los workflows en n8n y configurar credenciales manualmente.
+- Suite local Python (`python/test_assistant_core.py`): **13/13 PASS** (`TC-01` a `TC-10` + 3 validaciones técnicas de workflows, contratos, prompts y ausencia de secretos). Reportes en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
+- Ejecución viva en n8n 2.47.5 + Gemini + Supabase: **10 BLOCKED** (`TC-01` a `TC-10`) hasta importar los workflows en n8n y configurar credenciales manualmente.
 
 ## Arquitectura propuesta
 
@@ -213,7 +213,7 @@ Importar los workflows V1, V2 y de aprobación humana en la instancia local de n
 - Se crearon fixtures sintéticos en `tests/fixtures/` (concesionarias/horarios simulados, catálogo preventivo y casos de prueba).
 - Se versionaron prompts de sistema V1 y V2 en `n8n/prompts/`.
 - Se crearon 3 workflows exportables para n8n 2.47.5 sin credenciales ni secretos: Orquestador V1, Orquestador V2 y Aprobación Humana desacoplada.
-- Se implementó `python/assistant_rules.py` y `python/test_assistant_core.py` con biblioteca estándar de Python; ejecución real: `10/10 PASS`.
+- Se implementó `python/assistant_rules.py`, `python/test_assistant_core.py` y `python/generate_test_evidence.py` con biblioteca estándar de Python; ejecución real: `13/13 PASS` (`TC-01` a `TC-10` + 3 validaciones técnicas) con evidencia en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
 - Se documentó la arquitectura, configuración local en n8n y matriz de trazabilidad en `docs/arquitectura/n8n-assistant-architecture.md` y `docs/testing/n8n-test-cases-and-traceability.md`.
 - No se realizaron cambios, migraciones ni escrituras en Supabase remoto. Las pruebas vivas en n8n + Gemini permanecen `BLOCKED` hasta configurar credenciales manuales.
 

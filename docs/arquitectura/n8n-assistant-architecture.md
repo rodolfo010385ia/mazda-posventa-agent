@@ -30,7 +30,45 @@ flowchart LR
 
 ---
 
-## 2. Estrategia V1 → V2 (mejora concreta y medible)
+## 2. Descripción de workflows y sus nodos
+
+### 2.1 `01 - Mazda Posventa - Orquestador V1` (`n8n/versions/v1/01-mazda-posventa-orchestrator-v1.json`)
+| Orden | Nodo | Tipo n8n | Responsabilidad |
+|---|---|---|---|
+| 1 | `Webhook Entrada` | `webhook` | Recibe `POST /webhook/v1/mazda-posventa/assistant` desde web o Telegram. |
+| 2 | `Validar Entrada` | `code` | Valida estructura JSON, `channel`, `correlation_id`, `idempotency_key`, `message` y `customer.first_name`. |
+| 3 | `If Entrada Valida` | `if` | Desvía entradas inválidas hacia `Responder Error Validacion` (HTTP 400). |
+| 4 | `Verificar Idempotencia Supabase` | `httpRequest` | Consulta `service_requests` por `idempotency_key` para prevenir duplicados. |
+| 5 | `Clasificar con Gemini V1` | `httpRequest` | Invoca Google AI Studio (`gemini-2.0-flash`) con `responseMimeType: application/json`, sin reintentos automáticos. |
+| 6 | `Validar Decision Determinista` | `code` | Aplica lista blanca de intenciones, asigna estado interno/visible y deriva casos correctivos/seguridad a `pending_parts_verification`. |
+| 7 | `Responder Cliente V1` | `respondToWebhook` | Devuelve la respuesta JSON conforme a `assistant-response.schema.json`. |
+
+### 2.2 `01 - Mazda Posventa - Orquestador V2` (`n8n/versions/v2/01-mazda-posventa-orchestrator-v2.json`)
+| Orden | Nodo | Tipo n8n | Responsabilidad (mejoras respecto a V1) |
+|---|---|---|---|
+| 1 | `Webhook Entrada` | `webhook` | Recibe `POST /webhook/v2/mazda-posventa/assistant`. |
+| 2 | `Validar Esquema y Guardia Previa` | `code` | Validación estricta (regex en IDs, `make === "Mazda"`, enteros en año/km) + **guardia determinista anti-prompt-injection previa a Gemini**. |
+| 3 | `If Entrada Segura y Valida` | `if` | Bloquea con HTTP 403 (`security_blocked`) o HTTP 400 (`VALIDATION_ERROR`) antes de consumir cuota externa. |
+| 4 | `Verificar Idempotencia Supabase` | `httpRequest` | Consulta idempotencia con `retryOnFail: true` (`maxTries: 2`). |
+| 5 | `Clasificar con Gemini V2` | `httpRequest` | Envuelve el texto en `<user_input>...</user_input>` y aplica `retryOnFail: true` (`maxTries: 2`, espera `1000 ms`). |
+| 6 | `Validar Decision y Reglas Negocio V2` | `code` | Lista blanca de intenciones + detección determinista de palabras críticas de seguridad + detección de datos faltantes de vehículo (`ambiguous`). |
+| 7 | `If Fallo API` | `if` | Detecta fallo persistente tras reintentos. |
+| 8 | `Registrar Error Sanitizado` | `httpRequest` | Inserta registro sanitizado en `error_logs` sin exponer secretos. |
+| 9 | `Responder Cliente V2` | `respondToWebhook` | Devuelve HTTP 200 o 503 con contrato estandarizado. |
+
+### 2.3 `02 - Mazda Posventa - Aprobacion Humana` (`n8n/workflows/02-mazda-posventa-human-approval.json`)
+| Orden | Nodo | Tipo n8n | Responsabilidad |
+|---|---|---|---|
+| 1 | `Webhook Aprobacion Humana` | `webhook` | Recibe `POST /webhook/v1/mazda-posventa/approval`. |
+| 2 | `Validar Token y Payload` | `code` | Exige header `Authorization: Bearer`, `request_id`, `idempotency_key`, `action` permitida y `observations` obligatorias para `parts_unavailable`/`reject`. |
+| 3 | `If Payload y Token Presentes` | `if` | Rechaza peticiones incompletas con HTTP 400. |
+| 4 | `Autenticar Asesor Supabase Auth` | `httpRequest` | Valida el JWT contra `/auth/v1/user` (no confía en identidades enviadas en el cuerpo). |
+| 5 | `Preparar Validacion Transicion` | `code` | Verifica sesión activa, mapa de transiciones permitidas y marca `requires_slot_revalidation` cuando `action === "authorize"`. |
+| 6 | `Responder Decision Aprobacion` | `respondToWebhook` | Devuelve HTTP 200 o HTTP 401 si la sesión es inválida. |
+
+---
+
+## 3. Estrategia V1 → V2 (mejora concreta y medible)
 
 | Dimensión | V1 (`n8n/versions/v1/`) | V2 (`n8n/versions/v2/`) | Métrica verificable |
 |---|---|---|---|
@@ -61,3 +99,13 @@ Los archivos JSON exportados no contienen credenciales ni secretos. Para ejecuta
    - `SUPABASE_AUTH_URL=http://supabase_kong_mazda-posventa-agent:8000/auth/v1`
    - `GEMINI_API_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent`
 4. **Asignar credenciales en los nodos HTTP Request** importados y activar el workflow en modo de prueba antes de ejecutar los casos `BLOCKED`.
+
+---
+
+## 5. Limitaciones y riesgos conocidos
+
+1. **Ejecución viva pendiente**: Los workflows están validados estructuralmente y sus reglas deterministas fueron probadas en Python (`13/13 PASS`), pero su ejecución real dentro de n8n 2.47.5 contra Gemini y Supabase sigue `BLOCKED` hasta configurar credenciales manuales.
+2. **Cuota gratuita de Google AI Studio**: El plan gratuito de Gemini puede devolver `HTTP 429` bajo carga; V2 mitiga esto con guardia previa, reintento acotado y fallback controlado.
+3. **Privilegios de `service_role` en Supabase**: Como `service_role` elude RLS, cualquier escritura desde n8n debe limitarse estrictamente a los endpoints definidos y nunca exponerse al navegador ni al modelo LLM.
+4. **Datos y catálogo sintéticos**: Los precios, actividades y disponibilidad de citas son ficticios/referenciales y no representan disponibilidad real ni tarifas oficiales de distribuidores Mazda.
+5. **Validación completa de escritura en aprobación humana**: El workflow `02` valida autenticación Bearer y transiciones; los nodos de escritura final (`PATCH service_requests`, `INSERT appointments` y `INSERT approval_events`) deberán probarse primero contra Supabase local antes de cualquier integración adicional.

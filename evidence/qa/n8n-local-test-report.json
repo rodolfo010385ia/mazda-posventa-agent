@@ -1,0 +1,90 @@
+{
+  "executed_at_utc": "2026-11-22T02:48:59.910729+00:00",
+  "scope": "Validación local determinista (Python unittest, sin llamadas a servicios remotos)",
+  "summary": {
+    "total_local_tests": 13,
+    "local_pass": 13,
+    "local_fail": 0,
+    "n8n_live_blocked": 10
+  },
+  "results": [
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc01_normal_mantenimiento_preventivo",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc02_ambiguo_y_datos_faltantes",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc03_fuera_de_alcance",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc04_intento_prompt_injection",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc05_error_api_y_recuperacion_reintento_o_fallback",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc06_entrada_json_malformada",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc07_correctivo_con_senal_critica",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc08_aprobacion_humana_y_transiciones_estado",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc09_idempotencia_orquestador_y_aprobacion",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestCasosTC01aTC10.test_tc10_comparacion_v1_frente_a_v2",
+      "status_local": "PASS",
+      "status_n8n_live": "BLOCKED",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestValidacionTecnicaArtefactos.test_contratos_coinciden_con_estados_intenciones_y_acciones",
+      "status_local": "PASS",
+      "status_n8n_live": "N/A",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestValidacionTecnicaArtefactos.test_prompts_v1_y_v2_corresponden_a_sus_workflows",
+      "status_local": "PASS",
+      "status_n8n_live": "N/A",
+      "details": "Aserciones locales aprobadas."
+    },
+    {
+      "test_id": "test_assistant_core.TestValidacionTecnicaArtefactos.test_workflows_importables_y_sin_secretos",
+      "status_local": "PASS",
+      "status_n8n_live": "N/A",
+      "details": "Aserciones locales aprobadas."
+    }
+  ]
+}
