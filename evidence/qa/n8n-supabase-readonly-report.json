@@ -11,7 +11,9 @@
     "total_cases": 7,
     "passed": 6,
     "blocked": 1,
-    "failed": 0
+    "failed": 0,
+    "unique_execution_ids": 8,
+    "accounting_note": "6 casos PASS ejecutados (RO-01, RO-02, RO-03a, RO-03b, RO-04 y RO-05), sustentados en 8 execution IDs únicos (78, 79, 83, 87, 88, 89, 90 y 91). RO-05 agrupa las pruebas direccionales RO-05A, RO-05B y RO-05C; exec 88 se reutiliza como evidencia directa de RO-04 y como contraprueba positiva de RO-05. RO-02b es PASS estática sin execution ID y no se cuenta como ejecución. RO-06 está BLOCKED porque no se indujo el fallo contra el servicio remoto."
   },
   "executions": [
     {
@@ -63,7 +65,6 @@
       "execution_id": "88",
       "scenario": "Asesor sintetico autorizado SYN-064 consulta su propia concesionaria SYN-064",
       "status": "PASS",
-      "advisor_jwt_sub": "70e609ce-69e1-41cc-bf7c-7023e6da6e7d",
       "jwt_alg": "ES256",
       "requested_dealer_code": "SYN-064",
       "http_status": 200,
@@ -80,27 +81,27 @@
           "timezone": "America/Mexico_City",
           "is_active": true
         }
-      ]
+      ],
+      "advisor_session": "Asesor sintético SYN-064"
     },
     {
       "case_id": "RO-05B",
       "execution_id": "89",
       "scenario": "Aislamiento RLS: asesor SYN-064 intenta consultar concesionaria ajena SYN-065",
       "status": "PASS",
-      "advisor_jwt_sub": "70e609ce-69e1-41cc-bf7c-7023e6da6e7d",
       "requested_dealer_code": "SYN-065",
       "http_status": 200,
       "row_count": 0,
       "empty_result": true,
       "terminal_node": "Resultado Consulta OK",
-      "rows_sanitized": []
+      "rows_sanitized": [],
+      "advisor_session": "Asesor sintético SYN-064"
     },
     {
       "case_id": "RO-05A",
       "execution_id": "90",
       "scenario": "Contraprueba positiva RLS: asesor SYN-065 consulta su propia concesionaria SYN-065",
       "status": "PASS",
-      "advisor_jwt_sub": "b6cdd42a-62dc-4d8d-9ff9-78b4281a7572",
       "jwt_alg": "ES256",
       "requested_dealer_code": "SYN-065",
       "http_status": 200,
@@ -117,20 +118,31 @@
           "timezone": "America/Mexico_City",
           "is_active": true
         }
-      ]
+      ],
+      "advisor_session": "Asesor sintético SYN-065"
     },
     {
       "case_id": "RO-05C",
       "execution_id": "91",
       "scenario": "Aislamiento RLS simetrico: asesor SYN-065 intenta consultar concesionaria ajena SYN-064",
       "status": "PASS",
-      "advisor_jwt_sub": "b6cdd42a-62dc-4d8d-9ff9-78b4281a7572",
       "requested_dealer_code": "SYN-064",
       "http_status": 200,
       "row_count": 0,
       "empty_result": true,
       "terminal_node": "Resultado Consulta OK",
-      "rows_sanitized": []
+      "rows_sanitized": [],
+      "advisor_session": "Asesor sintético SYN-065"
+    },
+    {
+      "case_id": "RO-06",
+      "execution_id": null,
+      "scenario": "Fallo 5xx / timeout en el destino fijo remoto",
+      "status": "BLOCKED",
+      "http_status": null,
+      "error_code": null,
+      "terminal_node": null,
+      "notes": "No se indujo un fallo 5xx ni timeout contra el servicio remoto; se conserva BLOCKED para evitar provocar una falla artificial en el servicio."
     }
   ]
 }
