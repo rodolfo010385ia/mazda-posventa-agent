@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mazda-posventa-agent.local/schemas/assistant-request.schema.json",
+  "title": "AssistantRequest",
+  "description": "Contrato común de entrada para portal web HTML y bot de Telegram hacia el orquestador n8n.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "correlation_id",
+    "idempotency_key",
+    "channel",
+    "message",
+    "customer"
+  ],
+  "properties": {
+    "correlation_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9_:-]+$"
+    },
+    "channel": {
+      "type": "string",
+      "enum": ["web", "telegram"]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "dealer_code": {
+      "type": "string",
+      "pattern": "^SYN-[0-9]{3}$"
+    },
+    "customer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_name"],
+      "properties": {
+        "first_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "last_name": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "phone": { "type": "string", "pattern": "^[0-9+\\-\\s]{7,20}$" },
+        "preferred_contact_channel": {
+          "type": "string",
+          "enum": ["web", "telegram", "email", "whatsapp"]
+        },
+        "privacy_notice_accepted": { "type": "boolean" },
+        "terms_accepted": { "type": "boolean" },
+        "marketing_opt_in": { "type": "boolean", "default": false }
+      }
+    },
+    "vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "make": { "type": "string", "const": "Mazda" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "model_year": { "type": "integer", "minimum": 1980, "maximum": 2100 },
+        "odometer_km": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "months_since_last_service": { "type": "integer", "minimum": 0, "maximum": 240 },
+        "plate_demo": { "type": "string", "maxLength": 20 },
+        "vin_demo": { "type": "string", "maxLength": 20 }
+      }
+    },
+    "preferred_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slot_id": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "starts_at": { "type": "string", "format": "date-time" },
+        "ends_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

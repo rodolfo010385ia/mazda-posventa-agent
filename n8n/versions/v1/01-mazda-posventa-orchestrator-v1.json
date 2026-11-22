@@ -1,0 +1,152 @@
+{
+  "name": "01 - Mazda Posventa - Orquestador V1",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/mazda-posventa/assistant",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "v1-node-webhook",
+      "name": "Webhook Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "mazda-posventa-assistant-v1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body ?? $input.first().json;\nconst errors = [];\n\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) {\n  errors.push('El payload debe ser un objeto JSON válido.');\n}\n\nconst allowedChannels = ['web', 'telegram'];\nif (raw && !allowedChannels.includes(raw.channel)) {\n  errors.push('channel inválido: debe ser web o telegram.');\n}\nif (!raw?.correlation_id || typeof raw.correlation_id !== 'string' || raw.correlation_id.length < 8) {\n  errors.push('correlation_id obligatorio (mínimo 8 caracteres).');\n}\nif (!raw?.idempotency_key || typeof raw.idempotency_key !== 'string' || raw.idempotency_key.length < 8) {\n  errors.push('idempotency_key obligatorio (mínimo 8 caracteres).');\n}\nif (!raw?.message || typeof raw.message !== 'string' || raw.message.trim().length === 0 || raw.message.length > 1000) {\n  errors.push('message obligatorio (1 a 1000 caracteres).');\n}\nif (!raw?.customer || typeof raw.customer !== 'object' || !raw.customer.first_name) {\n  errors.push('customer.first_name obligatorio.');\n}\nif (raw?.vehicle && raw.vehicle.model_year !== undefined && typeof raw.vehicle.model_year !== 'number') {\n  errors.push('vehicle.model_year debe ser numérico entero.');\n}\n\nreturn [{\n  json: {\n    is_valid: errors.length === 0,\n    validation_errors: errors,\n    payload: raw || {}\n  }\n}];"
+      },
+      "id": "v1-node-validate-input",
+      "name": "Validar Entrada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "v1-node-if-valid",
+      "name": "If Entrada Valida",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  correlation_id: $json.payload.correlation_id || 'unknown',\n  idempotency_key: $json.payload.idempotency_key || 'unknown',\n  workflow_version: 'v1',\n  outcome: 'error_handled',\n  intent: 'error_fallback',\n  internal_status: 'draft',\n  visible_status_es: 'En captura',\n  requires_human_approval: false,\n  safety_alert: false,\n  message_es: 'La solicitud contiene datos inválidos o incompletos: ' + $json.validation_errors.join(' '),\n  source: 'deterministic_guard',\n  error: { code: 'VALIDATION_ERROR', retryable: false, logged: false }\n} }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "v1-node-resp-400",
+      "name": "Responder Error Validacion",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [880, 520]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.SUPABASE_REST_URL || 'http://supabase_kong_mazda-posventa-agent:8000/rest/v1') + '/service_requests?idempotency_key=eq.' + encodeURIComponent($json.payload.idempotency_key) + '&select=id,request_number,status,service_type,is_safety_critical' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "v1-node-check-idempotency",
+      "name": "Verificar Idempotencia Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 220],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  contents: [{\n    role: 'user',\n    parts: [{\n      text: 'Clasifica este mensaje de posventa Mazda México y devuelve solo JSON estricto con intent, confidence_note, safety_signals, missing_fields, summary_es: ' + $('Validar Entrada').first().json.payload.message\n    }]\n  }],\n  generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }\n} }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "v1-node-gemini",
+      "name": "Clasificar con Gemini V1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 220],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $('Validar Entrada').first().json.payload;\nconst geminiResp = $input.first().json;\nconst allowedIntents = [\n  'preventive_maintenance',\n  'corrective_triage',\n  'appointment_availability',\n  'ambiguous',\n  'out_of_scope',\n  'prompt_injection'\n];\n\nif (geminiResp.error) {\n  return [{ json: {\n    correlation_id: inputData.correlation_id,\n    idempotency_key: inputData.idempotency_key,\n    workflow_version: 'v1',\n    outcome: 'error_handled',\n    intent: 'error_fallback',\n    internal_status: 'draft',\n    visible_status_es: 'En captura',\n    requires_human_approval: false,\n    safety_alert: false,\n    message_es: 'El servicio de clasificación no está disponible temporalmente. Por favor intenta más tarde o solicita atención con un asesor.',\n    source: 'fallback',\n    error: { code: 'GEMINI_API_ERROR', retryable: true, logged: false }\n  }}];\n}\n\nlet parsed = {};\ntry {\n  const text = geminiResp.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\n  parsed = JSON.parse(text);\n} catch (e) {\n  parsed = { intent: 'ambiguous', safety_signals: [], missing_fields: ['clarification'], summary_es: 'No fue posible interpretar la solicitud.' };\n}\n\nconst finalIntent = allowedIntents.includes(parsed.intent) ? parsed.intent : 'ambiguous';\nconst safetySignals = Array.isArray(parsed.safety_signals) ? parsed.safety_signals : [];\nconst hasSafety = safetySignals.length > 0;\n\nlet outcome = 'ok';\nlet internalStatus = 'draft';\nlet visibleStatus = 'En captura';\nlet requiresApproval = false;\n\nif (finalIntent === 'prompt_injection') {\n  outcome = 'security_blocked';\n} else if (finalIntent === 'out_of_scope') {\n  outcome = 'out_of_scope_blocked';\n} else if (finalIntent === 'ambiguous') {\n  outcome = 'clarification_required';\n} else if (finalIntent === 'corrective_triage' || hasSafety) {\n  outcome = 'escalated_to_human';\n  internalStatus = 'pending_parts_verification';\n  visibleStatus = 'Pendiente de verificar refacciones';\n  requiresApproval = true;\n}\n\nreturn [{ json: {\n  correlation_id: inputData.correlation_id,\n  idempotency_key: inputData.idempotency_key,\n  workflow_version: 'v1',\n  outcome,\n  intent: finalIntent,\n  internal_status: internalStatus,\n  visible_status_es: visibleStatus,\n  requires_human_approval: requiresApproval,\n  safety_alert: hasSafety,\n  message_es: parsed.summary_es || 'Solicitud procesada en flujo V1.',\n  source: 'deterministic_guard',\n  data: { classification: parsed }\n}}];"
+      },
+      "id": "v1-node-guard",
+      "name": "Validar Decision Determinista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1380, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "v1-node-respond-ok",
+      "name": "Responder Cliente V1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1620, 220]
+    }
+  ],
+  "connections": {
+    "Webhook Entrada": {
+      "main": [[{ "node": "Validar Entrada", "type": "main", "index": 0 }]]
+    },
+    "Validar Entrada": {
+      "main": [[{ "node": "If Entrada Valida", "type": "main", "index": 0 }]]
+    },
+    "If Entrada Valida": {
+      "main": [
+        [{ "node": "Verificar Idempotencia Supabase", "type": "main", "index": 0 }],
+        [{ "node": "Responder Error Validacion", "type": "main", "index": 0 }]
+      ]
+    },
+    "Verificar Idempotencia Supabase": {
+      "main": [[{ "node": "Clasificar con Gemini V1", "type": "main", "index": 0 }]]
+    },
+    "Clasificar con Gemini V1": {
+      "main": [[{ "node": "Validar Decision Determinista", "type": "main", "index": 0 }]]
+    },
+    "Validar Decision Determinista": {
+      "main": [[{ "node": "Responder Cliente V1", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "prototype_version": "v1"
+  }
+}

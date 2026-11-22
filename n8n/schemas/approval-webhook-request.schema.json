@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mazda-posventa-agent.local/schemas/approval-webhook-request.schema.json",
+  "title": "ApprovalWebhookRequest",
+  "description": "Contrato de entrada para el subworkflow/webhook de aprobación humana.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "correlation_id",
+    "idempotency_key",
+    "request_id",
+    "action",
+    "decision_timestamp"
+  ],
+  "properties": {
+    "correlation_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "parts_available",
+        "parts_unavailable",
+        "parts_later_available",
+        "authorize",
+        "reject",
+        "cancel",
+        "complete"
+      ]
+    },
+    "observations": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "selected_slot_id": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "decision_timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

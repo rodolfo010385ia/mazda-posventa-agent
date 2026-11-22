@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mazda-posventa-agent.local/schemas/gemini-classification.schema.json",
+  "title": "GeminiClassificationOutput",
+  "description": "Estructura estricta esperada de Gemini. El modelo solo propone clasificación orientativa; n8n valida de forma determinista.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "intent",
+    "confidence_note",
+    "safety_signals",
+    "missing_fields",
+    "summary_es"
+  ],
+  "properties": {
+    "intent": {
+      "type": "string",
+      "enum": [
+        "preventive_maintenance",
+        "corrective_triage",
+        "appointment_availability",
+        "ambiguous",
+        "out_of_scope",
+        "prompt_injection"
+      ]
+    },
+    "confidence_note": {
+      "type": "string",
+      "enum": ["alta_orientativa", "media_orientativa", "baja_orientativa"]
+    },
+    "extracted_vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "type": ["string", "null"] },
+        "model_year": { "type": ["integer", "null"] },
+        "odometer_km": { "type": ["integer", "null"] }
+      }
+    },
+    "safety_signals": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "missing_fields": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "preliminary_system_area": {
+      "type": ["string", "null"]
+    },
+    "summary_es": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+    }
+  }
+}
