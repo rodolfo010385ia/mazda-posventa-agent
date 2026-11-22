@@ -1,0 +1,136 @@
+{
+  "report_id": "n8n-supabase-readonly-qa-2026-11-22",
+  "workflow_id_local": "DpTKZWpjuEOapw1u",
+  "workflow_name": "Mazda Posventa - Supabase Read Only DEV",
+  "workflow_active": false,
+  "trigger_type": "n8n-nodes-base.manualTrigger",
+  "http_method_enforced": "GET",
+  "retry_on_fail": false,
+  "service_role_used": false,
+  "summary": {
+    "total_cases": 7,
+    "passed": 6,
+    "blocked": 1,
+    "failed": 0
+  },
+  "executions": [
+    {
+      "case_id": "RO-01",
+      "execution_id": "78",
+      "scenario": "Configuracion incompleta / campo requerido ausente",
+      "status": "PASS",
+      "http_status": 500,
+      "error_code": "CONFIG_INCOMPLETE",
+      "terminal_node": "Responder Error Configuracion",
+      "notes": "Rechazado en validacion previa antes de invocar el nodo HTTP Request."
+    },
+    {
+      "case_id": "RO-02",
+      "execution_id": "79",
+      "scenario": "Intento de consultar recurso fuera de lista blanca (error_logs)",
+      "status": "PASS",
+      "http_status": 400,
+      "error_code": "VALIDATION_ERROR",
+      "terminal_node": "Responder Error Configuracion",
+      "notes": "Bloqueado por lista blanca (dealers, availability_slots, dealer_business_hours)."
+    },
+    {
+      "case_id": "RO-03a",
+      "execution_id": "83",
+      "scenario": "Credencial no configurada en n8n con Manual Trigger y retryOnFail=false",
+      "status": "PASS",
+      "http_status": 401,
+      "error_code": "AUTH_CREDENTIAL_MISSING",
+      "retryable": false,
+      "http_node_duration_ms": 4,
+      "terminal_node": "Resultado Error HTTP",
+      "notes": "Sin reintento sobre error no recuperable (4 ms)."
+    },
+    {
+      "case_id": "RO-03b",
+      "execution_id": "87",
+      "scenario": "Consulta con rol anon sobre tabla restringida dealer_business_hours",
+      "status": "PASS",
+      "http_status": 401,
+      "error_code": "AUTH_UNAUTHORIZED",
+      "upstream_sqlstate": "42501",
+      "retryable": false,
+      "terminal_node": "Resultado Error HTTP",
+      "notes": "PostgREST devolvio HTTP 401 / SQLSTATE 42501 (permission denied for table dealer_business_hours to anon)."
+    },
+    {
+      "case_id": "RO-04",
+      "execution_id": "88",
+      "scenario": "Asesor sintetico autorizado SYN-064 consulta su propia concesionaria SYN-064",
+      "status": "PASS",
+      "advisor_jwt_sub": "70e609ce-69e1-41cc-bf7c-7023e6da6e7d",
+      "jwt_alg": "ES256",
+      "requested_dealer_code": "SYN-064",
+      "http_status": 200,
+      "row_count": 1,
+      "empty_result": false,
+      "terminal_node": "Resultado Consulta OK",
+      "rows_sanitized": [
+        {
+          "id": "fc1d434b-131c-471e-8a73-1faa66398517",
+          "code": "SYN-064",
+          "name": "Concesionaria ficticia 064 — NO REAL",
+          "state": "Querétaro",
+          "city": "Santiago de Querétaro",
+          "timezone": "America/Mexico_City",
+          "is_active": true
+        }
+      ]
+    },
+    {
+      "case_id": "RO-05B",
+      "execution_id": "89",
+      "scenario": "Aislamiento RLS: asesor SYN-064 intenta consultar concesionaria ajena SYN-065",
+      "status": "PASS",
+      "advisor_jwt_sub": "70e609ce-69e1-41cc-bf7c-7023e6da6e7d",
+      "requested_dealer_code": "SYN-065",
+      "http_status": 200,
+      "row_count": 0,
+      "empty_result": true,
+      "terminal_node": "Resultado Consulta OK",
+      "rows_sanitized": []
+    },
+    {
+      "case_id": "RO-05A",
+      "execution_id": "90",
+      "scenario": "Contraprueba positiva RLS: asesor SYN-065 consulta su propia concesionaria SYN-065",
+      "status": "PASS",
+      "advisor_jwt_sub": "b6cdd42a-62dc-4d8d-9ff9-78b4281a7572",
+      "jwt_alg": "ES256",
+      "requested_dealer_code": "SYN-065",
+      "http_status": 200,
+      "row_count": 1,
+      "empty_result": false,
+      "terminal_node": "Resultado Consulta OK",
+      "rows_sanitized": [
+        {
+          "id": "9618a63f-f22c-43bb-8fd1-fb8b1f2eb95a",
+          "code": "SYN-065",
+          "name": "Concesionaria ficticia 065 — NO REAL",
+          "state": "Querétaro",
+          "city": "San Juan del Río",
+          "timezone": "America/Mexico_City",
+          "is_active": true
+        }
+      ]
+    },
+    {
+      "case_id": "RO-05C",
+      "execution_id": "91",
+      "scenario": "Aislamiento RLS simetrico: asesor SYN-065 intenta consultar concesionaria ajena SYN-064",
+      "status": "PASS",
+      "advisor_jwt_sub": "b6cdd42a-62dc-4d8d-9ff9-78b4281a7572",
+      "requested_dealer_code": "SYN-064",
+      "http_status": 200,
+      "row_count": 0,
+      "empty_result": true,
+      "terminal_node": "Resultado Consulta OK",
+      "rows_sanitized": []
+    }
+  ]
+}
