@@ -10,26 +10,24 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-20.
-- Rama de trabajo actual: `chore/qa-env-bootstrap`.
+- Última actualización: 2026-11-21.
+- Rama de trabajo actual: `feat/n8n-assistant-core`.
 
 ## Fase actual
 
-**Fase 1 — Diseño funcional y arquitectura.**
+**Fase 4 — Orquestación e IA con n8n + Gemini (artefactos locales implementados; ejecución viva en n8n pendiente).**
 
 Estado: en progreso.
 
-Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` aplicadas en Supabase remoto, seed sintético, aislamiento de lectura verificado mediante dos sesiones reales de Supabase Auth, pruebas locales pgTAP y una suite automatizada de QA remoto de solo lectura.
+Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` aplicadas en Supabase remoto, seed sintético, aislamiento de lectura verificado mediante dos sesiones reales de Supabase Auth, pruebas locales pgTAP, suite automatizada de QA remoto de solo lectura y, en la rama `feat/n8n-assistant-core`, los artefactos locales del núcleo de orquestación: contratos/esquemas JSON, fixtures sintéticos, prompts versionados V1/V2, workflows n8n 2.47.5 exportables sin credenciales (V1, V2 y aprobación humana), suite de pruebas automatizadas en Python, documentación de arquitectura y matriz de trazabilidad.
 
 Resultados comprobados:
 
-- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto.
+- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto (sin modificaciones remotas en esta iteración).
 - Suite pgTAP local: 48/48 aserciones aprobadas.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
-- Aislamiento de lectura validado para dos asesores de concesionarias sintéticas diferentes.
-- Pruebas remotas de escritura no ejecutadas por la política de seguridad `QA_READ_ONLY=true`.
-
-Todavía no se han implementado ni probado los workflows funcionales de n8n, las APIs de negocio, el chatbot ni el proceso completo de reservas.
+- Suite local Python (`python/test_assistant_core.py`): **10/10 PASS** (integridad de workflows/fixtures sin secretos, 6 casos obligatorios + correctivo crítico, comparativa V1→V2 y aprobación humana).
+- Ejecución viva en n8n 2.47.5 + Gemini + Supabase: **BLOCKED** hasta importar los workflows en n8n y configurar credenciales manualmente.
 
 ## Arquitectura propuesta
 
@@ -77,7 +75,8 @@ Todavía no se han implementado ni probado los workflows funcionales de n8n, las
 - [x] PR #2 de documentación de seguridad y pruebas de Supabase fue integrada a `main`.
 - [x] Se creó la rama `chore/qa-env-bootstrap` para automatizar y documentar la validación de aislamiento.
 - [x] Se implementó una suite automatizada de QA remoto de solo lectura.
-- [ ] Integrar PR #3 después de resolver y validar la sincronización local con `main`.
+- [x] Integrar PR #3 a `main` (confirmado en `docs/ROADMAP.md` y `docs/ESTADO_ACTUAL.md`).
+- [x] Crear artefactos locales del núcleo n8n en `feat/n8n-assistant-core` (esquemas, fixtures, prompts V1/V2, workflows sin credenciales, suite Python 10/10 PASS y trazabilidad).
 
 ## Entorno Supabase
 
@@ -202,15 +201,21 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Resolver la sincronización local de `chore/qa-env-bootstrap` con `origin/main`, validar el contenido de `docs/PROJECT_STATUS.md` y continuar con la suite QA.
-
-Después de integrar los cambios de documentación, continuar con el diseño de contratos JSON y las operaciones transaccionales de negocio y reservas.
-
-No integrar PR #3 hasta que el conflicto local esté resuelto, los cambios estén revisados y el usuario autorice la integración.
+Importar los workflows V1, V2 y de aprobación humana en la instancia local de n8n 2.47.5, configurar manualmente las credenciales de Supabase y Google AI Studio (Gemini), y ejecutar las pruebas vivas actualmente en estado `BLOCKED` para documentar sus capturas y resultados reales.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-21 — Núcleo de orquestación n8n, contratos, prompts V1/V2 y suite Python (`feat/n8n-assistant-core`)
+
+- Se definieron 4 esquemas JSON de contratos en `n8n/schemas/` (entrada, salida, aprobación humana y salida estricta de Gemini).
+- Se crearon fixtures sintéticos en `tests/fixtures/` (concesionarias/horarios simulados, catálogo preventivo y casos de prueba).
+- Se versionaron prompts de sistema V1 y V2 en `n8n/prompts/`.
+- Se crearon 3 workflows exportables para n8n 2.47.5 sin credenciales ni secretos: Orquestador V1, Orquestador V2 y Aprobación Humana desacoplada.
+- Se implementó `python/assistant_rules.py` y `python/test_assistant_core.py` con biblioteca estándar de Python; ejecución real: `10/10 PASS`.
+- Se documentó la arquitectura, configuración local en n8n y matriz de trazabilidad en `docs/arquitectura/n8n-assistant-architecture.md` y `docs/testing/n8n-test-cases-and-traceability.md`.
+- No se realizaron cambios, migraciones ni escrituras en Supabase remoto. Las pruebas vivas en n8n + Gemini permanecen `BLOCKED` hasta configurar credenciales manuales.
 
 ### 2026-11-20 — QA automatizada de aislamiento Supabase
 
