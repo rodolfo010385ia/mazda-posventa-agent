@@ -1,9 +1,9 @@
 # Casos de Prueba y Matriz de Trazabilidad — Mazda Posventa Agent
 
-> Distinción obligatoria de evidencias:
-> - **Suite local Python (`python/test_assistant_core.py`)**: **EJECUTADA** (`13/13 PASS`: `10` casos funcionales/seguridad `TC-01`..`TC-10` + `3` validaciones técnicas de artefactos).
-> - **Reportes generados automáticamente**: [n8n-local-test-report.md](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/evidence/qa/n8n-local-test-report.md) y [n8n-local-test-report.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/evidence/qa/n8n-local-test-report.json).
-> - **Ejecución viva en n8n 2.47.5 + Gemini + Supabase**: **BLOCKED** hasta importar los workflows en n8n local y configurar manualmente las credenciales.
+> Distinción obligatoria de evidencias (3 niveles):
+> 1. **Pruebas Python locales (`python/test_assistant_core.py`)**: **EJECUTADAS** (`13/13 PASS`: `10` casos funcionales/seguridad `TC-01`..`TC-10` + `3` validaciones técnicas de artefactos). Reportes generados automáticamente: [n8n-local-test-report.md](../../evidence/qa/n8n-local-test-report.md) y [n8n-local-test-report.json](../../evidence/qa/n8n-local-test-report.json).
+> 2. **Ejecuciones manuales simuladas en n8n 2.47.5 (`Orchestrator DEV`, borrador inactivo `active: false`)**: **EJECUTADAS** (`13/13 PASS`, `executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido en `72` y `TC-07c` en `73`), con simuladores deterministas locales y **0 llamadas externas**.
+> 3. **Integraciones reales con Gemini y Supabase**: **BLOCKED / pendientes** (no existe todavía persistencia real en Supabase, reserva real de citas, notificación real a asesores ni ejecución HTTP real de Gemini con credenciales manuales).
 
 ## 1. Catálogo de casos de prueba (`TC-01` a `TC-10`)
 
@@ -58,13 +58,13 @@ Resultado real: `Ran 13 tests in 0.011s — OK` (`13 PASS, 0 FAIL`; integracione
 
 ## 2. Matriz de trazabilidad
 
-| Requisito | Componente | Workflow y nodos n8n | Caso de prueba | Estado |
+| Requisito | Componente | Workflow y nodos n8n | Caso de prueba | Estado (Python / n8n DEV simulado / Integración real) |
 |---|---|---|---|---|
-| Validación estricta de entrada (`web`/`telegram`) | Esquema `assistant-request.schema.json` + Guardia entrada | V1: `Validar Entrada` / V2: `Validar Esquema y Guardia Previa` | `TC-06`, Validación técnica | Local PASS / n8n BLOCKED |
-| Protección anti-prompt-injection y SQL arbitrario | Prompt `system_orchestrator_v2.md` + Guardia previa | V2: `Validar Esquema y Guardia Previa` → `If Entrada Segura y Valida` | `TC-04`, `TC-10` | Local PASS / n8n BLOCKED |
-| Idempotencia en citas y aprobaciones | Campo `idempotency_key` + Supabase REST | V1/V2: `Verificar Idempotencia Supabase`; Aprobación: `Validar Token y Payload` | `TC-09` | Local PASS / n8n BLOCKED |
-| Clasificación orientativa con lista blanca determinista | Esquema `gemini-classification.schema.json` + Orquestador | V1/V2: `Clasificar con Gemini` → `Validar Decision y Reglas Negocio V2` | `TC-01`, `TC-02`, `TC-03` | Local PASS / n8n BLOCKED |
-| Detección y escalamiento de síntomas críticos | Prompt `system_triage_v2.md` + Reglas de seguridad | V2: `Validar Decision y Reglas Negocio V2` (`safety_alert`) | `TC-07`, `TC-10` | Local PASS / n8n BLOCKED |
-| Recuperación ante fallo API y bitácora sanitizada | Política `retryOnFail` + tabla `error_logs` | V2: `Clasificar con Gemini V2` → `If Fallo API` → `Registrar Error Sanitizado` | `TC-05`, `TC-10` | Local PASS / n8n BLOCKED |
-| Aprobación humana autenticada y revalidación de slot | Esquema `approval-webhook-request.schema.json` + Supabase Auth | `02 - Aprobacion Humana`: `Validar Token y Payload` → `Autenticar Asesor Supabase Auth` → `Preparar Validacion Transicion` | `TC-08`, `TC-09` | Local PASS / n8n BLOCKED |
+| Validación estricta de entrada (`web`/`telegram`) | Esquema `assistant-request.schema.json` + Guardia entrada | V1/V2 + DEV: `Validar Contrato y Guardia Previa` → `Switch Guardia Previa` | `TC-06`, Validación técnica | Python **PASS** / n8n DEV **PASS** (`67`) / Real **BLOCKED** |
+| Protección anti-prompt-injection y SQL arbitrario | Prompt `system_orchestrator_v2.md` + Guardia previa | V2 + DEV: `Validar Contrato y Guardia Previa` → `Responder Bloqueo o Validacion` | `TC-04`, `TC-10` | Python **PASS** / n8n DEV **PASS** (`64`) / Real **BLOCKED** |
+| Idempotencia en citas y aprobaciones | Campo `idempotency_key` + Supabase REST | V1/V2 + DEV: `Simular Consulta Idempotencia` → `Switch Estado Idempotencia`; Aprobación: `Validar Token y Payload` | `TC-08a`, `TC-08b`, `TC-09` | Python **PASS** / n8n DEV **PASS** (`70`, `71`) / Real **BLOCKED** |
+| Clasificación orientativa con lista blanca determinista | Esquema `gemini-classification.schema.json` + Orquestador | V1/V2 + DEV: `Simular Clasificacion Gemini` → `Validar Decision y Reglas Negocio` | `TC-01`, `TC-02`, `TC-03` | Python **PASS** / n8n DEV **PASS** (`61`–`63`) / Real **BLOCKED** |
+| Detección y escalamiento de síntomas críticos | Prompt `system_triage_v2.md` + Reglas de seguridad (`frenar`/`frenado`) | V2 + DEV: `Validar Contrato y Guardia Previa` → `Responder Escalamiento Critico` | `TC-07a`, `TC-07b`, `TC-07c`, `TC-10` | Python **PASS** / n8n DEV **PASS** (`68`, `69`, `72`, `73`) / Real **BLOCKED** |
+| Recuperación ante fallo API y bitácora sanitizada | Política de reintento + `Registrar Error Sanitizado` | V2 + DEV: `Simular Clasificacion Gemini` → `Registrar Error Sanitizado` → `Responder Error API` | `TC-05a`, `TC-05b`, `TC-10` | Python **PASS** / n8n DEV **PASS** (`65`, `66`) / Real **BLOCKED** |
+| Aprobación humana autenticada y revalidación de slot | Esquema `approval-webhook-request.schema.json` + Supabase Auth | `02 - Aprobacion Humana`: `Validar Token y Payload` → `Autenticar Asesor Supabase Auth` → `Preparar Validacion Transicion` | `TC-08`, `TC-09` | Python **PASS** / n8n DEV **N/A** / Real **BLOCKED** |
 | Exportación segura sin secretos ni credenciales | Workflows JSON + fixtures + esquemas | Todos los JSON en `n8n/` y `tests/fixtures/` | Validación técnica | **PASS** |

@@ -125,11 +125,12 @@ flowchart LR
 
 ---
 
-## 3. Instrucciones de configuración local en n8n 2.47.5
+## 4. Instrucciones de configuración local en n8n 2.47.5
 
 Los archivos JSON exportados no contienen credenciales ni secretos. Para ejecutarlos en la instancia local de n8n 2.47.5:
 
 1. **Importar los workflows** desde la interfaz de n8n (*Workflows → Import from File*):
+   - `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` *(versión DEV 100% simulada, sin credenciales ni llamadas HTTP externas)*.
    - `n8n/versions/v1/01-mazda-posventa-orchestrator-v1.json`
    - `n8n/versions/v2/01-mazda-posventa-orchestrator-v2.json`
    - `n8n/workflows/02-mazda-posventa-human-approval.json`
@@ -150,7 +151,7 @@ Los archivos JSON exportados no contienen credenciales ni secretos. Para ejecuta
 
 ## 5. Limitaciones y riesgos conocidos
 
-1. **Ejecución viva pendiente**: Los workflows están validados estructuralmente y sus reglas deterministas fueron probadas en Python (`13/13 PASS`), pero su ejecución real dentro de n8n 2.47.5 contra Gemini y Supabase sigue `BLOCKED` hasta configurar credenciales manuales.
+1. **Integraciones reales pendientes**: La suite local Python pasó (`13/13 PASS`) y las ejecuciones manuales simuladas en n8n 2.47.5 (`Orchestrator DEV`, `executionId` `61`–`73`) pasaron (`13/13 PASS`, sin HTTP externo), pero la ejecución real contra **Gemini** y **Supabase** (persistencia real, reserva real de citas, notificación real a asesores y reintentos HTTP reales) sigue **BLOCKED / pendiente** hasta configurar credenciales manuales y autorizar la fase de integración viva.
 2. **Cuota gratuita de Google AI Studio**: El plan gratuito de Gemini puede devolver `HTTP 429` bajo carga; V2 mitiga esto con guardia previa, reintento acotado y fallback controlado.
 3. **Privilegios de `service_role` en Supabase**: Como `service_role` elude RLS, cualquier escritura desde n8n debe limitarse estrictamente a los endpoints definidos y nunca exponerse al navegador ni al modelo LLM.
 4. **Datos y catálogo sintéticos**: Los precios, actividades y disponibilidad de citas son ficticios/referenciales y no representan disponibilidad real ni tarifas oficiales de distribuidores Mazda.
