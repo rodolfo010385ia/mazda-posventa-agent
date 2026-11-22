@@ -27,7 +27,8 @@ Resultados comprobados:
 - Suite pgTAP local: 48/48 aserciones aprobadas.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
 - Suite local Python (`python/test_assistant_core.py`): **13/13 PASS** (`TC-01` a `TC-10` + 3 validaciones técnicas de workflows, contratos, prompts y ausencia de secretos). Reportes en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
-- Ejecución viva en n8n 2.47.5 + Gemini + Supabase: **10 BLOCKED** (`TC-01` a `TC-10`) hasta importar los workflows en n8n y configurar credenciales manualmente.
+- Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
+- Integración viva en n8n 2.47.5 + Gemini + Supabase (persistencia real, reserva real de citas, notificación real a asesores y reintentos HTTP reales): **BLOCKED / pendiente** hasta configurar credenciales manuales y autorizar la fase de integración real.
 
 ## Arquitectura propuesta
 
@@ -201,11 +202,18 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Importar los workflows V1, V2 y de aprobación humana en la instancia local de n8n 2.47.5, configurar manualmente las credenciales de Supabase y Google AI Studio (Gemini), y ejecutar las pruebas vivas actualmente en estado `BLOCKED` para documentar sus capturas y resultados reales.
+Revisar la incorporación de `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` en `feat/n8n-assistant-core`, autorizar publicación remota/PR si corresponde y, en una fase posterior autorizada, sustituir los simuladores DEV por integración real con Supabase (idempotencia, catálogo, disponibilidad y `error_logs`), Gemini (con credenciales manuales y reintentos HTTP reales) y notificación real a asesores.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-21 — Incorporación de `Mazda Posventa Agent - Orchestrator DEV` saneado y pruebas controladas en n8n 2.47.5
+
+- Se incorporó `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` (14 nodos, 18 conexiones, `active: false`, sin credenciales, sin `webhookId`, sin secretos ni IDs de instancia).
+- Se documentaron los 14 nodos, guardias de seguridad (incluyendo `frenar`/`frenado`), idempotencia simulada, clasificación simulada y manejo de errores en `docs/arquitectura/n8n-assistant-architecture.md`.
+- Se documentó la matriz de pruebas controladas en n8n 2.47.5 (`executionId` `61`–`73`: `TC-01` a `TC-08b`, `TC-07a` repetido en `72` y `TC-07c` en `73`) en `docs/testing/n8n-test-cases-and-traceability.md`, diferenciando explícitamente simulaciones DEV de integraciones reales pendientes.
+- Persistencia real en Supabase, reserva real de citas, notificación real a asesores y ejecución HTTP real de Gemini continúan pendientes.
 
 ### 2026-11-21 — Núcleo de orquestación n8n, contratos, prompts V1/V2 y suite Python (`feat/n8n-assistant-core`)
 

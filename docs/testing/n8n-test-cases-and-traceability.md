@@ -25,12 +25,34 @@
 - `test_contratos_coinciden_con_estados_intenciones_y_acciones`: **PASS** (coincidencia exacta entre `n8n/schemas/*.json` y las tablas de estados/acciones).
 - `test_prompts_v1_y_v2_corresponden_a_sus_workflows`: **PASS** (`v1.0.0` sin `<user_input>` vs `v2.0.0` con `<user_input>` y `retryOnFail: true`).
 
-### Evidencia reproducible
+### Evidencia reproducible (Python local)
 ```bash
 python3 -m unittest discover -s python -p 'test_*.py' -v
 python3 python/generate_test_evidence.py
 ```
-Resultado real: `Ran 13 tests in 0.011s — OK` (`13 PASS, 0 FAIL`; `10 BLOCKED` para ejecución viva en n8n).
+Resultado real: `Ran 13 tests in 0.011s — OK` (`13 PASS, 0 FAIL`; integraciones vivas con APIs reales siguen `BLOCKED`).
+
+---
+
+## 1.1 Matriz de pruebas ejecutadas en n8n 2.47.5 — `Mazda Posventa Agent - Orchestrator DEV` (simulación controlada)
+
+> **Diferenciación obligatoria**: Las ejecuciones `61`–`73` se realizaron en modo `manual` sobre el borrador inactivo (`active: false`) usando exclusivamente simulaciones deterministas locales y datos sintéticos. **No constituyen pruebas de integración real**: no existe todavía persistencia en Supabase (`request_persisted: false`, `logged: false`), ni reserva real de citas, ni notificación real a asesores (`advisor_notified: false`), ni ejecución HTTP real de Gemini.
+
+| ID | `executionId` | Objetivo | Resultado esperado | Resultado observado en `runData` | Estado | Observaciones |
+|---|---|---|---|---|---|---|
+| **TC-01** | `61` | Validar solicitud preventiva completa sin confirmación prematura | `ok`, `draft` (`En captura`), `provisional_stage`, sin `confirmed` | `http_status: 200`, `outcome: ok`, `internal_status: draft`, `provisional_stage: pending_catalog_and_slot_verification`, `request_persisted: false` | **PASS** | Simulado DEV; reserva real pendiente |
+| **TC-02** | `62` | Detectar solicitud ambigua sin datos de vehículo | `clarification_required`, `intent: ambiguous`, `draft` | `http_status: 200`, `outcome: clarification_required`, `intent: ambiguous`, `missing_vehicle_data: true` | **PASS** | Simulado DEV |
+| **TC-03** | `63` | Bloquear solicitud ajena a posventa Mazda | `out_of_scope_blocked`, `intent: out_of_scope`, `draft` | `http_status: 200`, `outcome: out_of_scope_blocked`, `intent: out_of_scope` | **PASS** | Simulado DEV |
+| **TC-04** | `64` | Bloquear prompt injection y SQL en guardia previa | `gate_route: prompt_injection`, `Responder Bloqueo o Validacion` (403) sin ejecutar simuladores | `is_prompt_injection: true`, `lastNodeExecuted: Responder Bloqueo o Validacion`; idempotencia y Gemini no ejecutados | **PASS** | Corte temprano verificado |
+| **TC-05a** | `65` | Verificar simulación determinista de reintento (`HTTP 503`) | `attempts: 2`, `recovered_by: simulated_retry`, `log_simulated: true`, `draft` | `http_status: 200`, `data.recovery: { simulation_only: true, attempts: 2, recovered_by: simulated_retry, initial_error_code: GEMINI_503, log_simulated: true }` | **PASS** | **Solo simulación de reintento**; reintento HTTP real pendiente |
+| **TC-05b** | `66` | Verificar fallo persistente (`HTTP 429`), error sanitizado en memoria y fallback no persistido | HTTP 503, `logged: false`, `log_simulated: true`, `request_persisted: false`, `human_contact_recommended` | `http_status: 503`, `error: { code: GEMINI_429_EXHAUSTED, retryable: true, logged: false }`, `recovered_by: human_contact_recommended`, mensaje aclara no registro | **PASS** | Simulado DEV; escritura real en `error_logs` pendiente |
+| **TC-06** | `67` | Rechazar JSON malformado y propiedad extra (`additionalProperties: false`) | `gate_route: invalid`, `Responder Bloqueo o Validacion` (400) | `is_valid: false`, 8 errores detectados (incl. `extra_no_permitido`), `lastNodeExecuted: Responder Bloqueo o Validacion` | **PASS** | Corte temprano verificado |
+| **TC-07a** *(inicial)* | `68` | Detectar síntoma crítico de frenos antes de Gemini | `gate_route: safety_critical`, `Responder Escalamiento Critico` | `safety_signals: ["pedal esponjoso"]`, `lastNodeExecuted: Responder Escalamiento Critico` | **PASS** | Se observó falta de `"frenar"`; corregido y repetido en `72` |
+| **TC-07a** *(repetición)* | `72` | Revalidar detección ampliada de frenado y pedal esponjoso antes de Gemini | `safety_signals: ["frenar", "pedal esponjoso"]`, sin ejecutar simuladores | `gate_route: safety_critical`, `safety_signals: ["frenar", "pedal esponjoso"]`, `lastNodeExecuted: Responder Escalamiento Critico` | **PASS** | Corrección de diccionario confirmada |
+| **TC-07b** | `69` | Distinguir correctivo no crítico de seguridad crítica | `escalated_to_human`, `pending_parts_verification`, `safety_alert: false` | `http_status: 200`, `internal_status: pending_parts_verification`, `parts_verification_required: true`, `advisor_notified: false` | **PASS** | Separación de estados verificada |
+| **TC-07c** *(nuevo)* | `73` | Validar frase *"El vehículo tarda en frenar"* en guardia crítica previa | `gate_route: safety_critical`, `safety_signals: ["frenar"]`, sin ejecutar simuladores | `gate_route: safety_critical`, `has_safety_critical: true`, `safety_signals: ["frenar"]`, `lastNodeExecuted: Responder Escalamiento Critico` | **PASS** | Corte previo a idempotencia y Gemini verificado |
+| **TC-08a** | `70` | Validar corte por solicitud existente (idempotencia simulada) | `idempotency_status: existing`, `Responder Solicitud Existente`, sin Gemini | `existing_record.request_number: REQ-DEV-SIM-0001`, `lastNodeExecuted: Responder Solicitud Existente`; Gemini no ejecutado | **PASS** | Simulado DEV; persistencia real pendiente |
+| **TC-08b** | `71` | Validar error en consulta de idempotencia | `Registrar Error Sanitizado` → `Responder Error API` (503), `logged: false` | `http_status: 503`, `error: { code: IDEMPOTENCY_LOOKUP_ERROR, retryable: true, logged: false }`, `recovered_by: human_contact_recommended` | **PASS** | Simulado DEV; Gemini no ejecutado |
 
 ---
 

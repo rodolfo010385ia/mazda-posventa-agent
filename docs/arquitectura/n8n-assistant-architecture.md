@@ -66,6 +66,52 @@ flowchart LR
 | 5 | `Preparar Validacion Transicion` | `code` | Verifica sesión activa, mapa de transiciones permitidas y marca `requires_slot_revalidation` cuando `action === "authorize"`. |
 | 6 | `Responder Decision Aprobacion` | `respondToWebhook` | Devuelve HTTP 200 o HTTP 401 si la sesión es inválida. |
 
+### 2.4 `Mazda Posventa Agent - Orchestrator DEV` (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`)
+
+> **Advertencia de alcance DEV**: Este workflow está diseñado exclusivamente para validación estructural y pruebas controladas con datos sintéticos en n8n 2.47.5. **No existe todavía persistencia real en Supabase, reserva real de citas, notificación real a asesores ni ejecución HTTP real de Gemini.** Todos los reintentos, consultas de idempotencia y registros de error (`logged: false`, `log_simulated: true`) son simulados en memoria.
+
+```mermaid
+flowchart LR
+    WH["1. Webhook Entrada (v2.2)"] --> VAL["2. Validar Contrato y Guardia Previa (Code v2)"]
+    VAL --> SW1["3. Switch Guardia Previa (v3.5)"]
+    SW1 -->|"0: invalid (400)"| R400["4. Responder Bloqueo o Validacion (400/403)"]
+    SW1 -->|"1: prompt_injection (403)"| R400
+    SW1 -->|"2: safety_critical (200)"| RSEC["5. Responder Escalamiento Critico (draft, safety_alert: true)"]
+    SW1 -->|"3: continue"| IDEM["6. Simular Consulta Idempotencia (Code v2)"]
+    SW1 -->|"4: fallback"| LOG["11. Registrar Error Sanitizado (Code v2)"]
+
+    IDEM --> SW2["7. Switch Estado Idempotencia (v3.5)"]
+    SW2 -->|"0: existing"| RIDEM["8. Responder Solicitud Existente (sin Gemini)"]
+    SW2 -->|"1: error"| LOG
+    SW2 -->|"2: new"| GEM["9. Simular Clasificacion Gemini (Code v2)"]
+    SW2 -->|"3: fallback"| LOG
+
+    GEM --> SW3["10. Switch Resultado Gemini (v3.5)"]
+    SW3 -->|"0: ok / simulated_retry"| DEC["12. Validar Decision y Reglas Negocio (Code v2)"]
+    SW3 -->|"1: failed_after_retry"| LOG
+    SW3 -->|"2: fallback"| LOG
+
+    LOG --> R503["14. Responder Error API (503, logged: false)"]
+    DEC --> RCLI["13. Responder Cliente (200)"]
+```
+
+| # | Nodo | Tipo y versión | Responsabilidad |
+|---|---|---|---|
+| 1 | `Webhook Entrada` | `webhook` v2.2 | Recibe `POST /webhook/dev/mazda-posventa/orchestrator` (`responseMode: responseNode`). |
+| 2 | `Validar Contrato y Guardia Previa` | `code` v2 | Valida estrictamente `assistant-request.schema.json` (`additionalProperties: false`), detecta `prompt_injection` y señales críticas de seguridad (`frenar`, `frenado`, `freno`, `frenos`, `pedal esponjoso`, `dirección`, `volante trabado`, `humo`, `fuego`, `fuga`, etc.) antes de cualquier clasificación. |
+| 3 | `Switch Guardia Previa` | `switch` v3.5 | Enruta `invalid`, `prompt_injection`, `safety_critical`, `continue` y `fallback`. |
+| 4 | `Responder Bloqueo o Validacion` | `respondToWebhook` v1.5 | Responde HTTP 400 (`VALIDATION_ERROR`) o HTTP 403 (`security_blocked`). |
+| 5 | `Responder Escalamiento Critico` | `respondToWebhook` v1.5 | Responde HTTP 200 con `outcome: escalated_to_human`, `internal_status: draft`, `safety_alert: true`, `data.escalation_type: safety_critical_priority`, `parts_verification_required: false`, `advisor_notified: false`. |
+| 6 | `Simular Consulta Idempotencia` | `code` v2 | Simula determinísticamente estados `existing` (`idem_existing_*`), `error` (`idem_db_error_*`) y `new` sin llamadas HTTP a Supabase. |
+| 7 | `Switch Estado Idempotencia` | `switch` v3.5 | Enruta `existing`, `error`, `new` y `fallback`. |
+| 8 | `Responder Solicitud Existente` | `respondToWebhook` v1.5 | Devuelve la respuesta simulada previa y corta el flujo (`gemini_skipped: true`). |
+| 9 | `Simular Clasificacion Gemini` | `code` v2 | Simula clasificación sintética determinista sin HTTP: `idem_tc05_retry_ok` simula reintento (`attempts: 2`, `recovered_by: simulated_retry`); `idem_tc05_0005` simula fallo persistente (`GEMINI_429_EXHAUSTED`). |
+| 10 | `Switch Resultado Gemini` | `switch` v3.5 | Enruta `ok`, `failed_after_retry` y `fallback`. |
+| 11 | `Registrar Error Sanitizado` | `code` v2 | Construye en memoria `error_log_entry` sanitizado con `logged: false`, `log_simulated: true`, `request_persisted: false` y `recovered_by: human_contact_recommended`. |
+| 12 | `Validar Decision y Reglas Negocio` | `code` v2 | Aplica lista blanca de intenciones, evita `confirmed` prematuro (preventivo queda en `draft` + `provisional_stage: pending_catalog_and_slot_verification`), asigna `pending_parts_verification` solo a correctivo no crítico y no permite que Gemini anule `safety_alert`. |
+| 13 | `Responder Cliente` | `respondToWebhook` v1.5 | Devuelve JSON conforme a `assistant-response.schema.json` (HTTP 200). |
+| 14 | `Responder Error API` | `respondToWebhook` v1.5 | Devuelve HTTP 503 indicando que la solicitud **no fue registrada** y recomendando contacto humano (`human_contact_recommended`). |
+
 ---
 
 ## 3. Estrategia V1 → V2 (mejora concreta y medible)
