@@ -51,7 +51,7 @@ begin
   insert into public.customers (id, first_name, last_name, phone, preferred_contact_channel)
   values
     (v_padre, 'Padre', 'Sintetico', '+524420001111', 'web'),
-    (v_madre, 'Madre', 'Sintetica', '+524420001111', 'telegram'),
+    (v_madre, 'Madre', 'Sintetica', '+524420001112', 'telegram'),
     (v_compradora, 'Compradora', 'Nueva', '+524420002222', 'web'),
     (v_cliente_065, 'Cliente', 'OtroDealer', '+524420003333', 'web');
 

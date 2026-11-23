@@ -63,19 +63,25 @@ class VehiclePersistenceStore:
         phone: str | None = None,
         preferred_contact_channel: str = "web",
     ) -> dict[str, Any]:
-        """Registra una persona sin fusionar automáticamente por teléfono, email o apellido."""
-        if not email and not phone:
-            raise ValueError("La persona requiere email o phone.")
+        """Registra una persona con teléfono E.164 único y sin fusiones ni coincidencia por nombre."""
+        norm_phone = normalize_phone_e164(phone)
+        if not norm_phone:
+            raise ValueError("El teléfono E.164 válido es obligatorio para registrar al cliente.")
         cid = customer_id or str(uuid.uuid4())
         if cid in self.customers:
             return self.customers[cid]
+        for existing in self.customers.values():
+            if existing.get("phone_e164") == norm_phone:
+                raise ValueError(
+                    "PHONE_ALREADY_REGISTERED: Este número telefónico ya está registrado con otro nombre. Verifica los datos o solicita asistencia."
+                )
         record = {
             "id": cid,
             "first_name": first_name,
             "last_name": last_name,
             "email": email,
-            "phone": phone,
-            "phone_e164": normalize_phone_e164(phone),
+            "phone": norm_phone,
+            "phone_e164": norm_phone,
             "preferred_contact_channel": preferred_contact_channel,
         }
         self.customers[cid] = record

@@ -15,13 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Diseñar e implementar la capa de persistencia transaccional de solicitudes (`RPC SQL + workflow n8n de persistencia`)**
+**Conectar el RPC `public.create_service_request(p_payload jsonb)` al workflow de persistencia en n8n (en borrador inactivo `active: false`) y autorizar revisión/PR**
 
-1. **RPC SQL transaccional (`SECURITY DEFINER`, `SET search_path = ''`):**
-   - Registrar de forma atómica `customers` (solicitante y, si aplica, portador del vehículo), `vehicles`, `vehicle_customer_relationships` y `service_requests` con control de `idempotency_key`.
-   - Validar que `valid_from` no se programe en el futuro (`valid_from <= now()`) ni se cierre con `valid_until > now()` mientras relación activa equivalga a `valid_until IS NULL`.
-2. **Pruebas locales:** ampliar `pgTAP` y `unittest` para cubrir el RPC transaccional, reintentos idempotentes y rechazos de vigencias futuras.
-3. **Integración n8n (en borrador inactivo `active: false`):** conectar el flujo de persistencia tras autorización y sin exponer credenciales ni `service_role`.
+1. **Migración `007` y RPC ya implementados localmente:** `20261122000700_create_service_request_rpc.sql` (`normalize_phone_e164` restringida a `service_role`, unicidad en `customers.phone`, `customer_phone_audit`, `update_customer_phone` y `create_service_request` con `response.status` real en PostgREST y clasificación por `CONSTRAINT_NAME`) validados en `pgTAP` local (`93/93 PASS`), Python (`26/26 PASS`) y peticiones HTTP reales contra PostgREST local (`201`, `200`, `400`, `401`, `409`, `422`).
+2. **Integración n8n (cuando se autorice):** invocar `POST /rest/v1/rpc/create_service_request` desde n8n local con credencial `service_role` fuera de Git/exportaciones, manteniendo el workflow inactivo hasta validación.
 
 ## Pendiente / Bloqueado
 

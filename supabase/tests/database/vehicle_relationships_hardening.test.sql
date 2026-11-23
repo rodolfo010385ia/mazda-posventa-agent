@@ -42,10 +42,10 @@ begin
   on conflict (user_id) do update
     set dealer_id = excluded.dealer_id, role = excluded.role, is_active = excluded.is_active;
 
-  insert into public.customers (id, first_name, last_name, email, preferred_contact_channel)
+  insert into public.customers (id, first_name, last_name, email, phone, preferred_contact_channel)
   values
-    (v_cust_a, 'ClienteA', 'Hardening', 'clientea.hard@example.invalid', 'web'),
-    (v_cust_b, 'ClienteB', 'Hardening', 'clienteb.hard@example.invalid', 'web');
+    (v_cust_a, 'ClienteA', 'Hardening', 'clientea.hard@example.invalid', '+524420003001', 'web'),
+    (v_cust_b, 'ClienteB', 'Hardening', 'clienteb.hard@example.invalid', '+524420003002', 'web');
 
   insert into public.vehicles (id, customer_id, make, model, model_year, plate_demo, vin_demo)
   values

@@ -93,8 +93,8 @@ Reglas de transición:
 
 ## 7. Reglas de identificación
 
-- El teléfono normalizado E.164 es un dato útil para buscar personas, no una PK ni prueba suficiente de identidad o propiedad.
-- No crear una restricción UNIQUE global de teléfono: puede compartirse o cambiar de titular.
+- El teléfono normalizado E.164 es obligatorio y único en `public.customers.phone` (`uq_customers_phone_e164`), pero sigue sin ser PK ni prueba suficiente de propiedad del vehículo.
+- La coincidencia de `first_name` y `last_name` **no demuestra identidad**: en solicitudes públicas sin `customer_id` verificado, si el teléfono ya existe, se rechaza con `409 PHONE_ALREADY_REGISTERED` sin revelar datos del titular.
 - No fusionar personas automáticamente por teléfono, correo, apellido o domicilio.
 - No fusionar vehículos automáticamente por placa o VIN no verificados.
 - El `vehicle_id` interno es la referencia estable del historial; los identificadores externos sirven para ayudar a reconocer el automóvil, sujetos a validación.

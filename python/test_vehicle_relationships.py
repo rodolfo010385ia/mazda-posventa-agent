@@ -58,7 +58,7 @@ class TestModeloPersonaVehiculoHistorial(unittest.TestCase):
         }
         self.assertEqual(vehiculos_padre, {self.veh1["id"], self.veh2["id"]})
 
-    def test_02_varias_personas_con_un_mismo_vehiculo_y_telefono_compartido(self) -> None:
+    def test_02_varias_personas_con_un_mismo_vehiculo_y_unicidad_telefono(self) -> None:
         self.store.add_relationship(
             vehicle_id=self.veh1["id"],
             customer_id=self.padre["id"],
@@ -75,9 +75,15 @@ class TestModeloPersonaVehiculoHistorial(unittest.TestCase):
             r for r in self.store.relationships if r["vehicle_id"] == self.veh1["id"] and r["valid_until"] is None
         ]
         self.assertEqual(len(activas), 2)
-        # Teléfono compartido devuelve dos registros separados sin fusionar personas.
-        coincidencias = self.store.find_customers_by_phone("4421112233")
-        self.assertEqual({c["id"] for c in coincidencias}, {self.padre["id"], self.madre["id"]})
+        # Teléfono ya registrado (incluso con mismo nombre y apellido) rechaza con PHONE_ALREADY_REGISTERED sin PII.
+        with self.assertRaises(ValueError) as ctx:
+            self.store.register_customer(
+                first_name=self.padre["first_name"],
+                last_name=self.padre["last_name"],
+                phone="4421112233",
+            )
+        self.assertIn("PHONE_ALREADY_REGISTERED", str(ctx.exception))
+        self.assertNotIn(self.padre["first_name"], str(ctx.exception))
 
     def test_03_solicitante_distinto_de_quien_lleva_vehiculo(self) -> None:
         req = self.store.create_service_request(

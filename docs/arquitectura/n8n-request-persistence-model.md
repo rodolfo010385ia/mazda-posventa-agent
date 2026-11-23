@@ -40,5 +40,12 @@
 2. Cualquier persona registrada puede solicitar servicio sin autorización familiar.
 3. En una venta o cambio de propietario se cierran las relaciones anteriores (`valid_until`), se crea la nueva relación `owner` y **nunca** se modifica `vehicles.id` ni se reasignan `service_requests`, citas o eventos históricos.
 4. El historial técnico se consulta por `vehicle_id` bajo aislamiento de concesionaria y **sin transferir** teléfonos, correos, notas privadas ni conversaciones de clientes anteriores.
-5. El teléfono normalizado E.164 (`normalize_phone_e164`) apoya búsquedas sin unicidad global y sin fusión automática de personas ni de vehículos por placa/VIN no verificados.
-6. Los reintentos con el mismo `idempotency_key` devuelven la solicitud existente sin duplicar `customers`, `vehicles` ni `service_requests`.
+5. El teléfono normalizado E.164 (`normalize_phone_e164`) es obligatorio y único en `public.customers.phone` (`uq_customers_phone_e164`); en solicitudes sin `customer_id` verificado, un teléfono ya registrado devuelve `409 PHONE_ALREADY_REGISTERED` sin revelar PII y sin coincidencia por nombre/apellido.
+6. Los reintentos con el mismo `idempotency_key` se evalúan **antes** del conflicto telefónico y devuelven la solicitud existente sin duplicar `customers`, `vehicles` ni `service_requests` (o `409 IDEMPOTENCY_CONFLICT` si el payload cambia).
+
+## 4. RPC transaccional y auditoría (`supabase/migrations/20261122000700_create_service_request_rpc.sql`)
+
+- **`public.normalize_phone_e164(text)`:** función `IMMUTABLE` determinista que normaliza a `^\+[1-9][0-9]{7,14}$` (incluyendo nacionales México de 10 dígitos a `+52` y prefijos `00`).
+- **Pre-validación histórica:** antes de `NOT NULL` y `uq_customers_phone_e164` sobre `public.customers.phone`, aborta si existen teléfonos nulos, inválidos o duplicados sin fusionar ni corregir automáticamente.
+- **`public.create_service_request(p_payload jsonb)`:** `SECURITY DEFINER`, `SET search_path = ''`, ejecutable solo por `service_role`. Valida `valid_from <= now()`, privacidad, idempotencia (`request_payload_hash` + `pg_advisory_xact_lock`), unicidad de teléfono y rollback atómico ante errores.
+- **`public.update_customer_phone(...)` y `public.customer_phone_audit`:** actualización controlada de teléfono con rechazo `409 PHONE_ALREADY_REGISTERED` y bitácora de auditoría.
