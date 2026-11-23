@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `f66c737a4a5961f247d8461b523633dcf3ab4aa3` (`fix: corregir sanitizacion de exports n8n`, TAREA 8.7.24).
-- **Estado actual del árbol:** generadas `22` capturas técnicas (`CAP-01`..`CAP-09`, `CAP-11`, `CAP-13`, `CAP-15`..`CAP-22`, `CAP-25`) en `evidence/n8n/`, `evidence/supabase/` y `evidence/qa/` y actualizados [`docs/academic/U3-T3.4-evidence-matrix.md`](academic/U3-T3.4-evidence-matrix.md) y READMEs de evidencias (`TAREA 8.7.26`); `SEC-08`/`SEC-09` siguen `BLOCKED` (workflows `active: false`), `CAP-23` (KPI `N=10`) pendiente, y migraciones `005`–`010` son únicamente locales (remoto `001`–`004`); sin cambios en `main` ni `push`.
+- **Commits locales consolidados (`TAREA 8.7.32`):** `4795959`, `52b0233`, `1eca4b6` y commit documental final de `U3-T3.4`.
+- **Estado actual del árbol:** consolidados todos los entregables de `TAREAS 8.7.27`–`8.7.31` en commits locales verificados (`45/45` Python PASS, `9/9` Node.js PASS, `7` workflows `active: false`, `0` archivos pendientes); migraciones `005`–`010` únicamente locales (remoto `001`–`004`); sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,11 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Ventana QA controlada (`SEC-08`/`SEC-09` + `CAP-12`), protocolo KPI (`CAP-23`) e integración a `main`**
+**`TAREA 8.7.33` — Revisión de readiness para GitHub (`git push` / PR hacia `main`) y entrega académica `U3-T3.4`**
 
-1. **Con autorización de ventana QA (`Workflow 02` activo temporalmente):** cerrar `SEC-08`/`SEC-09`, capturar `CAP-12` (Panel Asesor confirmando cita) y `CAP-10`/`CAP-13` con registros sintéticos activos si aplica.
-2. **Medición KPI (`CAP-23`):** ejecutar el protocolo sintético mínimo (`N = 10` solicitudes) documentado en [`docs/academic/U3-T3.4-evidence-matrix.md`](academic/U3-T3.4-evidence-matrix.md) (§4.C).
-3. **Integración:** revisar [`docs/reviews/audit-feature-branch-readiness.md`](reviews/audit-feature-branch-readiness.md) y autorizar `git push` + Pull Request de `feat/n8n-request-persistence` hacia `main` para habilitar enlace de lectura de los JSON sanitizados (`CAP-14`).
+1. **Readiness GitHub (`TAREA 8.7.33`):** ejecutar auditoría final de la rama frente a `main` antes de autorizar `git push` y Pull Request hacia `main` (habilitando el enlace público de los JSON sanitizados `CAP-14`).
+2. **Entrega académica:** trasladar el borrador [`docs/academic/U3-T3.4-report-draft.md`](academic/U3-T3.4-report-draft.md) al archivo `Formato_Reporte_U3_T3.4.docx` una vez proporcionado.
 
 ## Pendiente / Bloqueado
 
