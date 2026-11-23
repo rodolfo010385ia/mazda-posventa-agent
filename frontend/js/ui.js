@@ -1,0 +1,237 @@
+import {
+  IRREVERSIBLE_ACTIONS,
+  OBSERVATION_REQUIRED_ACTIONS,
+  STATUS_LABELS_ES,
+  getAllowedActionsForRequest
+} from './validators.js';
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('es-MX', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatCustomerSafe(customer) {
+  if (!customer) return 'Cliente sintético';
+  const first = String(customer.first_name || '').trim();
+  const last = String(customer.last_name || '').trim();
+  const initial = last ? `${last.charAt(0)}.` : '';
+  return [first, initial].filter(Boolean).join(' ') || 'Cliente sintético';
+}
+
+function getStatusBadgeClass(status) {
+  if (status === 'confirmed') return 'badge badge-confirmed';
+  if (status === 'rejected' || status === 'cancelled' || status === 'expired') return 'badge badge-rejected';
+  if (status === 'parts_unavailable' || status === 'awaiting_customer_info') return 'badge badge-warning';
+  return 'badge badge-pending';
+}
+
+export function renderAlert(container, message, type = 'error') {
+  if (!message) {
+    container.className = 'alert hidden';
+    container.textContent = '';
+    return;
+  }
+  container.className = `alert alert-${type}`;
+  container.textContent = message;
+}
+
+export function renderInboxState(stateBox, { loading = false, error = '', empty = false }) {
+  if (loading) {
+    stateBox.className = 'state-box';
+    stateBox.textContent = 'Cargando solicitudes de la agencia...';
+    return;
+  }
+  if (error) {
+    stateBox.className = 'alert alert-error';
+    stateBox.textContent = error;
+    return;
+  }
+  if (empty) {
+    stateBox.className = 'state-box';
+    stateBox.textContent = 'No hay solicitudes que coincidan con los filtros seleccionados.';
+    return;
+  }
+  stateBox.className = 'state-box hidden';
+  stateBox.textContent = '';
+}
+
+export function renderDealerFilter(wrap, selectEl, dealers) {
+  selectEl.replaceChildren();
+  const defaultOpt = el('option', '', 'Todas las autorizadas');
+  defaultOpt.value = '';
+  selectEl.appendChild(defaultOpt);
+
+  if (!Array.isArray(dealers) || dealers.length <= 1) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  for (const d of dealers) {
+    const opt = el('option', '', `${d.code} — ${d.name}`);
+    opt.value = d.id;
+    selectEl.appendChild(opt);
+  }
+}
+
+export function renderInboxList(listEl, countEl, requests, store, onSelect) {
+  listEl.replaceChildren();
+  countEl.textContent = String(requests.length);
+  const selectedId = store.getState().selectedRequestId;
+
+  for (const req of requests) {
+    const dealer = store.getDealerById(req.dealer_id);
+    const li = el('li', `inbox-item${req.id === selectedId ? ' active' : ''}`);
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', String(req.id === selectedId));
+    li.tabIndex = 0;
+
+    const top = el('div', 'inbox-item-top');
+    top.appendChild(el('span', 'folio-code', req.request_number));
+    top.appendChild(el('span', getStatusBadgeClass(req.status), STATUS_LABELS_ES[req.status] || req.status));
+    li.appendChild(top);
+
+    const vehicleTxt = req.vehicles ? `${req.vehicles.model} (${req.vehicles.model_year})` : 'Vehículo sin detalle';
+    const priorityTxt = req.is_safety_critical ? 'CRÍTICA' : 'Estándar';
+    const dealerTxt = dealer ? dealer.code : 'Agencia';
+    li.appendChild(el('div', 'inbox-item-meta', `${formatCustomerSafe(req.customers)} · ${vehicleTxt}`));
+    li.appendChild(el('div', 'inbox-item-meta', `${dealerTxt} · ${priorityTxt} · ${formatDateTime(req.created_at)}`));
+
+    li.addEventListener('click', () => onSelect(req.id));
+    li.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        onSelect(req.id);
+      }
+    });
+    listEl.appendChild(li);
+  }
+}
+
+function renderKeyValueList(dlEl, pairs) {
+  dlEl.replaceChildren();
+  for (const [k, v] of pairs) {
+    dlEl.appendChild(el('dt', '', k));
+    dlEl.appendChild(el('dd', '', v || '—'));
+  }
+}
+
+export function renderRequestDetail(elements, store, onActionClick) {
+  const req = store.getSelectedRequest();
+  if (!req) {
+    elements.detailEmpty.classList.remove('hidden');
+    elements.detailContent.classList.add('hidden');
+    return;
+  }
+
+  elements.detailEmpty.classList.add('hidden');
+  elements.detailContent.classList.remove('hidden');
+
+  const dealer = store.getDealerById(req.dealer_id);
+  const appt = store.getConfirmedAppointmentForRequest(req.id);
+  const events = store.getEventsForRequest(req.id);
+  const slots = store.getAvailableSlotsForRequest(req);
+  const advisorRole = store.getState().advisorProfile?.role || 'advisor';
+
+  elements.detailFolio.textContent = req.request_number;
+  elements.detailHeading.textContent = req.service_type === 'corrective' ? 'Mantenimiento correctivo' : 'Mantenimiento preventivo';
+
+  elements.detailPriorityBadge.className = req.is_safety_critical ? 'badge badge-critical' : 'badge';
+  elements.detailPriorityBadge.textContent = req.is_safety_critical ? 'Alerta crítica de seguridad' : 'Prioridad estándar';
+
+  elements.detailStatusBadge.className = getStatusBadgeClass(req.status);
+  elements.detailStatusBadge.textContent = STATUS_LABELS_ES[req.status] || req.status;
+
+  elements.detailSafetyBanner.classList.toggle('hidden', !req.is_safety_critical);
+
+  renderKeyValueList(elements.detailMeta, [
+    ['Agencia', dealer ? `${dealer.code} — ${dealer.name} (${dealer.city})` : req.dealer_id],
+    ['Canal', req.channel],
+    ['Fecha de solicitud', formatDateTime(req.created_at)],
+    ['Estado interno', req.status]
+  ]);
+
+  renderKeyValueList(elements.detailCustomerVehicle, [
+    ['Cliente', formatCustomerSafe(req.customers)],
+    ['Contacto preferido', req.customers?.preferred_contact_channel || req.channel],
+    ['Vehículo', req.vehicles ? `${req.vehicles.make} ${req.vehicles.model} (${req.vehicles.model_year})` : '—'],
+    ['Kilometraje', req.vehicles?.odometer_km != null ? `${req.vehicles.odometer_km} km` : '—']
+  ]);
+
+  const triageNote = req.ai_triage && req.ai_triage.summary ? ` | Triage orientativo: ${req.ai_triage.summary}` : '';
+  elements.detailSymptoms.textContent = (req.customer_description || 'Sin descripción adicional.') + triageNote;
+
+  if (appt) {
+    elements.detailAppointmentBox.classList.remove('hidden');
+    renderKeyValueList(elements.detailAppointment, [
+      ['Código', appt.confirmation_code],
+      ['Estado cita', appt.status],
+      ['Confirmada el', formatDateTime(appt.confirmed_at)],
+      ['Slot ID', appt.slot_id]
+    ]);
+  } else {
+    elements.detailAppointmentBox.classList.add('hidden');
+  }
+
+  const allowedActions = getAllowedActionsForRequest(req, advisorRole, Boolean(appt));
+  const hasApprove = allowedActions.some((a) => a.id === 'approve');
+  elements.slotSelectWrap.classList.toggle('hidden', !hasApprove);
+  elements.decisionSlot.replaceChildren();
+  if (hasApprove) {
+    if (slots.length === 0) {
+      const opt = el('option', '', 'Sin horarios disponibles con cupo');
+      opt.value = '';
+      elements.decisionSlot.appendChild(opt);
+    } else {
+      for (const s of slots) {
+        const avail = Number(s.capacity) - Number(s.reserved_count);
+        const opt = el('option', '', `${formatDateTime(s.starts_at)} (${s.service_type}, ${avail} disp.)`);
+        opt.value = s.id;
+        elements.decisionSlot.appendChild(opt);
+      }
+    }
+  }
+
+  elements.actionButtons.replaceChildren();
+  if (allowedActions.length === 0) {
+    elements.actionButtons.appendChild(el('span', 'muted', 'No hay acciones disponibles para este estado o rol.'));
+  } else {
+    for (const action of allowedActions) {
+      const btn = el('button', `btn btn-${action.variant}`, action.label);
+      btn.type = 'button';
+      if (OBSERVATION_REQUIRED_ACTIONS.has(action.id)) {
+        btn.title = 'Requiere observaciones';
+      }
+      if (IRREVERSIBLE_ACTIONS.has(action.id)) {
+        btn.dataset.irreversible = 'true';
+      }
+      btn.addEventListener('click', () => onActionClick(action));
+      elements.actionButtons.appendChild(btn);
+    }
+  }
+
+  elements.detailHistory.replaceChildren();
+  elements.detailHistoryEmpty.classList.toggle('hidden', events.length > 0);
+  for (const ev of events) {
+    const li = el('li', 'history-item');
+    li.appendChild(el('div', '', `${ev.action} (${ev.previous_status} → ${ev.new_status}) · ${formatDateTime(ev.created_at)}`));
+    if (ev.observations) {
+      li.appendChild(el('div', 'muted', `Observaciones: ${ev.observations}`));
+    }
+    elements.detailHistory.appendChild(li);
+  }
+}

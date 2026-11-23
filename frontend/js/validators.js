@@ -1,0 +1,132 @@
+// Validaciones y reglas de estado alineadas con Workflow 02 y migración 009.
+// La autoridad definitiva permanece en el backend/RPC.
+
+export const CORRELATION_ID_REGEX = /^[a-zA-Z0-9_-]{8,64}$/;
+export const IDEMPOTENCY_KEY_REGEX = /^[a-zA-Z0-9_:-]{8,128}$/;
+export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const STATUS_LABELS_ES = {
+  draft: 'Borrador',
+  awaiting_customer_info: 'Esperando información',
+  pending_parts_verification: 'Verificación de refacciones',
+  parts_unavailable: 'Refacciones no disponibles',
+  pending_approval: 'Pendiente de aprobación',
+  confirmed: 'Confirmada',
+  rejected: 'Rechazada',
+  cancelled: 'Cancelada',
+  completed: 'Completada',
+  expired: 'Expirada'
+};
+
+export const OBSERVATION_REQUIRED_ACTIONS = new Set([
+  'reject',
+  'request_more_info',
+  'resume_after_info',
+  'mark_parts_unavailable',
+  'escalate_safety'
+]);
+
+export const IRREVERSIBLE_ACTIONS = new Set([
+  'approve',
+  'reject',
+  'escalate_safety'
+]);
+
+export const ACTION_CATALOG = [
+  { id: 'approve', label: 'Aprobar y confirmar cita', variant: 'primary' },
+  { id: 'mark_parts_available', label: 'Marcar refacciones disponibles', variant: 'primary' },
+  { id: 'mark_parts_unavailable', label: 'Refacciones no disponibles', variant: 'warning' },
+  { id: 'request_more_info', label: 'Solicitar más información', variant: 'secondary' },
+  { id: 'resume_after_info', label: 'Reanudar tras información', variant: 'primary' },
+  { id: 'escalate_safety', label: 'Escalar alerta de seguridad', variant: 'warning' },
+  { id: 'reject', label: 'Rechazar solicitud', variant: 'danger' }
+];
+
+export function isValidCorrelationId(value) {
+  return typeof value === 'string' && CORRELATION_ID_REGEX.test(value.trim());
+}
+
+export function isValidIdempotencyKey(value) {
+  return typeof value === 'string' && IDEMPOTENCY_KEY_REGEX.test(value.trim());
+}
+
+export function generateTraceIds(requestId, action) {
+  const rand = Math.random().toString(36).slice(2, 10);
+  const ts = Date.now().toString(36);
+  const shortReq = String(requestId || 'req').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'req';
+  const correlation_id = `ui_${shortReq}_${ts}_${rand}`.slice(0, 64);
+  const idempotency_key = `ui:${shortReq}:${action}:${ts}:${rand}`.slice(0, 128);
+  return { correlation_id, idempotency_key };
+}
+
+export function getAllowedActionsForRequest(request, advisorRole, hasConfirmedAppointment) {
+  if (!request || !request.status) return [];
+  const status = request.status;
+  const isCritical = Boolean(request.is_safety_critical);
+  const isAdmin = advisorRole === 'admin';
+  const actions = new Set();
+
+  if (status === 'pending_approval' || (status === 'confirmed' && !hasConfirmedAppointment)) {
+    if (!isCritical || isAdmin) {
+      actions.add('approve');
+    }
+  }
+  if (
+    status === 'pending_parts_verification' ||
+    status === 'parts_unavailable' ||
+    status === 'pending_approval' ||
+    status === 'awaiting_customer_info' ||
+    (status === 'confirmed' && !hasConfirmedAppointment)
+  ) {
+    if (!isCritical || isAdmin) {
+      actions.add('reject');
+    }
+  }
+  if (
+    status === 'pending_parts_verification' ||
+    status === 'parts_unavailable' ||
+    status === 'pending_approval'
+  ) {
+    actions.add('request_more_info');
+  }
+  if (status === 'awaiting_customer_info') {
+    actions.add('resume_after_info');
+  }
+  if (status === 'pending_parts_verification') {
+    actions.add('mark_parts_unavailable');
+    actions.add('mark_parts_available');
+  }
+  if (status === 'parts_unavailable') {
+    actions.add('mark_parts_available');
+  }
+  if (!['rejected', 'cancelled', 'completed', 'expired'].includes(status) && !hasConfirmedAppointment) {
+    actions.add('escalate_safety');
+  }
+
+  return ACTION_CATALOG.filter((a) => actions.has(a.id));
+}
+
+export function validateDecisionInput({ requestId, action, observations, slotId }) {
+  if (!UUID_REGEX.test(String(requestId || ''))) {
+    return { ok: false, message: 'Identificador de solicitud inválido.' };
+  }
+  const obs = String(observations || '').trim();
+  if (OBSERVATION_REQUIRED_ACTIONS.has(action) && obs.length === 0) {
+    return { ok: false, message: 'Las observaciones son obligatorias para esta acción.' };
+  }
+  if (action === 'approve' && !UUID_REGEX.test(String(slotId || ''))) {
+    return { ok: false, message: 'Selecciona un horario disponible válido antes de aprobar.' };
+  }
+  return { ok: true, observations: obs || null };
+}
+
+export function hasVerifiedAppointment(data) {
+  if (!data || typeof data !== 'object') return false;
+  return Boolean(
+    typeof data.appointment_id === 'string' && UUID_REGEX.test(data.appointment_id) &&
+    typeof data.slot_id === 'string' && UUID_REGEX.test(data.slot_id) &&
+    typeof data.confirmation_code === 'string' && data.confirmation_code.trim() !== '' &&
+    data.appointment_status === 'confirmed' &&
+    typeof data.confirmed_at === 'string' && !Number.isNaN(Date.parse(data.confirmed_at))
+  );
+}
