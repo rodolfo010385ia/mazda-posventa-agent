@@ -39,6 +39,26 @@ FORBIDDEN_TARGET_HEADERS = (
 )
 FORBIDDEN_TARGET_FIELDS = ("target_url", "targetUrl", "webhook_url", "destination")
 
+CONTENT_SECURITY_POLICY = (
+    "default-src 'none'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "connect-src 'self' http://127.0.0.1:54321; "
+    "img-src 'self'; "
+    "font-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
+SECURITY_HEADERS: dict[str, str] = {
+    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
 
 def validate_local_target_url(url: str) -> str:
     """Garantiza que el destino del proxy sea exclusivamente local (127.0.0.1 o localhost)."""
@@ -89,6 +109,17 @@ def create_handler_class(
     class DevPanelRequestHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, directory=str(frontend_dir), **kwargs)
+
+        def end_headers(self) -> None:
+            existing = {
+                line.split(b":", 1)[0].decode("latin-1").lower()
+                for line in getattr(self, "_headers_buffer", [])
+                if b":" in line
+            }
+            for key, value in SECURITY_HEADERS.items():
+                if key.lower() not in existing:
+                    self.send_header(key, value)
+            super().end_headers()
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             if quiet_logs:

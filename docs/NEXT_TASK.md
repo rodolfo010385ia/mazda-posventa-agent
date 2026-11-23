@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `cc3fe400b8978c9d2990994d0d3d6d32b601ca76` (`feat: implementar workflow 03 de notificaciones y mock smtp qa`, TAREA 8.7.14).
-- **Estado actual del árbol:** diagnóstico de seguridad del Panel Asesor y propuesta de mitigación de `B-03` (`TAREA 8.7.15`) documentados en [`docs/arquitectura/panel-advisor-session-security-assessment.md`](arquitectura/panel-advisor-session-security-assessment.md) junto con actualización de `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md` sin commit; sin cambios en `frontend/`, Supabase ni n8n; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
+- **Commit:** `3f0e9179b8890dbe690bf45925cb46ea111b5d3f` (`docs: documentar evaluación de seguridad de sesión del panel asesor`, TAREA 8.7.16).
+- **Estado actual del árbol:** Etapa 1 de mitigación `B-03` (`TAREA 8.7.17`) implementada en [`scripts/dev_panel_server.py`](../scripts/dev_panel_server.py) (`Content-Security-Policy` estricta sin `unsafe-inline`/`unsafe-eval`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y validada (`11/11` unitarias + Chrome real `0` errores CSP), junto con actualización de `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md` sin commit; sin cambios en `frontend/`, Supabase ni n8n; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Consolidar commit documental de `TAREA 8.7.15` y autorizar implementación de mitigación `B-03` (Etapa 1–3: CSP + token solo en memoria)**
+**Validar y consolidar en commit local la `TAREA 8.7.17` (cabeceras HTTP de seguridad) o avanzar a Etapa 2 de `B-03` (token en memoria + `idle timeout`)**
 
-1. Consolidar en commit local `docs/arquitectura/panel-advisor-session-security-assessment.md`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`.
-2. Autorizar la implementación por etapas de la mitigación `B-03` descrita en [`docs/arquitectura/panel-advisor-session-security-assessment.md`](arquitectura/panel-advisor-session-security-assessment.md) §8.
+1. Consolidar en commit local `scripts/dev_panel_server.py`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`.
+2. Autorizar la Etapa 2 de `B-03` en `frontend/js/` (migración de `sessionStorage` a memoria JS + `idle timeout` + limpieza de `store`).
 
 ## Pendiente / Bloqueado
 
