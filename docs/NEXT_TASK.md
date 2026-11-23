@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `7ee29ff825abb4d1c4753294cb397446512a0890` (`security: migrar sesión del panel asesor a memoria`, TAREA 8.7.20).
-- **Estado actual del árbol:** auditoría de rama (`TAREA 8.7.23`) y corrección de `H-AUD-01` (`TAREA 8.7.24`) consolidadas para commit local: suites `43/43` Python, `9/9` Node.js, `11/11` servidor local y `173/173` `pgTAP` en verde; `SEC-08`/`SEC-09` siguen `BLOCKED` (workflows inactivos) y migraciones `005`–`010` son únicamente locales (remoto `001`–`004`); `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
+- **Commit:** `f66c737a4a5961f247d8461b523633dcf3ab4aa3` (`fix: corregir sanitizacion de exports n8n`, TAREA 8.7.24).
+- **Estado actual del árbol:** generadas `22` capturas técnicas (`CAP-01`..`CAP-09`, `CAP-11`, `CAP-13`, `CAP-15`..`CAP-22`, `CAP-25`) en `evidence/n8n/`, `evidence/supabase/` y `evidence/qa/` y actualizados [`docs/academic/U3-T3.4-evidence-matrix.md`](academic/U3-T3.4-evidence-matrix.md) y READMEs de evidencias (`TAREA 8.7.26`); `SEC-08`/`SEC-09` siguen `BLOCKED` (workflows `active: false`), `CAP-23` (KPI `N=10`) pendiente, y migraciones `005`–`010` son únicamente locales (remoto `001`–`004`); sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,10 +15,11 @@
 
 ## Siguiente tarea autorizable
 
-**Autorizar `git push` de `feat/n8n-request-persistence` y apertura de Pull Request hacia `main`**
+**Ventana QA controlada (`SEC-08`/`SEC-09` + `CAP-12`), protocolo KPI (`CAP-23`) e integración a `main`**
 
-1. Revisar el dictamen [`docs/reviews/audit-feature-branch-readiness.md`](reviews/audit-feature-branch-readiness.md) y confirmar si se integra con `SEC-08` pendiente de ventana QA o si se autoriza activación temporal de `Workflow 02` antes del merge.
-2. Autorizar `git push` y creación del Pull Request hacia `main`.
+1. **Con autorización de ventana QA (`Workflow 02` activo temporalmente):** cerrar `SEC-08`/`SEC-09`, capturar `CAP-12` (Panel Asesor confirmando cita) y `CAP-10`/`CAP-13` con registros sintéticos activos si aplica.
+2. **Medición KPI (`CAP-23`):** ejecutar el protocolo sintético mínimo (`N = 10` solicitudes) documentado en [`docs/academic/U3-T3.4-evidence-matrix.md`](academic/U3-T3.4-evidence-matrix.md) (§4.C).
+3. **Integración:** revisar [`docs/reviews/audit-feature-branch-readiness.md`](reviews/audit-feature-branch-readiness.md) y autorizar `git push` + Pull Request de `feat/n8n-request-persistence` hacia `main` para habilitar enlace de lectura de los JSON sanitizados (`CAP-14`).
 
 ## Pendiente / Bloqueado
 
