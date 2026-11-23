@@ -260,3 +260,79 @@ test('13-14. Consultas RLS y envío de aprobación conservan el JWT del asesor y
   assert.equal(store.getState().requests.length, 0);
   assert.equal(auth.getActiveSession(), null);
 });
+
+test('15. sessionEpoch descarta respuestas y errores tardíos de sesión A tras iniciar sesión B', async () => {
+  auth.clearSession();
+  const store = createRequestsStore();
+
+  let resolveSessionA;
+  let rejectSessionAErr;
+  const sessionAPromise = new Promise((res) => { resolveSessionA = res; });
+  const sessionAErrPromise = new Promise((_, rej) => { rejectSessionAErr = rej; });
+
+  // Simular patrón exacto de main.js: capturar epoch antes de await y verificar al resolver.
+  async function guardedWorkspaceLoad(fetcher) {
+    const epoch = auth.getSessionEpoch();
+    try {
+      const data = await fetcher();
+      if (epoch !== auth.getSessionEpoch()) return { applied: false, reason: 'stale_epoch' };
+      store.setWorkspaceData(data);
+      return { applied: true };
+    } catch (err) {
+      if (epoch !== auth.getSessionEpoch()) return { applied: false, reason: 'stale_epoch_error' };
+      throw err;
+    }
+  }
+
+  // 1) Iniciar sesión A y lanzar dos consultas pendientes (éxito tardío y error tardío)
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() { return { access_token: 'jwt_A', expires_in: 3600, user: { id: 'u-A' } }; }
+  });
+  await auth.signInWithPassword(CFG, 'a@example.invalid', 'pwd');
+  const pendingA = guardedWorkspaceLoad(() => sessionAPromise);
+  const pendingAErr = guardedWorkspaceLoad(() => sessionAErrPromise);
+
+  // 2) Cerrar sesión A e iniciar sesión B
+  auth.clearSession();
+  store.resetWorkspace();
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() { return { access_token: 'jwt_B', expires_in: 3600, user: { id: 'u-B' } }; }
+  });
+  await auth.signInWithPassword(CFG, 'b@example.invalid', 'pwd');
+  const resB = await guardedWorkspaceLoad(async () => ({
+    advisorProfile: { user_id: 'u-B', dealer_id: 'd-065', role: 'advisor', is_active: true },
+    dealers: [{ id: 'd-065', code: 'SYN-065' }],
+    requests: [{ id: 'req-B', dealer_id: 'd-065', request_number: 'REQ-B' }],
+    slots: [],
+    appointments: []
+  }));
+  assert.equal(resB.applied, true);
+
+  // 3) Resolver respuesta tardía y error tardío de A -> no deben alterar workspace de B
+  resolveSessionA({
+    advisorProfile: { user_id: 'u-A', dealer_id: 'd-064', role: 'advisor', is_active: true },
+    dealers: [{ id: 'd-064', code: 'SYN-064' }],
+    requests: [{ id: 'req-A', dealer_id: 'd-064', request_number: 'REQ-A' }],
+    slots: [],
+    appointments: []
+  });
+  rejectSessionAErr(new Error('Fallo tardío de sesión A'));
+
+  const outA = await pendingA;
+  const outAErr = await pendingAErr;
+  assert.equal(outA.applied, false);
+  assert.equal(outA.reason, 'stale_epoch');
+  assert.equal(outAErr.applied, false);
+  assert.equal(outAErr.reason, 'stale_epoch_error');
+  assert.equal(store.getState().advisorProfile.dealer_id, 'd-065');
+  assert.deepEqual(store.getState().requests.map((r) => r.id), ['req-B']);
+
+  // 4) Una decisión iniciada en A tampoco puede enviarse si A ya fue invalidada
+  assert.equal(auth.getValidAccessToken(), 'jwt_B');
+  auth.clearSession();
+  assert.throws(() => auth.getValidAccessToken(), (err) => err instanceof auth.AuthError && err.code === 'AUTH_REQUIRED');
+});

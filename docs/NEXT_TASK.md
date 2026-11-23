@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `916ca0b3b0e0de67ac579a31b9cc72cdde1a248b` (`security: agregar cabeceras HTTP al servidor local del panel`, TAREA 8.7.18).
-- **Estado actual del árbol:** Etapa 2 de mitigación `B-03` (`TAREA 8.7.19`) implementada en `frontend/js/` (sesión exclusivamente en memoria JS, `idle timeout` de `15` min, limpieza de `store`/DOM y recarga `F5` retornando a login) y validada en [`tests/qa/test_frontend_session.mjs`](../tests/qa/test_frontend_session.mjs) (`8/8 PASS`) + `python/test_dev_panel_server.py` (`11/11 PASS`), junto con actualización documental sin commit; sin cambios en Supabase, `scripts/dev_panel_server.py` ni n8n; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
+- **Commit:** `7ee29ff825abb4d1c4753294cb397446512a0890` (`security: migrar sesión del panel asesor a memoria`, TAREA 8.7.20).
+- **Estado actual del árbol:** verificación E2E de seguridad `SEC-01`..`SEC-12` y prueba unitaria `sessionEpoch` (`TAREA 8.7.21`) completadas sin commit (`node --test` `9/9 PASS`, `test_dev_panel_server.py` `11/11 PASS`, `pgTAP` `173/173 PASS`; Chrome real `SEC-01`, `02`, `05`, `07`, `11`, `12` `PASS`; `SEC-06` `403` tras logout `PASS`; `SEC-08`/`09` `BLOCKED` por `Workflow 02` inactivo; `SEC-10` `NOT RUN`), con evidencias en [`docs/evidencias/security-e2e/README.md`](evidencias/security-e2e/README.md); `F5` requiere re-login por uso de memoria JS; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Ejecutar verificación E2E de seguridad `SEC-01` a `SEC-12` (y preparar revisión para Pull Request hacia `main`)**
+**Consolidar en commit local los entregables de `TAREA 8.7.21` y preparar Pull Request hacia `main`**
 
-1. Ejecutar verificación E2E de seguridad `SEC-01` a `SEC-12` descrita en [`docs/arquitectura/panel-advisor-session-security-assessment.md`](arquitectura/panel-advisor-session-security-assessment.md) §9.
-2. Revisar diferencias y pruebas acumuladas para Pull Request de `feat/n8n-request-persistence` hacia `main`.
+1. Consolidar en commit local `tests/qa/test_frontend_session.mjs`, `docs/evidencias/security-e2e/README.md`, `docs/arquitectura/panel-advisor-session-security-assessment.md`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`.
+2. Revisar diferencias y pruebas acumuladas para Pull Request de `feat/n8n-request-persistence` hacia `main` (o autorizar activación temporal de `Workflow 02` si se requiere ejecutar `SEC-08` en vivo).
 
 ## Pendiente / Bloqueado
 
