@@ -187,8 +187,13 @@
 
           <div class="info-block">
             <h3>Historial de decisiones y eventos</h3>
+            <div id="detail-history-state" class="state-box hidden" aria-live="polite"></div>
             <div id="detail-history-empty" class="muted hidden">Sin eventos de aprobación registrados.</div>
             <ul id="detail-history" class="history-list"></ul>
+            <div id="detail-history-footer" class="history-footer hidden">
+              <span id="detail-history-meta" class="muted"></span>
+              <button id="btn-history-load-more" type="button" class="btn btn-secondary hidden">Cargar más</button>
+            </div>
           </div>
         </div>
       </section>

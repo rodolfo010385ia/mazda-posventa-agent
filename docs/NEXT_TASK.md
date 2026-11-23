@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `bf5932be8694dd12bdee7737cb1a1cdca8d77cb5` (etapa 8.4 consolidada en local) + cambios locales pendientes de commit para `TAREA 8.5.2`.
-- **Estado de `HEAD`:** cambios locales en `n8n/workflows/02-mazda-posventa-human-approval.json`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`; sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
+- **Commit:** `f3151f97353c1f5767086c3cef387494975a0db5` (`feat: agregar panel asesor v1`, TAREA 8.6.3).
+- **Estado de `HEAD`:** mejoras `B-01`, `B-02` (`TAREA 8.6.4`) y paginación real del historial de `50` eventos (`TAREA 8.6.5`) implementadas y validadas localmente en `frontend/` (`12/12` pruebas de paginación + regresión `PASS`, pendientes de commit junto con `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`); hallazgos aún pendientes: `B-03` (`sessionStorage`) y `M-01` (CORS/activación controlada de Workflow `02`); sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
 
 ## Trabajo terminado en esta unidad
 

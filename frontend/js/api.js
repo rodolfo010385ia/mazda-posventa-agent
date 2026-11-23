@@ -1,4 +1,5 @@
 import { AuthError } from './auth.js';
+import { UUID_REGEX } from './validators.js';
 
 export class ApiError extends Error {
   constructor(message, { status = 500, code = 'API_ERROR', retryable = false } = {}) {
@@ -49,7 +50,7 @@ async function supabaseRestGet(config, accessToken, pathAndQuery) {
 }
 
 export async function fetchAdvisorWorkspaceData(config, accessToken) {
-  const [profiles, dealers, requests, slots, appointments, events] = await Promise.all([
+  const [profiles, dealers, requests, slots, appointments] = await Promise.all([
     supabaseRestGet(config, accessToken, 'advisor_profiles?select=user_id,dealer_id,role,display_name,is_active&limit=1'),
     supabaseRestGet(config, accessToken, 'dealers?select=id,code,name,city,state,is_active'),
     supabaseRestGet(
@@ -58,8 +59,7 @@ export async function fetchAdvisorWorkspaceData(config, accessToken) {
       'service_requests?select=id,request_number,customer_id,vehicle_id,dealer_id,service_type,status,channel,customer_description,symptom_data,ai_triage,is_safety_critical,preferred_slot_start,preferred_slot_end,created_at,updated_at,customers!service_requests_customer_id_fkey(id,first_name,last_name,preferred_contact_channel),vehicles(id,make,model,model_year,odometer_km)&order=created_at.desc&limit=100'
     ),
     supabaseRestGet(config, accessToken, 'availability_slots?select=id,dealer_id,service_type,starts_at,ends_at,capacity,reserved_count,is_active&is_active=eq.true&order=starts_at.asc'),
-    supabaseRestGet(config, accessToken, 'appointments?select=id,request_id,slot_id,status,confirmation_code,confirmed_at'),
-    supabaseRestGet(config, accessToken, 'approval_events?select=id,request_id,actor_type,action,previous_status,new_status,observations,metadata,created_at&order=created_at.desc&limit=200')
+    supabaseRestGet(config, accessToken, 'appointments?select=id,request_id,slot_id,status,confirmation_code,confirmed_at')
   ]);
 
   const advisorProfile = Array.isArray(profiles) && profiles.length > 0 ? profiles[0] : null;
@@ -75,8 +75,36 @@ export async function fetchAdvisorWorkspaceData(config, accessToken) {
     dealers: Array.isArray(dealers) ? dealers : [],
     requests: Array.isArray(requests) ? requests : [],
     slots: Array.isArray(slots) ? slots : [],
-    appointments: Array.isArray(appointments) ? appointments : [],
-    events: Array.isArray(events) ? events : []
+    appointments: Array.isArray(appointments) ? appointments : []
+  };
+}
+
+export const HISTORY_PAGE_SIZE = 50;
+
+export function buildApprovalEventsQuery(requestId, { limit = HISTORY_PAGE_SIZE, offset = 0 } = {}) {
+  if (!UUID_REGEX.test(String(requestId || ''))) {
+    throw new ApiError('Identificador de solicitud inválido para consultar historial.', {
+      status: 400,
+      code: 'VALIDATION_ERROR'
+    });
+  }
+  const safeLimit = Math.min(Math.max(Number(limit) || HISTORY_PAGE_SIZE, 1), 101);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
+  return `approval_events?select=id,request_id,actor_type,action,previous_status,new_status,observations,metadata,created_at&request_id=eq.${encodeURIComponent(requestId)}&order=created_at.desc,id.desc&limit=${safeLimit}&offset=${safeOffset}`;
+}
+
+export async function fetchRequestApprovalEvents(config, accessToken, requestId, { pageSize = HISTORY_PAGE_SIZE, offset = 0 } = {}) {
+  const safePageSize = Math.min(Math.max(Number(pageSize) || HISTORY_PAGE_SIZE, 1), 100);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
+  const path = buildApprovalEventsQuery(requestId, { limit: safePageSize + 1, offset: safeOffset });
+  const rows = await supabaseRestGet(config, accessToken, path);
+  const list = Array.isArray(rows) ? rows : [];
+  const hasMore = list.length > safePageSize;
+  const events = hasMore ? list.slice(0, safePageSize) : list;
+  return {
+    events,
+    hasMore,
+    nextOffset: safeOffset + events.length
   };
 }
 

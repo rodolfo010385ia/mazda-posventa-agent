@@ -31,14 +31,20 @@ export function filterRequests(requests, filters) {
 }
 
 export function createRequestsStore() {
+  let historySeq = 0;
   const state = {
     advisorProfile: null,
     dealers: [],
     requests: [],
     slots: [],
     appointments: [],
-    events: [],
     selectedRequestId: null,
+    selectedEvents: [],
+    historyStatus: 'idle',
+    historyError: '',
+    historyHasMore: false,
+    historyNextOffset: 0,
+    historyToken: 0,
     filters: {
       folio: '',
       status: '',
@@ -47,6 +53,17 @@ export function createRequestsStore() {
       dealerId: ''
     }
   };
+
+  function resetHistory(status = 'idle') {
+    historySeq += 1;
+    state.selectedEvents = [];
+    state.historyStatus = status;
+    state.historyError = '';
+    state.historyHasMore = false;
+    state.historyNextOffset = 0;
+    state.historyToken = historySeq;
+    return historySeq;
+  }
 
   return {
     getState() {
@@ -58,9 +75,9 @@ export function createRequestsStore() {
       state.requests = data.requests;
       state.slots = data.slots;
       state.appointments = data.appointments;
-      state.events = data.events;
       if (state.selectedRequestId && !state.requests.some((r) => r.id === state.selectedRequestId)) {
         state.selectedRequestId = null;
+        resetHistory('idle');
       }
     },
     setFilters(partial) {
@@ -71,6 +88,60 @@ export function createRequestsStore() {
     },
     selectRequest(id) {
       state.selectedRequestId = id;
+      return resetHistory(id ? 'loading' : 'idle');
+    },
+    beginHistoryPage(append = false) {
+      if (!state.selectedRequestId) return null;
+      if (!append) {
+        return resetHistory('loading');
+      }
+      historySeq += 1;
+      state.historyToken = historySeq;
+      state.historyStatus = 'loading_more';
+      state.historyError = '';
+      return historySeq;
+    },
+    setHistoryPageLoaded(requestId, token, { events, hasMore, nextOffset }) {
+      if (state.selectedRequestId !== requestId || state.historyToken !== token) {
+        return false;
+      }
+      const incoming = Array.isArray(events) ? events : [];
+      const seen = new Set(state.selectedEvents.map((e) => e.id));
+      const merged = [...state.selectedEvents];
+      for (const ev of incoming) {
+        if (ev && !seen.has(ev.id)) {
+          seen.add(ev.id);
+          merged.push(ev);
+        }
+      }
+      merged.sort((a, b) => {
+        const cmp = String(b.created_at || '').localeCompare(String(a.created_at || ''));
+        if (cmp !== 0) return cmp;
+        return String(b.id || '').localeCompare(String(a.id || ''));
+      });
+      state.selectedEvents = merged;
+      state.historyHasMore = Boolean(hasMore);
+      state.historyNextOffset = Number.isFinite(Number(nextOffset)) ? Number(nextOffset) : merged.length;
+      state.historyStatus = 'loaded';
+      state.historyError = '';
+      return true;
+    },
+    setHistoryPageError(requestId, token, message) {
+      if (state.selectedRequestId !== requestId || state.historyToken !== token) {
+        return false;
+      }
+      state.historyStatus = state.selectedEvents.length > 0 ? 'partial_error' : 'error';
+      state.historyError = message || 'Error al consultar el historial de decisiones.';
+      return true;
+    },
+    getHistoryState() {
+      return {
+        status: state.historyStatus,
+        error: state.historyError,
+        events: state.selectedEvents,
+        hasMore: state.historyHasMore,
+        nextOffset: state.historyNextOffset
+      };
     },
     getSelectedRequest() {
       return state.requests.find((r) => r.id === state.selectedRequestId) || null;
@@ -90,7 +161,7 @@ export function createRequestsStore() {
       return state.appointments.find((a) => a.request_id === requestId && a.status === 'confirmed') || null;
     },
     getEventsForRequest(requestId) {
-      return state.events.filter((e) => e.request_id === requestId);
+      return state.selectedRequestId === requestId ? state.selectedEvents : [];
     }
   };
 }

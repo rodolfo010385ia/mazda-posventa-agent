@@ -59,6 +59,61 @@ export function generateTraceIds(requestId, action) {
   return { correlation_id, idempotency_key };
 }
 
+export function buildDecisionFingerprint({ requestId, action, observations, slotId, expectedStatus }) {
+  return JSON.stringify({
+    requestId: String(requestId || ''),
+    action: String(action || ''),
+    observations: String(observations || '').trim(),
+    slotId: action === 'approve' ? String(slotId || '') : '',
+    expectedStatus: String(expectedStatus || '')
+  });
+}
+
+export function createRetryIdempotencyManager(traceFactory = generateTraceIds) {
+  let activeOp = null;
+
+  return {
+    beginOrReuse(params) {
+      const fingerprint = buildDecisionFingerprint(params);
+      if (activeOp && activeOp.fingerprint === fingerprint && activeOp.retryPending) {
+        activeOp.retryPending = false;
+        return {
+          correlation_id: activeOp.trace.correlation_id,
+          idempotency_key: activeOp.trace.idempotency_key,
+          isRetry: true
+        };
+      }
+      const trace = traceFactory(params.requestId, params.action);
+      activeOp = {
+        fingerprint,
+        trace: {
+          correlation_id: trace.correlation_id,
+          idempotency_key: trace.idempotency_key
+        },
+        retryPending: false
+      };
+      return {
+        correlation_id: activeOp.trace.correlation_id,
+        idempotency_key: activeOp.trace.idempotency_key,
+        isRetry: false
+      };
+    },
+    markRetryableFailure() {
+      if (activeOp) {
+        activeOp.retryPending = true;
+      }
+    },
+    clear() {
+      activeOp = null;
+    },
+    getPendingContext() {
+      return activeOp && activeOp.retryPending
+        ? { fingerprint: activeOp.fingerprint, ...activeOp.trace }
+        : null;
+    }
+  };
+}
+
 export function getAllowedActionsForRequest(request, advisorRole, hasConfirmedAppointment) {
   if (!request || !request.status) return [];
   const status = request.status;

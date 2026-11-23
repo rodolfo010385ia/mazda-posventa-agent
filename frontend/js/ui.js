@@ -225,13 +225,66 @@ export function renderRequestDetail(elements, store, onActionClick) {
   }
 
   elements.detailHistory.replaceChildren();
-  elements.detailHistoryEmpty.classList.toggle('hidden', events.length > 0);
-  for (const ev of events) {
-    const li = el('li', 'history-item');
-    li.appendChild(el('div', '', `${ev.action} (${ev.previous_status} → ${ev.new_status}) · ${formatDateTime(ev.created_at)}`));
-    if (ev.observations) {
-      li.appendChild(el('div', 'muted', `Observaciones: ${ev.observations}`));
+  const historyState = store.getHistoryState();
+
+  const renderEventItems = () => {
+    for (const ev of events) {
+      const li = el('li', 'history-item');
+      li.appendChild(el('div', '', `${ev.action} (${ev.previous_status} → ${ev.new_status}) · ${formatDateTime(ev.created_at)}`));
+      if (ev.observations) {
+        li.appendChild(el('div', 'muted', `Observaciones: ${ev.observations}`));
+      }
+      elements.detailHistory.appendChild(li);
     }
-    elements.detailHistory.appendChild(li);
+  };
+
+  if (historyState.status === 'loading') {
+    elements.detailHistoryState.className = 'state-box';
+    elements.detailHistoryState.textContent = 'Cargando historial de decisiones...';
+    elements.detailHistoryEmpty.classList.add('hidden');
+    elements.detailHistoryFooter.classList.add('hidden');
+  } else if (historyState.status === 'error') {
+    elements.detailHistoryState.className = 'alert alert-error';
+    elements.detailHistoryState.textContent = historyState.error;
+    elements.detailHistoryEmpty.classList.add('hidden');
+    elements.detailHistoryFooter.classList.add('hidden');
+  } else if (events.length === 0) {
+    elements.detailHistoryState.className = 'state-box hidden';
+    elements.detailHistoryState.textContent = '';
+    elements.detailHistoryEmpty.classList.remove('hidden');
+    elements.detailHistoryFooter.classList.add('hidden');
+  } else {
+    renderEventItems();
+    elements.detailHistoryEmpty.classList.add('hidden');
+    elements.detailHistoryFooter.classList.remove('hidden');
+
+    if (historyState.status === 'partial_error') {
+      elements.detailHistoryState.className = 'alert alert-error';
+      elements.detailHistoryState.textContent = `${historyState.error} Se conservan los ${events.length} eventos cargados.`;
+      elements.detailHistoryMeta.textContent = `Mostrando ${events.length} eventos (página pendiente de reintento).`;
+      elements.btnHistoryLoadMore.classList.remove('hidden');
+      elements.btnHistoryLoadMore.disabled = false;
+      elements.btnHistoryLoadMore.textContent = 'Reintentar';
+    } else if (historyState.status === 'loading_more') {
+      elements.detailHistoryState.className = 'state-box hidden';
+      elements.detailHistoryState.textContent = '';
+      elements.detailHistoryMeta.textContent = `Cargando más eventos (mostrando ${events.length})...`;
+      elements.btnHistoryLoadMore.classList.remove('hidden');
+      elements.btnHistoryLoadMore.disabled = true;
+      elements.btnHistoryLoadMore.textContent = 'Cargando...';
+    } else if (historyState.hasMore) {
+      elements.detailHistoryState.className = 'state-box hidden';
+      elements.detailHistoryState.textContent = '';
+      elements.detailHistoryMeta.textContent = `Mostrando ${events.length} eventos (hay más disponibles).`;
+      elements.btnHistoryLoadMore.classList.remove('hidden');
+      elements.btnHistoryLoadMore.disabled = false;
+      elements.btnHistoryLoadMore.textContent = 'Cargar más';
+    } else {
+      elements.detailHistoryState.className = 'state-box hidden';
+      elements.detailHistoryState.textContent = '';
+      elements.detailHistoryMeta.textContent = `Historial completo (${events.length} evento${events.length === 1 ? '' : 's'}).`;
+      elements.btnHistoryLoadMore.classList.add('hidden');
+      elements.btnHistoryLoadMore.disabled = false;
+    }
   }
 }

@@ -1,10 +1,10 @@
 import { loadPublicConfig, savePublicConfig } from './config.js';
 import { AuthError, clearStoredSession, loadStoredSession, signInWithPassword, signOut, verifySession } from './auth.js';
-import { ApiError, fetchAdvisorWorkspaceData, sendAdvisorDecision } from './api.js';
+import { ApiError, HISTORY_PAGE_SIZE, fetchAdvisorWorkspaceData, fetchRequestApprovalEvents, sendAdvisorDecision } from './api.js';
 import { createRequestsStore } from './requests.js';
 import {
   IRREVERSIBLE_ACTIONS,
-  generateTraceIds,
+  createRetryIdempotencyManager,
   hasVerifiedAppointment,
   validateDecisionInput
 } from './validators.js';
@@ -17,6 +17,7 @@ import {
 } from './ui.js';
 
 const store = createRequestsStore();
+const retryManager = createRetryIdempotencyManager();
 let config = loadPublicConfig();
 let currentSession = null;
 let pendingConfirmCallback = null;
@@ -64,8 +65,12 @@ const dom = {
   decisionObservations: document.getElementById('decision-observations'),
   decisionFeedback: document.getElementById('decision-feedback'),
   actionButtons: document.getElementById('action-buttons'),
+  detailHistoryState: document.getElementById('detail-history-state'),
   detailHistoryEmpty: document.getElementById('detail-history-empty'),
   detailHistory: document.getElementById('detail-history'),
+  detailHistoryFooter: document.getElementById('detail-history-footer'),
+  detailHistoryMeta: document.getElementById('detail-history-meta'),
+  btnHistoryLoadMore: document.getElementById('btn-history-load-more'),
   confirmModal: document.getElementById('confirm-modal'),
   confirmMessage: document.getElementById('confirm-message'),
   btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
@@ -80,6 +85,7 @@ function syncConfigInputs() {
 
 function showLogin(expiredMessage = '') {
   currentSession = null;
+  retryManager.clear();
   dom.loginView.classList.remove('hidden');
   dom.panelView.classList.add('hidden');
   dom.sessionBar.classList.add('hidden');
@@ -93,15 +99,42 @@ function showPanel() {
   renderAlert(dom.loginError, '');
 }
 
+async function loadSelectedRequestHistory(requestId, { append = false } = {}) {
+  if (!currentSession || !requestId) return;
+  const offset = append ? store.getHistoryState().nextOffset : 0;
+  const token = store.beginHistoryPage(append);
+  if (token === null) return;
+  renderRequestDetail(dom, store, handleActionRequest);
+  try {
+    const page = await fetchRequestApprovalEvents(config, currentSession.access_token, requestId, {
+      pageSize: HISTORY_PAGE_SIZE,
+      offset
+    });
+    if (store.setHistoryPageLoaded(requestId, token, page)) {
+      renderRequestDetail(dom, store, handleActionRequest);
+    }
+  } catch (err) {
+    if (err instanceof AuthError && err.status === 401) {
+      clearStoredSession();
+      showLogin(err.message);
+      return;
+    }
+    if (store.setHistoryPageError(requestId, token, err.message || 'No se pudo cargar el historial de decisiones.')) {
+      renderRequestDetail(dom, store, handleActionRequest);
+    }
+  }
+}
+
 function refreshInboxUI() {
   const filtered = store.getFilteredRequests();
   renderInboxState(dom.inboxState, { empty: filtered.length === 0 });
   renderInboxList(dom.inboxList, dom.inboxCount, filtered, store, (id) => {
+    retryManager.clear();
     store.selectRequest(id);
     renderAlert(dom.decisionFeedback, '');
     dom.decisionObservations.value = '';
     refreshInboxUI();
-    renderRequestDetail(dom, store, handleActionRequest);
+    loadSelectedRequestHistory(id);
   });
   renderRequestDetail(dom, store, handleActionRequest);
 }
@@ -118,6 +151,10 @@ async function loadWorkspace() {
     dom.advisorRoleDealer.textContent = `${data.advisorProfile.role} · ${dealer ? dealer.code : 'Sin agencia'}`;
     renderDealerFilter(dom.filterDealerWrap, dom.filterDealer, data.dealers);
     refreshInboxUI();
+    const selectedId = store.getState().selectedRequestId;
+    if (selectedId) {
+      await loadSelectedRequestHistory(selectedId);
+    }
   } catch (err) {
     if (err instanceof AuthError && err.status === 401) {
       clearStoredSession();
@@ -143,7 +180,13 @@ async function executeDecision(action) {
     return;
   }
 
-  const trace = generateTraceIds(req.id, action.id);
+  const trace = retryManager.beginOrReuse({
+    requestId: req.id,
+    action: action.id,
+    observations: validation.observations,
+    slotId: action.id === 'approve' ? dom.decisionSlot.value : '',
+    expectedStatus: req.status
+  });
   const payload = {
     request_id: req.id,
     action: action.id,
@@ -154,9 +197,11 @@ async function executeDecision(action) {
   if (validation.observations) payload.observations = validation.observations;
   if (action.id === 'approve') payload.slot_id = dom.decisionSlot.value;
 
-  renderAlert(dom.decisionFeedback, 'Enviando decisión al Workflow 02...', 'warning');
+  const retryLabel = trace.isRetry ? ' (reintento con misma clave de idempotencia)' : '';
+  renderAlert(dom.decisionFeedback, `Enviando decisión al Workflow 02${retryLabel}...`, 'warning');
   try {
     const result = await sendAdvisorDecision(config, currentSession.access_token, payload);
+    retryManager.clear();
     const data = result.response && result.response.data ? result.response.data : null;
 
     if (action.id === 'approve' && result.outcome === 'confirmed' && hasVerifiedAppointment(data)) {
@@ -177,11 +222,21 @@ async function executeDecision(action) {
     await loadWorkspace();
   } catch (err) {
     if (err instanceof AuthError && err.status === 401) {
+      retryManager.clear();
       clearStoredSession();
       showLogin(err.message);
       return;
     }
-    const msg = err instanceof ApiError ? `${err.message} (${err.code})` : 'Error inesperado al enviar la decisión.';
+    const isRetryable = err instanceof ApiError && (err.retryable || err.status >= 500 || err.status === 0 || err.status === 429);
+    if (isRetryable) {
+      retryManager.markRetryableFailure();
+    } else {
+      retryManager.clear();
+    }
+    const retryHint = isRetryable ? ' Puedes reintentar conservando la misma clave de idempotencia.' : '';
+    const msg = err instanceof ApiError
+      ? `${err.message} (${err.code}).${retryHint}`
+      : 'Error inesperado al enviar la decisión.';
     renderAlert(dom.decisionFeedback, msg, 'error');
   }
 }
@@ -245,6 +300,13 @@ dom.loginForm.addEventListener('submit', async (ev) => {
 });
 
 dom.btnRefresh.addEventListener('click', () => loadWorkspace());
+
+dom.btnHistoryLoadMore.addEventListener('click', () => {
+  const req = store.getSelectedRequest();
+  if (req) {
+    loadSelectedRequestHistory(req.id, { append: true });
+  }
+});
 
 dom.btnLogout.addEventListener('click', async () => {
   const tok = currentSession ? currentSession.access_token : null;
