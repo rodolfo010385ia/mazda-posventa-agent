@@ -15,10 +15,12 @@
 
 ## Siguiente tarea autorizable
 
-**Cablear la integración V1 entre el Orquestador (`0Vb7ADxHr6UglI59`) y Persistencia (`ebP8p6MfX7NmVlef`) mediante `Execute Sub-workflow` conforme a [`docs/arquitectura/n8n-integration-contract-v1.md`](arquitectura/n8n-integration-contract-v1.md)**
+**Crear la credencial local de asesor de solo lectura en n8n (`Supabase Local Advisor ReadOnly Auth`) y conectar el Orquestador (`0Vb7ADxHr6UglI59`) vía `Execute Sub-workflow`**
 
-1. **Contrato V1 y decisiones cerradas (`contract_version: "1.0"`):** entorno DEV coherente en Supabase local, `Execute Sub-workflow` + `Execute Workflow Trigger`, matriz de estados de negocio vs HTTP, reglas HOTL, reintentos con la misma `idempotency_key` y aislamiento de `service_role`.
-2. **Bloqueos / pendientes previos al cableado:** agregar `Execute Workflow Trigger` en lectura y persistencia (sin activar workflows), definir/cargar seed sintético de `maintenance_catalog` en Supabase local si se consulta en vivo, y autorizar el commit local del contrato V1.
+1. **Workflows hijos ya preparados (`11` nodos cada uno, `active: false`):**
+   - `DpTKZWpjuEOapw1u` (`Supabase Read Only DEV`): `Execute Workflow Trigger` + destino local `http://supabase_kong_mazda-posventa-agent:8000/rest/v1`. Bloqueo actual: `CrS13gCDuYhQQVnj` apunta al JWT remoto, por lo que `exec 101` devolvió `401 AUTH_UNAUTHORIZED` contra Kong local hasta crear la credencial local de solo lectura.
+   - `ebP8p6MfX7NmVlef` (`Request Persistence DEV`): `Execute Workflow Trigger` + `Webhook` + `Envelope V1` / `Response V1` verificado (`exec 102`: HTTP `201`, `confirmed`).
+2. **Siguiente paso cuando autorices:** hacer commit de los cambios de sub-workflows, crear la credencial local de solo lectura en n8n UI y cablear `0Vb7ADxHr6UglI59` vía `Execute Sub-workflow`.
 
 ## Pendiente / Bloqueado
 

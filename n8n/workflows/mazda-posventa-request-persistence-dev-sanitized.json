@@ -2,6 +2,12 @@
   "name": "Mazda Posventa - Request Persistence DEV",
   "nodes": [
     {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mazda-posventa-request-persistence-dev",
+        "responseMode": "responseNode",
+        "options": {}
+      },
       "id": "eb53cfae-dccd-4eec-b5a1-b7a67cf229c1",
       "name": "Webhook Solicitud Persistencia",
       "type": "n8n-nodes-base.webhook",
@@ -9,15 +15,12 @@
       "position": [
         0,
         192
-      ],
-      "parameters": {
-        "httpMethod": "POST",
-        "path": "mazda-posventa-request-persistence-dev",
-        "responseMode": "responseNode",
-        "options": {}
-      }
+      ]
     },
     {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json || {};\nconst unwrapped = (raw.body && typeof raw.body === 'object' && !Array.isArray(raw.body)) ? raw.body : raw;\nconst isEnvelope = unwrapped.payload !== undefined && typeof unwrapped.payload === 'object' && unwrapped.payload !== null && !Array.isArray(unwrapped.payload);\nconst payload = isEnvelope ? unwrapped.payload : unwrapped;\nconst contractVersion = typeof unwrapped.contract_version === 'string' ? unwrapped.contract_version.trim() : '1.0';\nconst operation = typeof unwrapped.operation === 'string' ? unwrapped.operation.trim() : null;\n\nconst allowedKeys = new Set([\n  'correlation_id', 'idempotency_key', 'channel', 'dealer_code', 'service_type',\n  'message', 'customer', 'vehicle', 'vehicle_brought_by', 'relationship_type',\n  'is_primary_contact', 'valid_from', 'symptom_data', 'ai_triage',\n  'is_safety_critical', 'preferred_slot'\n]);\n\nconst errors = [];\nif (operation !== null && operation !== 'persist_service_request') {\n  errors.push('operation no permitida en flujo de persistencia: ' + operation + '.');\n}\nif (!payload || typeof payload !== 'object' || Array.isArray(payload)) {\n  errors.push('El payload debe ser un objeto JSON.');\n} else {\n  for (const k of Object.keys(payload)) {\n    if (!allowedKeys.has(k)) {\n      errors.push('Campo no permitido: ' + k + '.');\n    }\n  }\n  if (typeof payload.correlation_id !== 'string' || !/^[a-zA-Z0-9_-]{8,64}$/.test(payload.correlation_id.trim())) {\n    errors.push('correlation_id obligatorio (8-64 caracteres alfanuméricos, _ o -).');\n  }\n  if (typeof payload.idempotency_key !== 'string' || !/^[a-zA-Z0-9_:-]{8,128}$/.test(payload.idempotency_key.trim())) {\n    errors.push('idempotency_key obligatorio (8-128 caracteres).');\n  }\n  if (!['web', 'telegram'].includes(payload.channel)) {\n    errors.push('channel debe ser web o telegram.');\n  }\n  if (typeof payload.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(payload.dealer_code.trim())) {\n    errors.push('dealer_code obligatorio con formato SYN-000.');\n  }\n  if (payload.service_type !== undefined && !['preventive', 'corrective'].includes(payload.service_type)) {\n    errors.push('service_type debe ser preventive o corrective.');\n  }\n  if (typeof payload.message !== 'string' || payload.message.trim().length < 1 || payload.message.length > 1000) {\n    errors.push('message obligatorio (1-1000 caracteres).');\n  }\n  if (!payload.customer || typeof payload.customer !== 'object' || Array.isArray(payload.customer)) {\n    errors.push('customer obligatorio (objeto).');\n  }\n  if (!payload.vehicle || typeof payload.vehicle !== 'object' || Array.isArray(payload.vehicle)) {\n    errors.push('vehicle obligatorio (objeto).');\n  }\n}\n\nconst isValid = errors.length === 0;\nconst corrId = (payload && typeof payload.correlation_id === 'string')\n  ? payload.correlation_id.trim()\n  : (typeof unwrapped.correlation_id === 'string' ? unwrapped.correlation_id.trim() : null);\nconst idemKey = (payload && typeof payload.idempotency_key === 'string')\n  ? payload.idempotency_key.trim()\n  : (typeof unwrapped.idempotency_key === 'string' ? unwrapped.idempotency_key.trim() : null);\n\nreturn [{\n  json: {\n    contract_version: contractVersion,\n    is_valid: isValid,\n    http_status: isValid ? 200 : 400,\n    payload: isValid ? payload : null,\n    correlation_id: corrId,\n    idempotency_key: idemKey,\n    outcome: isValid ? null : 'validation_error',\n    request_id: null,\n    request_number: null,\n    idempotent_replay: false,\n    error_code: isValid ? null : 'VALIDATION_ERROR',\n    retryable: false,\n    next_action: isValid ? null : 'ask_customer_clarification',\n    response: isValid ? null : {\n      contract_version: contractVersion,\n      ok: false,\n      outcome: 'validation_error',\n      http_status: 400,\n      correlation_id: corrId,\n      idempotency_key: idemKey,\n      request_id: null,\n      request_number: null,\n      idempotent_replay: false,\n      error_code: 'VALIDATION_ERROR',\n      retryable: false,\n      next_action: 'ask_customer_clarification',\n      error: {\n        code: 'VALIDATION_ERROR',\n        message_es: 'Error estructural en la solicitud: ' + errors.join(' ')\n      }\n    }\n  }\n}];"
+      },
       "id": "22a77a5f-0a95-47b9-9f11-a765334d6dbc",
       "name": "Validar Estructura Entrada",
       "type": "n8n-nodes-base.code",
@@ -25,20 +28,9 @@
       "position": [
         224,
         192
-      ],
-      "parameters": {
-        "jsCode": "const raw = $input.first().json || {};\nconst payload = (raw.body && typeof raw.body === 'object' && !Array.isArray(raw.body)) ? raw.body : raw;\n\nconst allowedKeys = new Set([\n  'correlation_id', 'idempotency_key', 'channel', 'dealer_code', 'service_type',\n  'message', 'customer', 'vehicle', 'vehicle_brought_by', 'relationship_type',\n  'is_primary_contact', 'valid_from', 'symptom_data', 'ai_triage',\n  'is_safety_critical', 'preferred_slot'\n]);\n\nconst errors = [];\nif (!payload || typeof payload !== 'object' || Array.isArray(payload)) {\n  errors.push('El payload debe ser un objeto JSON.');\n} else {\n  for (const k of Object.keys(payload)) {\n    if (!allowedKeys.has(k)) {\n      errors.push('Campo no permitido: ' + k + '.');\n    }\n  }\n  if (typeof payload.correlation_id !== 'string' || !/^[a-zA-Z0-9_-]{8,64}$/.test(payload.correlation_id.trim())) {\n    errors.push('correlation_id obligatorio (8-64 caracteres alfanuméricos, _ o -).');\n  }\n  if (typeof payload.idempotency_key !== 'string' || !/^[a-zA-Z0-9_:-]{8,128}$/.test(payload.idempotency_key.trim())) {\n    errors.push('idempotency_key obligatorio (8-128 caracteres).');\n  }\n  if (!['web', 'telegram'].includes(payload.channel)) {\n    errors.push('channel debe ser web o telegram.');\n  }\n  if (typeof payload.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(payload.dealer_code.trim())) {\n    errors.push('dealer_code obligatorio con formato SYN-000.');\n  }\n  if (payload.service_type !== undefined && !['preventive', 'corrective'].includes(payload.service_type)) {\n    errors.push('service_type debe ser preventive o corrective.');\n  }\n  if (typeof payload.message !== 'string' || payload.message.trim().length < 1 || payload.message.length > 1000) {\n    errors.push('message obligatorio (1-1000 caracteres).');\n  }\n  if (!payload.customer || typeof payload.customer !== 'object' || Array.isArray(payload.customer)) {\n    errors.push('customer obligatorio (objeto).');\n  }\n  if (!payload.vehicle || typeof payload.vehicle !== 'object' || Array.isArray(payload.vehicle)) {\n    errors.push('vehicle obligatorio (objeto).');\n  }\n}\n\nconst isValid = errors.length === 0;\nconst corrId = (payload && typeof payload.correlation_id === 'string') ? payload.correlation_id.trim() : null;\nconst idemKey = (payload && typeof payload.idempotency_key === 'string') ? payload.idempotency_key.trim() : null;\n\nreturn [{\n  json: {\n    is_valid: isValid,\n    http_status: isValid ? 200 : 400,\n    payload: isValid ? payload : null,\n    correlation_id: corrId,\n    idempotency_key: idemKey,\n    response: isValid ? null : {\n      ok: false,\n      http_status: 400,\n      correlation_id: corrId,\n      idempotency_key: idemKey,\n      error: {\n        code: 'VALIDATION_ERROR',\n        message_es: 'Error estructural en la solicitud: ' + errors.join(' ')\n      }\n    }\n  }\n}];"
-      }
+      ]
     },
     {
-      "id": "5993aa6d-cafd-40a2-ba52-982469ad250b",
-      "name": "If Entrada Estructuralmente Valida",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
-      "position": [
-        448,
-        192
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -61,9 +53,20 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "5993aa6d-cafd-40a2-ba52-982469ad250b",
+      "name": "If Entrada Estructuralmente Valida",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        192
+      ]
     },
     {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    contract_version: item.contract_version || '1.0',\n    correlation_id: item.correlation_id,\n    idempotency_key: item.idempotency_key,\n    rpc_body: {\n      p_payload: item.payload\n    }\n  }\n}];"
+      },
       "id": "e2c915c9-fa95-47a5-aeef-a7c076f69435",
       "name": "Preparar Payload RPC",
       "type": "n8n-nodes-base.code",
@@ -71,20 +74,9 @@
       "position": [
         672,
         96
-      ],
-      "parameters": {
-        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    correlation_id: item.correlation_id,\n    idempotency_key: item.idempotency_key,\n    rpc_body: {\n      p_payload: item.payload\n    }\n  }\n}];"
-      }
+      ]
     },
     {
-      "id": "ff9f6f4d-9cce-442a-a4c4-fe7ad9c20f81",
-      "name": "Invocar RPC create_service_request",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        896,
-        96
-      ],
       "parameters": {
         "method": "POST",
         "url": "http://supabase_kong_mazda-posventa-agent:8000/rest/v1/rpc/create_service_request",
@@ -94,18 +86,29 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.rpc_body) }}",
         "options": {
-          "timeout": 5000,
           "response": {
             "response": {
               "fullResponse": true,
               "neverError": true
             }
-          }
+          },
+          "timeout": 5000
         }
       },
+      "id": "ff9f6f4d-9cce-442a-a4c4-fe7ad9c20f81",
+      "name": "Invocar RPC create_service_request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        96
+      ],
       "onError": "continueErrorOutput"
     },
     {
+      "parameters": {
+        "jsCode": "const meta = $('Preparar Payload RPC').first().json;\nconst raw = $input.first().json || {};\nconst transportStatus = Number(raw.statusCode || 500);\nconst body = (raw.body && typeof raw.body === 'object') ? raw.body : {};\n\nlet httpStatus = Number(body.http_status || transportStatus || 500);\nif (transportStatus >= 500 && !body.http_status) {\n  httpStatus = 502;\n}\n\nconst ok = body.ok === true && (httpStatus === 200 || httpStatus === 201);\nconst errorCode = ok ? null : ((body.error && body.error.code) || (httpStatus >= 500 ? 'UPSTREAM_ERROR' : 'RPC_ERROR'));\nconst internalStatus = body.data && body.data.internal_status;\nlet outcome = 'internal_error';\nlet retryable = false;\nlet nextAction = 'escalate_to_advisor';\n\nif (ok) {\n  outcome = internalStatus === 'confirmed' ? 'confirmed' : 'pending_human_review';\n  nextAction = outcome === 'confirmed' ? 'inform_customer_confirmed' : 'escalate_to_advisor';\n} else if (httpStatus === 400 || httpStatus === 422) {\n  outcome = 'validation_error';\n  nextAction = 'ask_customer_clarification';\n} else if (httpStatus === 404) {\n  outcome = 'resource_not_found';\n  nextAction = 'ask_customer_clarification';\n} else if (httpStatus === 409) {\n  outcome = 'conflict';\n  nextAction = errorCode === 'PHONE_ALREADY_REGISTERED' ? 'request_human_verification' : 'inform_conflict';\n} else if (httpStatus === 429 || httpStatus === 503) {\n  outcome = 'upstream_unavailable';\n  retryable = true;\n  nextAction = 'retry_with_same_key_or_escalate';\n}\n\nconst requestId = (body.data && body.data.request_id) || null;\nconst requestNumber = (body.data && body.data.request_number) || null;\nconst idempotentReplay = Boolean(body.idempotent_replay);\n\nconst response = ok ? {\n  ...body,\n  contract_version: meta.contract_version || '1.0',\n  outcome,\n  request_id: requestId,\n  request_number: requestNumber,\n  error_code: null,\n  retryable: false,\n  next_action: nextAction\n} : {\n  contract_version: meta.contract_version || '1.0',\n  ok: false,\n  outcome,\n  http_status: httpStatus,\n  correlation_id: body.correlation_id || meta.correlation_id,\n  idempotency_key: body.idempotency_key || meta.idempotency_key,\n  request_id: null,\n  request_number: null,\n  idempotent_replay: false,\n  error_code: errorCode,\n  retryable,\n  next_action: nextAction,\n  error: {\n    code: errorCode,\n    message_es: (body.error && body.error.message_es) || 'Error controlado al persistir la solicitud.'\n  }\n};\n\nreturn [{\n  json: {\n    contract_version: meta.contract_version || '1.0',\n    correlation_id: response.correlation_id || meta.correlation_id,\n    idempotency_key: response.idempotency_key || meta.idempotency_key,\n    ok,\n    outcome,\n    http_status: httpStatus,\n    request_id: requestId,\n    request_number: requestNumber,\n    idempotent_replay: idempotentReplay,\n    error_code: errorCode,\n    retryable,\n    next_action: nextAction,\n    response,\n    audit_meta: {\n      correlation_id: response.correlation_id || meta.correlation_id,\n      idempotency_key: response.idempotency_key || meta.idempotency_key,\n      http_status: httpStatus,\n      ok,\n      idempotent_replay: idempotentReplay,\n      request_id: requestId,\n      error_code: errorCode\n    }\n  }\n}];"
+      },
       "id": "9a6d48d2-8837-485a-a4bf-8eab7804ab54",
       "name": "Interpretar Respuesta RPC",
       "type": "n8n-nodes-base.code",
@@ -113,12 +116,12 @@
       "position": [
         1120,
         0
-      ],
-      "parameters": {
-        "jsCode": "const meta = $('Preparar Payload RPC').first().json;\nconst raw = $input.first().json || {};\nconst transportStatus = Number(raw.statusCode || 500);\nconst body = (raw.body && typeof raw.body === 'object') ? raw.body : {};\n\nlet httpStatus = Number(body.http_status || transportStatus || 500);\nif (transportStatus >= 500 && !body.http_status) {\n  httpStatus = 502;\n}\n\nconst ok = body.ok === true && (httpStatus === 200 || httpStatus === 201);\nconst response = ok ? body : {\n  ok: false,\n  http_status: httpStatus,\n  correlation_id: body.correlation_id || meta.correlation_id,\n  idempotency_key: body.idempotency_key || meta.idempotency_key,\n  error: {\n    code: (body.error && body.error.code) || (httpStatus >= 500 ? 'UPSTREAM_ERROR' : 'RPC_ERROR'),\n    message_es: (body.error && body.error.message_es) || 'Error controlado al persistir la solicitud.'\n  }\n};\n\nreturn [{\n  json: {\n    http_status: httpStatus,\n    response,\n    audit_meta: {\n      correlation_id: response.correlation_id || meta.correlation_id,\n      idempotency_key: response.idempotency_key || meta.idempotency_key,\n      http_status: httpStatus,\n      ok,\n      idempotent_replay: Boolean(body.idempotent_replay),\n      request_id: (body.data && body.data.request_id) || null,\n      error_code: (response.error && response.error.code) || null\n    }\n  }\n}];"
-      }
+      ]
     },
     {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst meta = item.audit_meta || {};\n// Registro sanitizado sin teléfonos, correos, nombres ni síntomas.\nreturn [{\n  json: {\n    contract_version: item.contract_version || '1.0',\n    correlation_id: meta.correlation_id || item.correlation_id || null,\n    idempotency_key: meta.idempotency_key || item.idempotency_key || null,\n    ok: Boolean(item.ok),\n    outcome: item.outcome || null,\n    http_status: item.http_status,\n    request_id: item.request_id || null,\n    request_number: item.request_number || null,\n    idempotent_replay: Boolean(item.idempotent_replay),\n    error_code: item.error_code || null,\n    retryable: Boolean(item.retryable),\n    next_action: item.next_action || null,\n    response: item.response,\n    sanitized_log: {\n      timestamp: new Date().toISOString(),\n      component: 'n8n_request_persistence_dev',\n      correlation_id: meta.correlation_id || null,\n      idempotency_key: meta.idempotency_key || null,\n      http_status: item.http_status,\n      ok: Boolean(meta.ok),\n      idempotent_replay: Boolean(meta.idempotent_replay),\n      request_id: meta.request_id || null,\n      error_code: meta.error_code || null\n    }\n  }\n}];"
+      },
       "id": "15968780-aca3-4012-9060-673db9c16fb8",
       "name": "Registrar Evento Controlado",
       "type": "n8n-nodes-base.code",
@@ -126,12 +129,16 @@
       "position": [
         1344,
         96
-      ],
-      "parameters": {
-        "jsCode": "const item = $input.first().json;\nconst meta = item.audit_meta || {};\n// Registro sanitizado sin teléfonos, correos, nombres ni síntomas.\nreturn [{\n  json: {\n    http_status: item.http_status,\n    response: item.response,\n    sanitized_log: {\n      timestamp: new Date().toISOString(),\n      component: 'n8n_request_persistence_dev',\n      correlation_id: meta.correlation_id || null,\n      idempotency_key: meta.idempotency_key || null,\n      http_status: item.http_status,\n      ok: Boolean(meta.ok),\n      idempotent_replay: Boolean(meta.idempotent_replay),\n      request_id: meta.request_id || null,\n      error_code: meta.error_code || null\n    }\n  }\n}];"
-      }
+      ]
     },
     {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.http_status }}"
+        }
+      },
       "id": "0454c658-0cd7-4be7-a5e9-503e0004cba9",
       "name": "Responder al Solicitante",
       "type": "n8n-nodes-base.respondToWebhook",
@@ -139,16 +146,12 @@
       "position": [
         1568,
         96
-      ],
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify($json.response) }}",
-        "options": {
-          "responseCode": "={{ $json.http_status }}"
-        }
-      }
+      ]
     },
     {
+      "parameters": {
+        "jsCode": "const meta = $('Preparar Payload RPC').first().json;\nconst errObj = $input.first().json || {};\nconst err = errObj.error !== undefined ? errObj.error : errObj;\nconst msg = (typeof err === 'string' ? err : String((err && (err.message || err.description)) || '')).toLowerCase();\n\nconst isMissingCred = msg.includes('credentials not found') || (msg.includes('credential') && msg.includes('not found'));\nconst httpStatus = 503;\nconst code = isMissingCred ? 'AUTH_CREDENTIAL_MISSING' : 'UPSTREAM_UNAVAILABLE';\nconst outcome = isMissingCred ? 'internal_error' : 'upstream_unavailable';\nconst retryable = !isMissingCred;\nconst nextAction = isMissingCred ? 'escalate_to_advisor' : 'retry_with_same_key_or_escalate';\nconst messageEs = isMissingCred\n  ? 'Credencial de persistencia local no configurada o no asignada en n8n.'\n  : 'Supabase local no respondió o excedió el tiempo de espera; reintenta con la misma idempotency_key.';\n\nconst response = {\n  contract_version: meta.contract_version || '1.0',\n  ok: false,\n  outcome,\n  http_status: httpStatus,\n  correlation_id: meta.correlation_id,\n  idempotency_key: meta.idempotency_key,\n  request_id: null,\n  request_number: null,\n  idempotent_replay: false,\n  error_code: code,\n  retryable,\n  next_action: nextAction,\n  error: {\n    code,\n    retryable,\n    message_es: messageEs\n  }\n};\n\nreturn [{\n  json: {\n    contract_version: meta.contract_version || '1.0',\n    correlation_id: meta.correlation_id,\n    idempotency_key: meta.idempotency_key,\n    ok: false,\n    outcome,\n    http_status: httpStatus,\n    request_id: null,\n    request_number: null,\n    idempotent_replay: false,\n    error_code: code,\n    retryable,\n    next_action: nextAction,\n    response,\n    audit_meta: {\n      correlation_id: meta.correlation_id,\n      idempotency_key: meta.idempotency_key,\n      http_status: httpStatus,\n      ok: false,\n      idempotent_replay: false,\n      request_id: null,\n      error_code: code\n    }\n  }\n}];"
+      },
       "id": "9e85d537-579e-41f0-9ff7-fb564b4cacd9",
       "name": "Manejar Error Conexion o Timeout",
       "type": "n8n-nodes-base.code",
@@ -156,12 +159,16 @@
       "position": [
         1120,
         192
-      ],
-      "parameters": {
-        "jsCode": "const meta = $('Preparar Payload RPC').first().json;\nconst errObj = $input.first().json || {};\nconst err = errObj.error !== undefined ? errObj.error : errObj;\nconst msg = (typeof err === 'string' ? err : String((err && (err.message || err.description)) || '')).toLowerCase();\n\nconst isMissingCred = msg.includes('credentials not found') || (msg.includes('credential') && msg.includes('not found'));\nconst httpStatus = 503;\nconst code = isMissingCred ? 'AUTH_CREDENTIAL_MISSING' : 'UPSTREAM_UNAVAILABLE';\nconst messageEs = isMissingCred\n  ? 'Credencial de persistencia local no configurada o no asignada en n8n.'\n  : 'Supabase local no respondió o excedió el tiempo de espera; reintenta con la misma idempotency_key.';\n\nconst response = {\n  ok: false,\n  http_status: httpStatus,\n  correlation_id: meta.correlation_id,\n  idempotency_key: meta.idempotency_key,\n  error: {\n    code,\n    retryable: !isMissingCred,\n    message_es: messageEs\n  }\n};\n\nreturn [{\n  json: {\n    http_status: httpStatus,\n    response,\n    audit_meta: {\n      correlation_id: meta.correlation_id,\n      idempotency_key: meta.idempotency_key,\n      http_status: httpStatus,\n      ok: false,\n      idempotent_replay: false,\n      request_id: null,\n      error_code: code\n    }\n  }\n}];"
-      }
+      ]
     },
     {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
       "id": "96864f47-92a7-44a3-a25a-0fff2bf6b844",
       "name": "Responder Error Validacion",
       "type": "n8n-nodes-base.respondToWebhook",
@@ -169,12 +176,46 @@
       "position": [
         672,
         288
+      ]
+    },
+    {
+      "id": "exec-wf-trigger-persist",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        64
       ],
       "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify($json.response) }}",
-        "options": {
-          "responseCode": 400
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "contract_version",
+              "type": "string"
+            },
+            {
+              "name": "correlation_id",
+              "type": "string"
+            },
+            {
+              "name": "idempotency_key",
+              "type": "string"
+            },
+            {
+              "name": "operation",
+              "type": "string"
+            },
+            {
+              "name": "channel_context",
+              "type": "object"
+            },
+            {
+              "name": "payload",
+              "type": "object"
+            }
+          ]
         }
       }
     }
@@ -281,6 +322,17 @@
           }
         ]
       ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validar Estructura Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -289,7 +341,7 @@
   },
   "meta": {
     "sanitized_export": true,
-    "prototype_version": "request-persistence-dev-v1",
+    "prototype_version": "request-persistence-dev-subworkflow-v1",
     "manual_credential_required": {
       "node": "Invocar RPC create_service_request",
       "credential_type": "httpCustomAuth",

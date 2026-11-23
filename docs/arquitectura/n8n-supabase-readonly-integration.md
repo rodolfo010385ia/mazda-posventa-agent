@@ -1,6 +1,6 @@
 # Integración n8n–Supabase de Solo Lectura — `Mazda Posventa - Supabase Read Only DEV`
 
-> Prototipo académico con datos 100% sintéticos. Workflow independiente (`active: false`) ejecutado en **n8n local (`2.47.5`)** que consulta el proyecto **Supabase remoto mediante HTTPS** en el destino fijo `https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1` (sin utilizar el gateway Docker local). Disparado exclusivamente mediante **`Manual Trigger`** (sin webhook expuesto), exclusivamente de lectura (`HTTP GET`), bajo RLS por concesionaria, con clave pública + JWT de sesión del asesor sintético y **sin `service_role`**.
+> Prototipo académico con datos 100% sintéticos. Workflow independiente (`DpTKZWpjuEOapw1u`, `active: false`, `11` nodos) ejecutado en **n8n local (`2.47.5`)**, con disparadores `Manual Trigger` y `Execute Workflow Trigger` (`Envelope V1`), exclusivamente de lectura (`HTTP GET`) y **sin `service_role`**. En la iteración de preparación DEV (`feat/n8n-request-persistence`) su destino fijo se alineó al entorno **Supabase local** (`http://supabase_kong_mazda-posventa-agent:8000/rest/v1`) para coherencia con `007` y `create_service_request` (la credencial local de asesor de solo lectura está pendiente de alta manual; la credencial anterior `CrS13gCDuYhQQVnj` corresponde al proyecto remoto HTTPS).
 
 ## 1. Fundamento verificado en migraciones Supabase (`001`–`004`)
 

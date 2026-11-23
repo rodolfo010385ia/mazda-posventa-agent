@@ -1,6 +1,6 @@
 # Workflow Independiente de Persistencia en n8n DEV — `Mazda Posventa - Request Persistence DEV`
 
-> Prototipo académico con datos 100% sintéticos. Workflow independiente (`ebP8p6MfX7NmVlef`, `active: false`), sin modificar `0Vb7ADxHr6UglI59` ni `DpTKZWpjuEOapw1u`.
+> Prototipo académico con datos 100% sintéticos. Workflow independiente (`ebP8p6MfX7NmVlef`, `active: false`, `11` nodos), sin modificar `0Vb7ADxHr6UglI59` ni `DpTKZWpjuEOapw1u`. Acepta tanto `Webhook Solicitud Persistencia` (`POST`) como `Execute Workflow Trigger` (`Envelope V1` / `Response V1`).
 
 ## 1. Arquitectura y nodos (`n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json`)
 
