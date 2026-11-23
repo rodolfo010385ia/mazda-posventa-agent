@@ -3,20 +3,20 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `003c6737d3122c9c425ecfd05d4fe7d46fb355d2` (`fix: mejorar idempotencia y paginacion del historial de aprobaciones`, TAREA 8.6.6).
-- **Estado de `HEAD`:** diseño e implementación del servidor local integrado (`scripts/dev_panel_server.py`, `python/test_dev_panel_server.py` `11/11 PASS`) y ruta `/api/v1/approval` en `frontend/js/config.js` (`TAREA 8.6.7` + `8.6.8`) pendientes de commit junto con documentación; hallazgos aún pendientes: `B-03` (`sessionStorage`) y activación temporal controlada de Workflow `02` para pruebas en vivo desde navegador; sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
+- **Commit:** `0214bf2e9a5e78f31f255129dafffdb20cc17fc0` (`feat: agregar proxy local para panel asesor`, TAREA 8.6.9).
+- **Estado de `HEAD`:** **TAREA 8.6.10 terminada** (integración E2E controlada en navegador `INT-01`..`INT-11` `PASS`, Workflow `02` y los otros 3 workflows confirmados en `active: false`); hallazgo aún pendiente: `B-03` (`access_token` en `sessionStorage`); las notificaciones de confirmación al cliente (`notify_customer_confirmation`) aún no están implementadas ni probadas; sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
 
 ## Trabajo terminado en esta unidad
 
 - Migraciones `005`–`009` aplicadas y validadas localmente (`pgTAP` `146/146 PASS` en etapa 8.4).
-- **TAREA 8.6.1 completada localmente (Panel del Asesor v1):** implementado [`frontend/`](../frontend/index.html) en HTML/CSS/JS modular sin secretos ni `service_role`, documentado en [`docs/arquitectura/panel-asesor-v1.md`](arquitectura/panel-asesor-v1.md) y validado en Chrome real contra Supabase Auth y REST local bajo RLS (`7/7` pasos de navegador `PASS`, `0` secretos en `frontend/`).
+- **Panel del Asesor v1 + proxy local + E2E (`TAREAS 8.6.1`–`8.6.10`):** frontend modular, mejoras `B-01`/`B-02`, servidor/proxy local `scripts/dev_panel_server.py` (`11/11` pruebas Python `PASS`) y validación E2E en Chrome real (`INT-01`..`INT-11` `PASS` para `200`, `409`, `503`, reintento con misma `idempotency_key` y aislamiento RLS).
 
 ## Siguiente tarea autorizable
 
-**Habilitar prueba controlada extremo-a-extremo del Panel del Asesor con Workflow 02 (CORS / activación controlada) y consolidar commit local**
+**Diseño de notificaciones controladas al cliente (`notify_customer_confirmation`) — sujeto a autorización independiente**
 
-1. Revisar `git diff` y crear commit local en `feat/n8n-request-persistence` para `frontend/`, `docs/arquitectura/panel-asesor-v1.md`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`.
-2. Evaluar CORS local en n8n y activación controlada de Workflow `02` (o proxy local de desarrollo) para probar decisiones `200`/`409` desde el navegador, o conectar el flujo de notificación controlada (`notify_customer_confirmation`).
+1. Diseñar el flujo controlado de notificación al cliente únicamente cuando `notify_customer_confirmation === true` (sin activar integraciones externas ni enviar mensajes reales hasta contar con autorización).
+2. Evaluar y autorizar posteriormente `push` / Pull Request de `feat/n8n-request-persistence` hacia `main`.
 
 ## Pendiente / Bloqueado
 

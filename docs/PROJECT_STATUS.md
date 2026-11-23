@@ -370,6 +370,19 @@ Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo tempor
   - Creado [`scripts/dev_panel_server.py`](../scripts/dev_panel_server.py) (Python `stdlib`, enlace exclusivo `127.0.0.1:4173`, destino local fijo `http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval`, límite `32 KiB`, timeout `8 s`, sin reintentos automáticos, sin `service_role`, sin tokens en logs ni disco) y actualizado [`frontend/js/config.js`](../frontend/js/config.js) a `/api/v1/approval`.
   - Pruebas automatizadas en [`python/test_dev_panel_server.py`](../python/test_dev_panel_server.py): `11/11 PASS` con upstream local simulado (estáticos `frontend/`, método `405`, rutas `404`, destinos externos `400`, JWT ausente `401`, cuerpo > límite `413`, preservación de `200`/`409` y JWT/`idempotency_key`/`correlation_id`, timeout `503`, `ECONNREFUSED` `503`).
   - Pendiente: activación temporal controlada de Workflow `02` para pruebas extremo-a-extremo desde el navegador (`200`/`409`).
+- **Pruebas controladas de integración desde navegador (`TAREA 8.6.10`, prototipo académico con datos sintéticos, no operación real):**
+  - Ventana de activación controlada de Workflow `02` (`SHoMcRAQzd7H16ZX`): activado a `2026-11-23T06:43:39Z` y desactivado a `2026-11-23T06:51:36Z`; estado inicial y final de los 4 workflows confirmado en `active: false` (`SHoMcRAQzd7H16ZX`, `0Vb7ADxHr6UglI59`, `DpTKZWpjuEOapw1u`, `ebP8p6MfX7NmVlef`).
+  - **Observado en navegador (`Chrome → scripts/dev_panel_server.py → Workflow 02 → Supabase local`):**
+    - `INT-01`..`INT-03` y `INT-11`: carga HTTP `200`, login Supabase Auth (`200`), lectura RLS (`REQ-T8610-A/B/D` de `SYN-064` visibles; `REQ-T8610-C65` de `SYN-065` oculta).
+    - `INT-04` (`REQ-T8610-A`): `approve` desde Chrome → HTTP `200`, `"Cita confirmada: código CONF-SYN064-59C53B7B."`.
+    - `INT-05` (`REQ-T8610-B`): tras transición concurrente a `rejected` en BD, `approve` desde Chrome → HTTP `409 STATE_CONFLICT`.
+    - `INT-06` (`REQ-T8610-D`, simulación `503`): se ejecutó una instancia temporal de `dev_panel_server.py` con `N8N_APPROVAL_TARGET=http://127.0.0.1:59999/webhook/v1/mazda-posventa/approval` (puerto local cerrado, sin modificar archivos del repo ni detener `n8n`/Supabase); `dev_panel_server.py` respondió HTTP `503 UPSTREAM_UNAVAILABLE` (`retryable: true`). En Chrome se verificó que el payload conservó `idempotency_key: ui:86100000:approve:mwswmf5a:rxs78q7t`; luego se detuvo esa instancia y se restauró `dev_panel_server.py` con su destino por defecto (`127.0.0.1:5678`). *(Limitación: simula falla de conexión proxy → n8n, no caída interna de PostgreSQL.)*
+    - `INT-07` (`REQ-T8610-D`): reintento desde Chrome sin recargar → envió la misma `idempotency_key` (`ui:86100000:approve:mwswmf5a:rxs78q7t`) y obtuvo HTTP `200` (`CONF-SYN064-FB0669C7`).
+  - **Verificado vía script contra proxy `4173` y consultas directas en PostgreSQL local:**
+    - `INT-07b`: replay idempotente con misma `idempotency_key` → HTTP `200`, `idempotent_replay: true`, `notify: false`.
+    - `INT-08`: misma `idempotency_key` con observaciones distintas → HTTP `409 IDEMPOTENCY_CONFLICT`.
+    - `INT-09`/`INT-10`: estados finales `REQ-T8610-A` (`confirmed`), `REQ-T8610-B` (`rejected`), `REQ-T8610-D` (`confirmed`), `REQ-T8610-C65` (`pending_approval`); exactamente `2` citas y `2` eventos en `approval_events` (`0` duplicados, `reserved_count = 1` en cada uno de los `2` slots reservados).
+  - Los datos sintéticos `T8610` permanecen en Supabase local como evidencia de QA; `scripts/dev_panel_server.py` quedó detenido; riesgo `B-03` (`access_token` en `sessionStorage`) permanece pendiente.
 
 ### 2026-11-20 — Cierre de pruebas de aislamiento Supabase
 
