@@ -1,0 +1,11 @@
+{
+  "report_id": "vehicle-relationships-local-qa-2026-11-22",
+  "branch": "feat/n8n-request-persistence",
+  "base_sha": "8d4a940",
+  "migration": "supabase/migrations/20261122000500_vehicle_customer_relationships.sql",
+  "summary": {
+    "python_unittest": { "total": 23, "passed": 23, "failed": 0 },
+    "local_pgtap": { "files": 2, "assertions_total": 64, "passed": 64, "failed": 0 },
+    "remote_supabase": { "status": "BLOCKED", "reason": "No se ejecutan migraciones ni escrituras remotas sin autorización explícita" }
+  }
+}

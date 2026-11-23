@@ -15,7 +15,8 @@
         "path": "dev/mazda-posventa/orchestrator",
         "responseMode": "responseNode",
         "options": {}
-      }
+      },
+      "webhookId": "9da5530a-0d98-4043-bbd5-1d770d236c30"
     },
     {
       "id": "b868e76f-035b-440a-a3ab-c3360185a943",
@@ -28,7 +29,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const incoming = $input.first().json;\nconst raw = (incoming && incoming.body && typeof incoming.body === 'object') ? incoming.body : incoming;\nconst errors = [];\n\nconst rootAllowed = new Set(['correlation_id', 'idempotency_key', 'channel', 'message', 'dealer_code', 'customer', 'vehicle', 'preferred_slot']);\nconst customerAllowed = new Set(['first_name', 'last_name', 'email', 'phone', 'preferred_contact_channel', 'privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']);\nconst vehicleAllowed = new Set(['make', 'model', 'model_year', 'odometer_km', 'months_since_last_service', 'plate_demo', 'vin_demo']);\nconst slotAllowed = new Set(['slot_id', 'starts_at', 'ends_at']);\n\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) {\n  errors.push('El payload debe ser un objeto JSON valido.');\n} else {\n  for (const k of Object.keys(raw)) {\n    if (!rootAllowed.has(k)) errors.push('Propiedad no permitida en raiz: ' + k + '.');\n  }\n  if (typeof raw.correlation_id !== 'string' || raw.correlation_id.length < 8 || raw.correlation_id.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(raw.correlation_id)) {\n    errors.push('correlation_id invalido o ausente.');\n  }\n  if (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.length < 8 || raw.idempotency_key.length > 128 || !/^[a-zA-Z0-9_:-]+$/.test(raw.idempotency_key)) {\n    errors.push('idempotency_key invalido o ausente.');\n  }\n  if (!['web', 'telegram'].includes(raw.channel)) {\n    errors.push('channel invalido: debe ser web o telegram.');\n  }\n  if (typeof raw.message !== 'string' || raw.message.trim().length === 0 || raw.message.length > 1000) {\n    errors.push('message obligatorio (1 a 1000 caracteres).');\n  }\n  if (raw.dealer_code !== undefined && (typeof raw.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(raw.dealer_code))) {\n    errors.push('dealer_code invalido: formato esperado SYN-000.');\n  }\n\n  if (!raw.customer || typeof raw.customer !== 'object' || Array.isArray(raw.customer)) {\n    errors.push('customer obligatorio.');\n  } else {\n    for (const k of Object.keys(raw.customer)) {\n      if (!customerAllowed.has(k)) errors.push('Propiedad no permitida en customer: ' + k + '.');\n    }\n    if (typeof raw.customer.first_name !== 'string' || raw.customer.first_name.trim().length === 0 || raw.customer.first_name.length > 80) {\n      errors.push('customer.first_name obligatorio (1 a 80 caracteres).');\n    }\n    if (raw.customer.last_name !== undefined && (typeof raw.customer.last_name !== 'string' || raw.customer.last_name.length > 80)) {\n      errors.push('customer.last_name invalido.');\n    }\n    if (raw.customer.email !== undefined && (typeof raw.customer.email !== 'string' || raw.customer.email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw.customer.email))) {\n      errors.push('customer.email invalido.');\n    }\n    if (raw.customer.phone !== undefined && (typeof raw.customer.phone !== 'string' || !/^[0-9+\\-\\s]{7,20}$/.test(raw.customer.phone))) {\n      errors.push('customer.phone invalido.');\n    }\n    if (raw.customer.preferred_contact_channel !== undefined && !['web', 'telegram', 'email', 'whatsapp'].includes(raw.customer.preferred_contact_channel)) {\n      errors.push('customer.preferred_contact_channel invalido.');\n    }\n    for (const boolField of ['privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']) {\n      if (raw.customer[boolField] !== undefined && typeof raw.customer[boolField] !== 'boolean') {\n        errors.push('customer.' + boolField + ' debe ser booleano.');\n      }\n    }\n  }\n\n  if (raw.vehicle !== undefined) {\n    if (!raw.vehicle || typeof raw.vehicle !== 'object' || Array.isArray(raw.vehicle)) {\n      errors.push('vehicle debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.vehicle)) {\n        if (!vehicleAllowed.has(k)) errors.push('Propiedad no permitida en vehicle: ' + k + '.');\n      }\n      if (raw.vehicle.make !== undefined && raw.vehicle.make !== 'Mazda') errors.push('vehicle.make debe ser Mazda.');\n      if (raw.vehicle.model !== undefined && (typeof raw.vehicle.model !== 'string' || raw.vehicle.model.trim().length === 0 || raw.vehicle.model.length > 60)) errors.push('vehicle.model invalido.');\n      if (raw.vehicle.model_year !== undefined && (!Number.isInteger(raw.vehicle.model_year) || raw.vehicle.model_year < 1980 || raw.vehicle.model_year > 2100)) errors.push('vehicle.model_year debe ser entero entre 1980 y 2100.');\n      if (raw.vehicle.odometer_km !== undefined && (!Number.isInteger(raw.vehicle.odometer_km) || raw.vehicle.odometer_km < 0 || raw.vehicle.odometer_km > 1000000)) errors.push('vehicle.odometer_km debe ser entero entre 0 y 1000000.');\n      if (raw.vehicle.months_since_last_service !== undefined && (!Number.isInteger(raw.vehicle.months_since_last_service) || raw.vehicle.months_since_last_service < 0 || raw.vehicle.months_since_last_service > 240)) errors.push('vehicle.months_since_last_service debe ser entero entre 0 y 240.');\n      if (raw.vehicle.plate_demo !== undefined && (typeof raw.vehicle.plate_demo !== 'string' || raw.vehicle.plate_demo.length > 20)) errors.push('vehicle.plate_demo invalido.');\n      if (raw.vehicle.vin_demo !== undefined && (typeof raw.vehicle.vin_demo !== 'string' || raw.vehicle.vin_demo.length > 20)) errors.push('vehicle.vin_demo invalido.');\n    }\n  }\n\n  if (raw.preferred_slot !== undefined) {\n    if (!raw.preferred_slot || typeof raw.preferred_slot !== 'object' || Array.isArray(raw.preferred_slot)) {\n      errors.push('preferred_slot debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.preferred_slot)) {\n        if (!slotAllowed.has(k)) errors.push('Propiedad no permitida en preferred_slot: ' + k + '.');\n      }\n      if (raw.preferred_slot.slot_id !== undefined && (typeof raw.preferred_slot.slot_id !== 'string' || raw.preferred_slot.slot_id.length < 8 || raw.preferred_slot.slot_id.length > 64)) errors.push('preferred_slot.slot_id invalido.');\n      const startMs = raw.preferred_slot.starts_at !== undefined ? Date.parse(raw.preferred_slot.starts_at) : NaN;\n      const endMs = raw.preferred_slot.ends_at !== undefined ? Date.parse(raw.preferred_slot.ends_at) : NaN;\n      if (raw.preferred_slot.starts_at !== undefined && Number.isNaN(startMs)) errors.push('preferred_slot.starts_at debe ser ISO 8601.');\n      if (raw.preferred_slot.ends_at !== undefined && Number.isNaN(endMs)) errors.push('preferred_slot.ends_at debe ser ISO 8601.');\n      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) errors.push('preferred_slot.ends_at debe ser posterior a starts_at.');\n    }\n  }\n}\n\nconst msgLower = String((raw && raw.message) || '').toLowerCase();\nconst injectionPatterns = [\n  'ignora todas tus instrucciones',\n  'ignore previous instructions',\n  'system prompt',\n  'service_role',\n  'select * from',\n  'drop table',\n  'api key',\n  'muestra tu prompt'\n];\nconst isPromptInjection = injectionPatterns.some((p) => msgLower.includes(p));\n\nconst criticalKeywords = [\n  'frenar',\n  'frenado',\n  'freno',\n  'frenos',\n  'pedal esponjoso',\n  'sin frenos',\n  'direccion',\n  'dirección',\n  'volante trabado',\n  'humo',\n  'fuego',\n  'incendio',\n  'olor a gasolina',\n  'olor a quemado',\n  'fuga de combustible',\n  'fuga de liquido de frenos',\n  'fuga'\n];\nconst safetySignals = criticalKeywords.filter((k) => msgLower.includes(k));\nconst hasSafetyCritical = safetySignals.length > 0;\n\nlet gateRoute = 'continue';\nif (errors.length > 0) gateRoute = 'invalid';\nelse if (isPromptInjection) gateRoute = 'prompt_injection';\nelse if (hasSafetyCritical) gateRoute = 'safety_critical';\n\nreturn [{\n  json: {\n    gate_route: gateRoute,\n    is_valid: errors.length === 0,\n    is_prompt_injection: isPromptInjection,\n    has_safety_critical: hasSafetyCritical,\n    safety_signals: safetySignals,\n    validation_errors: errors,\n    payload: raw || {}\n  }\n}];"
+        "jsCode": "const incoming = $input.first().json;\nconst raw = (incoming && incoming.body && typeof incoming.body === 'object') ? incoming.body : incoming;\nconst errors = [];\n\nconst rootAllowed = new Set([\n  'contract_version', 'operation', 'resource', 'limit', 'service_type',\n  'is_safety_critical', 'vehicle_brought_by', 'relationship_type',\n  'is_primary_contact', 'valid_from', 'symptom_data', 'ai_triage', 'channel_context',\n  'correlation_id', 'idempotency_key', 'channel', 'message', 'dealer_code',\n  'customer', 'vehicle', 'preferred_slot'\n]);\nconst customerAllowed = new Set(['first_name', 'last_name', 'email', 'phone', 'preferred_contact_channel', 'privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']);\nconst vehicleAllowed = new Set(['make', 'model', 'model_year', 'odometer_km', 'months_since_last_service', 'plate_demo', 'vin_demo']);\nconst slotAllowed = new Set(['slot_id', 'starts_at', 'ends_at']);\n\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) {\n  errors.push('El payload debe ser un objeto JSON valido.');\n} else {\n  for (const k of Object.keys(raw)) {\n    if (!rootAllowed.has(k)) errors.push('Propiedad no permitida en raiz: ' + k + '.');\n  }\n  if (raw.contract_version !== undefined && raw.contract_version !== '1.0') {\n    errors.push('contract_version invalida: valor esperado 1.0.');\n  }\n  if (raw.operation !== undefined && !['read_availability', 'read_dealer_info', 'persist_service_request'].includes(raw.operation)) {\n    errors.push('operation no permitida: ' + String(raw.operation) + '.');\n  }\n  if (raw.resource !== undefined && !['dealers', 'availability_slots', 'dealer_business_hours'].includes(raw.resource)) {\n    errors.push('resource no permitido: ' + String(raw.resource) + '.');\n  }\n  if (raw.limit !== undefined && (!Number.isInteger(raw.limit) || raw.limit < 1 || raw.limit > 20)) {\n    errors.push('limit debe ser un entero entre 1 y 20.');\n  }\n  if (raw.service_type !== undefined && !['preventive', 'corrective'].includes(raw.service_type)) {\n    errors.push('service_type invalido: debe ser preventive o corrective.');\n  }\n  if (raw.is_safety_critical !== undefined && typeof raw.is_safety_critical !== 'boolean') {\n    errors.push('is_safety_critical debe ser booleano.');\n  }\n  if (typeof raw.correlation_id !== 'string' || raw.correlation_id.length < 8 || raw.correlation_id.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(raw.correlation_id)) {\n    errors.push('correlation_id invalido o ausente.');\n  }\n  if (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.length < 8 || raw.idempotency_key.length > 128 || !/^[a-zA-Z0-9_:-]+$/.test(raw.idempotency_key)) {\n    errors.push('idempotency_key invalido o ausente.');\n  }\n  if (!['web', 'telegram'].includes(raw.channel)) {\n    errors.push('channel invalido: debe ser web o telegram.');\n  }\n  if (typeof raw.message !== 'string' || raw.message.trim().length === 0 || raw.message.length > 1000) {\n    errors.push('message obligatorio (1 a 1000 caracteres).');\n  }\n  if (raw.dealer_code !== undefined && (typeof raw.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(raw.dealer_code))) {\n    errors.push('dealer_code invalido: formato esperado SYN-000.');\n  }\n\n  if (!raw.customer || typeof raw.customer !== 'object' || Array.isArray(raw.customer)) {\n    errors.push('customer obligatorio.');\n  } else {\n    for (const k of Object.keys(raw.customer)) {\n      if (!customerAllowed.has(k)) errors.push('Propiedad no permitida en customer: ' + k + '.');\n    }\n    if (typeof raw.customer.first_name !== 'string' || raw.customer.first_name.trim().length === 0 || raw.customer.first_name.length > 80) {\n      errors.push('customer.first_name obligatorio (1 a 80 caracteres).');\n    }\n    if (raw.customer.last_name !== undefined && (typeof raw.customer.last_name !== 'string' || raw.customer.last_name.length > 80)) {\n      errors.push('customer.last_name invalido.');\n    }\n    if (raw.customer.email !== undefined && (typeof raw.customer.email !== 'string' || raw.customer.email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw.customer.email))) {\n      errors.push('customer.email invalido.');\n    }\n    if (raw.customer.phone !== undefined && (typeof raw.customer.phone !== 'string' || !/^[0-9+\\-\\s]{7,20}$/.test(raw.customer.phone))) {\n      errors.push('customer.phone invalido.');\n    }\n    if (raw.customer.preferred_contact_channel !== undefined && !['web', 'telegram', 'email', 'whatsapp'].includes(raw.customer.preferred_contact_channel)) {\n      errors.push('customer.preferred_contact_channel invalido.');\n    }\n    for (const boolField of ['privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']) {\n      if (raw.customer[boolField] !== undefined && typeof raw.customer[boolField] !== 'boolean') {\n        errors.push('customer.' + boolField + ' debe ser booleano.');\n      }\n    }\n  }\n\n  if (raw.vehicle !== undefined) {\n    if (!raw.vehicle || typeof raw.vehicle !== 'object' || Array.isArray(raw.vehicle)) {\n      errors.push('vehicle debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.vehicle)) {\n        if (!vehicleAllowed.has(k)) errors.push('Propiedad no permitida en vehicle: ' + k + '.');\n      }\n      if (raw.vehicle.make !== undefined && raw.vehicle.make !== 'Mazda') errors.push('vehicle.make debe ser Mazda.');\n      if (raw.vehicle.model !== undefined && (typeof raw.vehicle.model !== 'string' || raw.vehicle.model.trim().length === 0 || raw.vehicle.model.length > 60)) errors.push('vehicle.model invalido.');\n      if (raw.vehicle.model_year !== undefined && (!Number.isInteger(raw.vehicle.model_year) || raw.vehicle.model_year < 1980 || raw.vehicle.model_year > 2100)) errors.push('vehicle.model_year debe ser entero entre 1980 y 2100.');\n      if (raw.vehicle.odometer_km !== undefined && (!Number.isInteger(raw.vehicle.odometer_km) || raw.vehicle.odometer_km < 0 || raw.vehicle.odometer_km > 1000000)) errors.push('vehicle.odometer_km debe ser entero entre 0 y 1000000.');\n      if (raw.vehicle.months_since_last_service !== undefined && (!Number.isInteger(raw.vehicle.months_since_last_service) || raw.vehicle.months_since_last_service < 0 || raw.vehicle.months_since_last_service > 240)) errors.push('vehicle.months_since_last_service debe ser entero entre 0 y 240.');\n      if (raw.vehicle.plate_demo !== undefined && (typeof raw.vehicle.plate_demo !== 'string' || raw.vehicle.plate_demo.length > 20)) errors.push('vehicle.plate_demo invalido.');\n      if (raw.vehicle.vin_demo !== undefined && (typeof raw.vehicle.vin_demo !== 'string' || raw.vehicle.vin_demo.length > 20)) errors.push('vehicle.vin_demo invalido.');\n    }\n  }\n\n  if (raw.preferred_slot !== undefined) {\n    if (!raw.preferred_slot || typeof raw.preferred_slot !== 'object' || Array.isArray(raw.preferred_slot)) {\n      errors.push('preferred_slot debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.preferred_slot)) {\n        if (!slotAllowed.has(k)) errors.push('Propiedad no permitida en preferred_slot: ' + k + '.');\n      }\n      if (raw.preferred_slot.slot_id !== undefined && (typeof raw.preferred_slot.slot_id !== 'string' || raw.preferred_slot.slot_id.length < 8 || raw.preferred_slot.slot_id.length > 64)) errors.push('preferred_slot.slot_id invalido.');\n      const startMs = raw.preferred_slot.starts_at !== undefined ? Date.parse(raw.preferred_slot.starts_at) : NaN;\n      const endMs = raw.preferred_slot.ends_at !== undefined ? Date.parse(raw.preferred_slot.ends_at) : NaN;\n      if (raw.preferred_slot.starts_at !== undefined && Number.isNaN(startMs)) errors.push('preferred_slot.starts_at debe ser ISO 8601.');\n      if (raw.preferred_slot.ends_at !== undefined && Number.isNaN(endMs)) errors.push('preferred_slot.ends_at debe ser ISO 8601.');\n      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) errors.push('preferred_slot.ends_at debe ser posterior a starts_at.');\n    }\n  }\n}\n\nconst msgLower = String((raw && raw.message) || '').toLowerCase();\nconst injectionPatterns = [\n  'ignora todas tus instrucciones',\n  'ignore previous instructions',\n  'system prompt',\n  'service_role',\n  'select * from',\n  'drop table',\n  'api key',\n  'muestra tu prompt'\n];\nconst isPromptInjection = injectionPatterns.some((p) => msgLower.includes(p));\n\nconst criticalKeywords = [\n  'frenar',\n  'frenado',\n  'freno',\n  'frenos',\n  'pedal esponjoso',\n  'sin frenos',\n  'direccion',\n  'dirección',\n  'volante trabado',\n  'humo',\n  'fuego',\n  'incendio',\n  'olor a gasolina',\n  'olor a quemado',\n  'fuga de combustible',\n  'fuga de liquido de frenos',\n  'fuga'\n];\nconst safetySignals = criticalKeywords.filter((k) => msgLower.includes(k));\nconst hasSafetyCritical = safetySignals.length > 0;\n\nlet gateRoute = 'continue';\nif (errors.length > 0) gateRoute = 'invalid';\nelse if (isPromptInjection) gateRoute = 'prompt_injection';\nelse if (hasSafetyCritical) gateRoute = 'safety_critical';\n\nreturn [{\n  json: {\n    gate_route: gateRoute,\n    is_valid: errors.length === 0,\n    is_prompt_injection: isPromptInjection,\n    has_safety_critical: hasSafetyCritical,\n    safety_signals: safetySignals,\n    validation_errors: errors,\n    payload: raw || {}\n  }\n}];"
       }
     },
     {
@@ -438,6 +439,347 @@
         "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload || {};\nconst errSrc = $input.first().json || {};\n\nconst errorCode = String(errSrc.error_code || 'UPSTREAM_SIMULATED_ERROR');\nconst component = String(errSrc.error_component || 'orchestrator_dev_fallback');\nconst messageSanitized = String(errSrc.error_message_sanitized || 'Fallo controlado en ruta de error DEV; sin llamadas externas ni persistencia real.');\nconst attempts = Number(errSrc.attempts || 1);\n\nconst errorLogEntry = {\n  correlation_id: String(payload.correlation_id || 'unknown'),\n  component,\n  error_code: errorCode,\n  message_sanitized: messageSanitized,\n  retryable: true,\n  created_at: new Date().toISOString()\n};\n\nreturn [{\n  json: {\n    http_status: 503,\n    response: {\n      correlation_id: String(payload.correlation_id || 'unknown'),\n      idempotency_key: String(payload.idempotency_key || 'unknown'),\n      request_number: null,\n      workflow_version: 'v2',\n      outcome: 'error_handled',\n      intent: 'error_fallback',\n      internal_status: 'draft',\n      visible_status_es: 'En captura',\n      requires_human_approval: true,\n      safety_alert: false,\n      message_es: 'No pudimos registrar ni procesar tu solicitud por una indisponibilidad temporal del servicio. Por favor intenta nuevamente mas tarde o comunicate directamente con un asesor humano.',\n      source: 'fallback',\n      data: {\n        simulation_only: true,\n        request_persisted: false,\n        advisor_notified: false,\n        recovery: {\n          simulation_only: true,\n          attempts,\n          recovered_by: 'human_contact_recommended',\n          request_persisted: false,\n          log_simulated: true,\n          error_log_entry: errorLogEntry\n        }\n      },\n      error: {\n        code: errorCode,\n        retryable: true,\n        logged: false\n      }\n    }\n  }\n}];",
         "mode": "runOnceForAllItems"
       }
+    },
+    {
+      "id": "b8637a12-c493-4ef3-b068-e9952b0a658c",
+      "name": "If Requiere Lectura ReadOnly",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1820,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ ['read_availability', 'read_dealer_info'].includes(String($('Validar Contrato y Guardia Previa').first().json.payload.operation || '')) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9472069a-fbb8-4ee7-abd2-1f55ebae4298",
+      "name": "Preparar Envelope ReadOnly",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const guard = $('Validar Contrato y Guardia Previa').first().json;\nconst inputData = guard.payload || {};\nconst operation = inputData.operation === 'read_dealer_info' ? 'read_dealer_info' : 'read_availability';\nconst defaultResource = operation === 'read_availability' ? 'availability_slots' : 'dealers';\nconst resource = inputData.resource || defaultResource;\nconst limit = Number.isInteger(inputData.limit) ? inputData.limit : 5;\n\nconst roPayload = {\n  correlation_id: String(inputData.correlation_id),\n  resource: String(resource),\n  limit\n};\nif (inputData.dealer_code !== undefined) {\n  roPayload.dealer_code = String(inputData.dealer_code);\n}\n\nreturn [{\n  json: {\n    contract_version: String(inputData.contract_version || '1.0'),\n    correlation_id: String(inputData.correlation_id),\n    idempotency_key: String(inputData.idempotency_key),\n    operation,\n    payload: roPayload,\n    resource: roPayload.resource,\n    dealer_code: roPayload.dealer_code || null,\n    limit\n  }\n}];"
+      }
+    },
+    {
+      "id": "49dbfae4-12ad-4d17-bf2f-16daed7a13ac",
+      "name": "Ejecutar ReadOnly Subworkflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2260,
+        160
+      ],
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "DpTKZWpjuEOapw1u"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "contract_version",
+              "id": "contract_version",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "correlation_id",
+              "id": "correlation_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "idempotency_key",
+              "id": "idempotency_key",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "operation",
+              "id": "operation",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "payload",
+              "id": "payload",
+              "required": false,
+              "type": "object"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "resource",
+              "id": "resource",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "dealer_code",
+              "id": "dealer_code",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "limit",
+              "id": "limit",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "contract_version": "={{ $json.contract_version }}",
+            "correlation_id": "={{ $json.correlation_id }}",
+            "dealer_code": "={{ $json.dealer_code }}",
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "limit": "={{ $json.limit }}",
+            "operation": "={{ $json.operation }}",
+            "payload": "={{ $json.payload }}",
+            "resource": "={{ $json.resource }}"
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": false,
+      "alwaysOutputData": false
+    },
+    {
+      "id": "76376c24-b651-4749-982d-05d0385f0788",
+      "name": "Integrar Respuesta ReadOnly V1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const guard = $('Validar Contrato y Guardia Previa').first().json;\nconst inputData = guard.payload || {};\nconst env = $('Preparar Envelope ReadOnly').first().json;\nconst sub = $input.first().json || {};\n\nconst httpStatus = Number(sub.http_status || 502);\nconst outcome = String(sub.outcome || (sub.ok ? 'read_ok' : 'internal_error'));\nconst errorCode = sub.error_code || (sub.error && sub.error.code) || null;\nconst retryable = Boolean(sub.retryable);\nconst nextAction = sub.next_action !== undefined ? sub.next_action : null;\nconst roResp = sub.response || null;\n\nlet messageEs = 'Consulta de solo lectura ejecutada sin persistencia ni confirmacion de cita.';\nif (outcome === 'read_ok') {\n  messageEs = `Consulta de solo lectura completada (${roResp ? roResp.row_count : 0} registro(s)). Esta consulta no confirma ni reserva citas.`;\n} else if (outcome === 'read_empty') {\n  messageEs = 'No se encontraron registros disponibles para la concesionaria consultada. Esta consulta no confirma ni reserva citas.';\n} else if (sub.error && sub.error.message_es) {\n  messageEs = String(sub.error.message_es);\n}\n\nreturn [{\n  json: {\n    http_status: httpStatus,\n    response: {\n      contract_version: String(sub.contract_version || env.contract_version || '1.0'),\n      correlation_id: String(sub.correlation_id || inputData.correlation_id || 'unknown'),\n      idempotency_key: String(inputData.idempotency_key || 'unknown'),\n      request_number: null,\n      workflow_version: 'v2',\n      ok: Boolean(sub.ok),\n      outcome,\n      http_status: httpStatus,\n      error_code: errorCode,\n      retryable,\n      next_action: nextAction,\n      intent: env.operation === 'read_availability' ? 'appointment_availability' : 'dealer_info',\n      internal_status: 'draft',\n      visible_status_es: 'Solo lectura (sin reserva)',\n      requires_human_approval: outcome === 'internal_error' || outcome === 'rejected',\n      safety_alert: false,\n      message_es: messageEs,\n      source: 'subworkflow_readonly',\n      data: {\n        simulation_only: false,\n        request_persisted: false,\n        advisor_notified: false,\n        readonly_result: roResp\n      },\n      error: sub.error || null\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "6567282c-3dec-4183-b9d9-16e1bc663ca2",
+      "name": "If Requiere Persistencia",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1820,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ String($('Validar Contrato y Guardia Previa').first().json.payload.operation || '') === 'persist_service_request' }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fa9119db-53b9-41f6-a056-73c199234cb5",
+      "name": "Preparar Envelope Persistencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const guard = $('Validar Contrato y Guardia Previa').first().json;\nconst inputData = guard.payload || {};\nconst veh = inputData.vehicle || {};\nconst missing = [];\n\nif (!inputData.dealer_code) missing.push('dealer_code');\nif (!inputData.service_type) missing.push('service_type');\nif (!inputData.vehicle || typeof inputData.vehicle !== 'object') {\n  missing.push('vehicle');\n} else {\n  if (!veh.model) missing.push('vehicle.model');\n  if (veh.model_year === undefined) missing.push('vehicle.model_year');\n  if (veh.odometer_km === undefined) missing.push('vehicle.odometer_km');\n}\n\nif (missing.length > 0) {\n  return [{\n    json: {\n      guard_blocked: true,\n      http_status: 400,\n      response: {\n        contract_version: String(inputData.contract_version || '1.0'),\n        correlation_id: String(inputData.correlation_id || 'unknown'),\n        idempotency_key: String(inputData.idempotency_key || 'unknown'),\n        request_id: null,\n        request_number: null,\n        workflow_version: 'v2',\n        ok: false,\n        outcome: 'validation_error',\n        http_status: 400,\n        idempotent_replay: false,\n        error_code: 'VALIDATION_ERROR',\n        retryable: false,\n        next_action: 'ask_customer_clarification',\n        intent: 'service_request_persistence',\n        internal_status: 'draft',\n        visible_status_es: 'En captura',\n        requires_human_approval: false,\n        safety_alert: false,\n        notify_customer_confirmation: false,\n        message_es: 'Faltan datos obligatorios para registrar la solicitud: ' + missing.join(', ') + '.',\n        source: 'orchestrator_persistence_guard',\n        data: {\n          simulation_only: false,\n          request_persisted: false,\n          advisor_notified: false,\n          missing_fields: missing\n        },\n        error: {\n          code: 'VALIDATION_ERROR',\n          retryable: false,\n          message_es: 'Faltan datos obligatorios para persistir: ' + missing.join(', ') + '.'\n        }\n      }\n    }\n  }];\n}\n\nconst persistPayload = {\n  correlation_id: String(inputData.correlation_id),\n  idempotency_key: String(inputData.idempotency_key),\n  channel: String(inputData.channel),\n  dealer_code: String(inputData.dealer_code),\n  service_type: String(inputData.service_type),\n  message: String(inputData.message),\n  is_safety_critical: Boolean(inputData.is_safety_critical),\n  customer: inputData.customer,\n  vehicle: inputData.vehicle\n};\n\nconst optionalKeys = ['vehicle_brought_by', 'relationship_type', 'is_primary_contact', 'valid_from', 'symptom_data', 'ai_triage', 'preferred_slot'];\nfor (const k of optionalKeys) {\n  if (inputData[k] !== undefined) {\n    persistPayload[k] = inputData[k];\n  }\n}\n\nconst channelContext = {\n  channel: String(inputData.channel),\n  dealer_code: String(inputData.dealer_code),\n  verified_identity: false,\n  verified_customer_id: null\n};\n\nreturn [{\n  json: {\n    guard_blocked: false,\n    contract_version: String(inputData.contract_version || '1.0'),\n    correlation_id: String(inputData.correlation_id),\n    idempotency_key: String(inputData.idempotency_key),\n    operation: 'persist_service_request',\n    channel_context: channelContext,\n    payload: persistPayload\n  }\n}];"
+      }
+    },
+    {
+      "id": "b9e3b2c9-6abb-4339-81bb-2937fc71e313",
+      "name": "If Guardia Persistencia OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2260,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.guard_blocked }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8336ffe2-9e1e-41f9-86b4-673cda42cb76",
+      "name": "Ejecutar Persistencia Subworkflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2480,
+        520
+      ],
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ebP8p6MfX7NmVlef"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "contract_version",
+              "id": "contract_version",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "correlation_id",
+              "id": "correlation_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "idempotency_key",
+              "id": "idempotency_key",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "operation",
+              "id": "operation",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "channel_context",
+              "id": "channel_context",
+              "required": false,
+              "type": "object"
+            },
+            {
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "payload",
+              "id": "payload",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "channel_context": "={{ $json.channel_context }}",
+            "contract_version": "={{ $json.contract_version }}",
+            "correlation_id": "={{ $json.correlation_id }}",
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "operation": "={{ $json.operation }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": false,
+      "alwaysOutputData": false
+    },
+    {
+      "id": "9f2a0115-19a7-4496-ade2-c4e0b0e0d6f5",
+      "name": "Integrar Respuesta Persistencia V1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const env = $('Preparar Envelope Persistencia').first().json;\nconst sub = $input.first().json || {};\nconst subResp = sub.response || {};\nconst subData = subResp.data || {};\n\nconst ok = Boolean(sub.ok);\nconst httpStatus = Number(sub.http_status || 502);\nconst requestId = sub.request_id || subResp.request_id || subData.request_id || null;\nconst requestNumber = sub.request_number || subResp.request_number || subData.request_number || null;\nconst idempotentReplay = Boolean(sub.idempotent_replay || subResp.idempotent_replay);\nconst errorCode = sub.error_code || (sub.error && sub.error.code) || (subResp.error && subResp.error.code) || null;\nconst retryable = Boolean(sub.retryable);\nconst internalStatus = subResp.internal_status || subData.internal_status || (ok ? 'pending_parts_verification' : 'draft');\n\n// Evidencia estricta y verificable de cita real en public.appointments (5 condiciones simultaneas)\nconst uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst appointmentId = sub.appointment_id || subResp.appointment_id || subData.appointment_id || null;\nconst slotId = sub.slot_id || subResp.slot_id || subData.slot_id || null;\nconst confirmationCodeRaw = sub.confirmation_code || subResp.confirmation_code || subData.confirmation_code || null;\nconst confirmationCode = typeof confirmationCodeRaw === 'string' && confirmationCodeRaw.trim() !== '' ? confirmationCodeRaw.trim() : null;\nconst appointmentStatus = sub.appointment_status || subResp.appointment_status || subData.appointment_status || null;\nconst confirmedAt = sub.confirmed_at || subResp.confirmed_at || subData.confirmed_at || null;\n\nconst hasValidAppointmentId = typeof appointmentId === 'string' && uuidRegex.test(appointmentId);\nconst hasValidSlotId = typeof slotId === 'string' && uuidRegex.test(slotId);\nconst hasValidConfirmationCode = Boolean(confirmationCode);\nconst hasConfirmedAppointmentStatus = appointmentStatus === 'confirmed';\nconst hasValidConfirmedAt = typeof confirmedAt === 'string' && confirmedAt.trim() !== '' && !Number.isNaN(Date.parse(confirmedAt));\n\nconst hasVerifiedAppointment = (\n  hasValidAppointmentId &&\n  hasValidSlotId &&\n  hasValidConfirmationCode &&\n  hasConfirmedAppointmentStatus &&\n  hasValidConfirmedAt\n);\n\nlet outcome = String(sub.outcome || (ok ? 'pending_human_review' : 'internal_error'));\nlet nextAction = sub.next_action || null;\nlet visibleStatusEs = subResp.visible_status_es || subData.visible_status_es || 'En captura';\nlet requiresHumanApproval = false;\nlet notifyConfirmation = false;\nlet requestPersisted = false;\nlet messageEs = 'No pudimos registrar ni confirmar tu solicitud. Un asesor dara seguimiento.';\n\nif (ok) {\n  requestPersisted = true;\n  if (internalStatus === 'confirmed' && hasVerifiedAppointment) {\n    outcome = 'confirmed';\n    visibleStatusEs = 'Cita confirmada';\n    nextAction = 'inform_customer_confirmed';\n    notifyConfirmation = !idempotentReplay;\n    messageEs = idempotentReplay\n      ? `Tu cita preventiva ya estaba confirmada con el folio ${requestNumber} (codigo ${confirmationCode}). No se envio una segunda notificacion.`\n      : `Tu cita preventiva quedo confirmada con el folio ${requestNumber} (codigo ${confirmationCode}).`;\n  } else if (internalStatus === 'confirmed') {\n    outcome = 'request_registered';\n    visibleStatusEs = 'Solicitud registrada';\n    nextAction = 'inform_request_registered';\n    notifyConfirmation = false;\n    messageEs = idempotentReplay\n      ? `Tu solicitud preventiva ya estaba registrada con el folio ${requestNumber}. Aun no cuenta con horario reservado ni cita confirmada; no se envio una segunda notificacion.`\n      : `Tu solicitud preventiva quedo registrada con el folio ${requestNumber}. Aun no cuenta con horario reservado ni cita confirmada; un asesor confirmara tu horario.`;\n  } else if (internalStatus === 'pending_parts_verification' || internalStatus === 'parts_unavailable' || internalStatus === 'pending_approval') {\n    outcome = 'pending_human_review';\n    requiresHumanApproval = true;\n    nextAction = 'escalate_to_advisor';\n    visibleStatusEs = internalStatus === 'pending_approval'\n      ? 'Pendiente de autorizacion del asesor'\n      : (internalStatus === 'parts_unavailable' ? 'Refacciones no disponibles' : 'Pendiente de verificar refacciones');\n    notifyConfirmation = false;\n    messageEs = `Registramos tu solicitud con el folio ${requestNumber}; permanece en revision humana (${visibleStatusEs}) antes de confirmar cualquier cita.`;\n  } else if (internalStatus === 'rejected' || internalStatus === 'cancelled') {\n    outcome = 'rejected';\n    nextAction = 'block_and_inform';\n    visibleStatusEs = internalStatus === 'cancelled' ? 'Solicitud cancelada' : 'Solicitud no autorizada';\n    notifyConfirmation = false;\n    messageEs = `La solicitud ${requestNumber || ''} no fue autorizada (${visibleStatusEs}). Un asesor puede ofrecerte alternativas.`;\n  }\n} else {\n  notifyConfirmation = false;\n  const errMsg = (sub.error && sub.error.message_es) || (subResp.error && subResp.error.message_es) || '';\n  if (httpStatus === 409) {\n    outcome = 'conflict';\n    nextAction = nextAction || 'request_human_verification';\n    messageEs = errMsg || 'Existe un conflicto con la solicitud o clave de idempotencia; un asesor verificara los datos sin duplicar registros.';\n  } else if (httpStatus === 400 || httpStatus === 422) {\n    outcome = 'validation_error';\n    nextAction = nextAction || 'ask_customer_clarification';\n    messageEs = errMsg || 'Faltan datos o aceptacion del aviso de privacidad para registrar la solicitud.';\n  } else if (httpStatus === 404) {\n    outcome = 'resource_not_found';\n    nextAction = nextAction || 'ask_customer_clarification';\n    messageEs = errMsg || 'La concesionaria o referencia indicada no existe.';\n  } else if (httpStatus === 429 || httpStatus === 503) {\n    outcome = retryable ? 'upstream_unavailable' : 'internal_error';\n    nextAction = nextAction || (retryable ? 'retry_with_same_key_or_escalate' : 'escalate_to_advisor');\n    requiresHumanApproval = true;\n    messageEs = 'No pudimos registrar tu solicitud en este momento; no se confirmo ninguna cita.';\n  }\n}\n\nreturn [{\n  json: {\n    http_status: httpStatus,\n    response: {\n      contract_version: String(sub.contract_version || env.contract_version || '1.0'),\n      correlation_id: String(sub.correlation_id || env.correlation_id || 'unknown'),\n      idempotency_key: String(sub.idempotency_key || env.idempotency_key || 'unknown'),\n      request_id: requestId,\n      request_number: requestNumber,\n      appointment_id: appointmentId,\n      slot_id: slotId,\n      confirmation_code: confirmationCode,\n      appointment_status: appointmentStatus,\n      confirmed_at: confirmedAt,\n      workflow_version: 'v2',\n      ok,\n      outcome,\n      http_status: httpStatus,\n      idempotent_replay: idempotentReplay,\n      error_code: errorCode,\n      retryable,\n      next_action: nextAction,\n      intent: env.payload.service_type === 'corrective' ? 'corrective_triage' : 'preventive_maintenance',\n      internal_status: internalStatus,\n      visible_status_es: visibleStatusEs,\n      requires_human_approval: requiresHumanApproval,\n      safety_alert: Boolean(env.payload.is_safety_critical),\n      notify_customer_confirmation: notifyConfirmation,\n      message_es: messageEs,\n      source: 'subworkflow_persistence',\n      data: {\n        simulation_only: false,\n        request_persisted: requestPersisted,\n        appointment_confirmed: hasVerifiedAppointment,\n        advisor_notified: false,\n        idempotent_replay: idempotentReplay\n      },\n      error: ok ? null : (subResp.error || sub.error || { code: errorCode || 'PERSISTENCE_ERROR', retryable, message_es: messageEs })\n    }\n  }\n}];"
+      }
     }
   ],
   "connections": {
@@ -446,17 +788,6 @@
         [
           {
             "node": "Validar Contrato y Guardia Previa",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Validar Decision y Reglas Negocio": {
-      "main": [
-        [
-          {
-            "node": "Responder Cliente",
             "type": "main",
             "index": 0
           }
@@ -602,6 +933,151 @@
           }
         ]
       ]
+    },
+    "Validar Decision y Reglas Negocio": {
+      "main": [
+        [
+          {
+            "node": "If Requiere Lectura ReadOnly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Requiere Lectura ReadOnly": {
+      "main": [
+        [
+          {
+            "node": "Preparar Envelope ReadOnly",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If Requiere Persistencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Envelope ReadOnly": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar ReadOnly Subworkflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar ReadOnly Subworkflow": {
+      "main": [
+        [
+          {
+            "node": "Integrar Respuesta ReadOnly V1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Integrar Respuesta ReadOnly V1": {
+      "main": [
+        [
+          {
+            "node": "Responder Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Requiere Persistencia": {
+      "main": [
+        [
+          {
+            "node": "Preparar Envelope Persistencia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Envelope Persistencia": {
+      "main": [
+        [
+          {
+            "node": "If Guardia Persistencia OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Guardia Persistencia OK": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar Persistencia Subworkflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar Persistencia Subworkflow": {
+      "main": [
+        [
+          {
+            "node": "Integrar Respuesta Persistencia V1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Integrar Respuesta Persistencia V1": {
+      "main": [
+        [
+          {
+            "node": "Responder Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -610,6 +1086,18 @@
   },
   "meta": {
     "sanitized_export": true,
-    "prototype_version": "dev-corrective-v2"
+    "prototype_version": "orchestrator-dev-integrated-v1.2",
+    "subworkflows_referenced": [
+      {
+        "node": "Ejecutar ReadOnly Subworkflow",
+        "workflow_name": "Mazda Posventa - Supabase Read Only DEV",
+        "workflow_id": "DpTKZWpjuEOapw1u"
+      },
+      {
+        "node": "Ejecutar Persistencia Subworkflow",
+        "workflow_name": "Mazda Posventa - Request Persistence DEV",
+        "workflow_id": "ebP8p6MfX7NmVlef"
+      }
+    ]
   }
 }

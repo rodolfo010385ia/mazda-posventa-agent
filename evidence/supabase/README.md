@@ -18,3 +18,11 @@ Guardar aquí capturas reales de configuración y pruebas. Usar nombres numerado
 | `fig-10-auth-real-session-isolation.png` | Validación con sesión real Supabase Auth y aislamiento de lectura entre dos asesores (`SYN-064` y `SYN-065`) en las tablas consultadas por el HTML (`SEC-AUTH-001`, `SEC-RLS-005`) | Disponible |
 
 La migración 004 y la suite pgTAP se validaron localmente; su aplicación remota permanece pendiente. Las figuras 09 y 10 corresponden a evidencias remotas verificadas. Los resultados detallados y limitaciones se documentan en [`docs/testing/rls-test-results.md`](../../docs/testing/rls-test-results.md) y el procedimiento reproducible de aislamiento entre asesores en [`docs/testing/rls-advisor-isolation.md`](../../docs/testing/rls-advisor-isolation.md).
+
+## Evidencias técnicas locales U3 T3.4 (`TAREA 8.7.26`, `2026-11-23`, Supabase Studio `:54323`)
+
+| Archivo | Propósito / descripción | Limitación / alcance |
+|---|---|---|
+| `cap-02-maintenance-catalog.png` | Vista de `public.maintenance_catalog` en Supabase Studio local (`127.0.0.1:54323`). | La tabla local aparece vacía (`0` filas) tras el último `db reset` / limpieza QA; demuestra el esquema de catálogo definido en `001`. |
+| `cap-13-persisted-tables-local.png` | Vista de `public.service_requests` en Supabase Studio local (`127.0.0.1:54323`). | Muestra `0` filas tras la limpieza de fixtures sintéticos de QA (`T8610`/`T8713`); la persistencia real se demostró en `pgTAP` (`173/173`), `exec 94/102` y `INT-09/10`. |
+| `cap-20-notification-events-schema.png` | Definición de `public.notification_events` (`010`) en Supabase Studio local. | Muestra columnas de auditoría sanitizada (`last_error_code`, `last_error_message_sanitized`) y RLS activa en local (remoto sigue en `001`–`004`). |

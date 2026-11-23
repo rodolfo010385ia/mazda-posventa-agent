@@ -11,6 +11,7 @@
 | Persistencia | Supabase |
 | Apoyo | Python y Apps Script, solo cuando se justifique |
 | Control de versiones | Git + GitHub desde el inicio |
+| Identidad de vehículos | Identidad permanente por `vehicles.id`; relaciones persona–vehículo múltiples y temporales |
 
 ## Estado por fases
 
@@ -29,8 +30,10 @@
 - [x] Definir entidades de datos y preparar datos sintéticos de distribuidores, horarios y disponibilidad.
 - [ ] Cerrar contrato JSON común de entrada/salida para web, Telegram y n8n.
 - [ ] Definir KPI y método de medición de línea base.
+- [x] Acordar identidad permanente del vehículo y relaciones persona–vehículo temporales.
+- [x] Incorporar al contrato (`assistant-request.schema.json`) la distinción opcional entre quien solicita y quien lleva el vehículo (`vehicle_brought_by`), manteniendo compatibilidad.
 
-**Estado:** diseño funcional y datos de prueba avanzados; contrato de integración y KPI pendientes.
+**Estado:** diseño funcional y datos de prueba avanzados; contrato de integración para canales reales y KPI pendientes. La ampliación persona–vehículo ya está reflejada en contrato JSON y reglas locales.
 
 ### Fase 2 — Diseño de datos y persistencia
 - [x] Diseñar y crear el esquema inicial de 11 tablas en Supabase.
@@ -38,10 +41,13 @@
 - [x] Separar configuración local de secretos y excluir archivos sensibles de Git.
 - [x] Ejecutar pruebas locales pgTAP: 48/48 assertions aprobadas.
 - [x] Ejecutar QA remoto de solo lectura: 15 PASS, 0 FAIL, 3 BLOCKED.
-- [ ] Validar desde n8n una consulta autenticada de solo lectura.
-- [ ] Validar operaciones de escritura controladas con datos sintéticos y permisos explícitos.
+- [x] Diseñar migración aditiva para `vehicle_customer_relationships` y `vehicle_brought_by_customer_id` (`supabase/migrations/20261122000500_vehicle_customer_relationships.sql`).
+- [x] Definir backfill conservador desde `vehicles.customer_id` como `legacy_association`, sin inferir propiedad.
+- [x] Revisar políticas RLS y privilegios mínimos para la nueva tabla.
+- [x] Probar relaciones múltiples, cierre de relaciones y transferencia de vehículo en entorno local (`unittest` + `pgTAP`).
+- [ ] Validar operaciones de escritura controladas con datos sintéticos y permisos explícitos en Supabase remoto.
 
-**Estado:** esquema y seguridad implementados; la validación de integración autenticada desde n8n sigue pendiente. Las pruebas remotas bloqueadas no ejecutaron escrituras.
+**Estado:** esquema, migración aditiva y pruebas locales de relación persona–vehículo implementados; pendiente aplicación y validación en Supabase remoto (no ejecutar migraciones remotas hasta autorización explícita).
 
 ### Fase 3 — Prototipo web y canal Telegram
 - [ ] Construir formulario web HTML.
@@ -63,7 +69,7 @@
 - [ ] Incorporar Gemini para clasificación y orientación inicial.
 - [ ] Implementar límites, escalamiento y manejo de errores.
 
-**Estado:** infraestructura y conectividad básica comprobadas. No existe todavía evidencia de un workflow guardado ni de una consulta autenticada desde n8n. Ver `docs/ESTADO_ACTUAL.md`.
+**Estado:** infraestructura y conectividad básica comprobadas. Ver `docs/ESTADO_ACTUAL.md` para evidencia de la integración de solo lectura.
 
 ### Fase 5 — Aprobación humana
 - [ ] Configurar canal/app de pruebas en Slack o alternativa acordada.
@@ -79,6 +85,7 @@
 - [ ] Ejecutar casos normal, ambiguo, fuera de alcance, prompt injection, error API y entrada malformada.
 - [ ] Aplicar mejoras controladas para V2.
 - [ ] Probar recuperación y evitar duplicados por reintentos.
+- [ ] Probar historial de vehículo antes y después de transferencia de propietario.
 - [ ] Guardar capturas numeradas con datos sintéticos.
 
 **Estado:** pendiente de la implementación del flujo.
@@ -100,3 +107,4 @@
 - Los valores del caso de negocio son referencias del caso, no resultados medidos del prototipo.
 - No conectar sistemas productivos de Mazda ni permitir diagnósticos mecánicos definitivos.
 - No trabajar directamente en `main`; usar ramas de funcionalidad y pull requests.
+- El historial técnico pertenece al vehículo; los datos personales de clientes anteriores no se transfieren automáticamente.

@@ -98,10 +98,10 @@ begin
     (v_cat_065, v_dealer_065, 'CX-5', 'PGTAP-065', 'Servicio Exclusivo SYN-065', true);
 
   -- Datos sintéticos vinculados a cada concesionaria para probar aislamiento transversal.
-  insert into public.customers (id, first_name, last_name, email, preferred_contact_channel)
+  insert into public.customers (id, first_name, last_name, email, phone, preferred_contact_channel)
   values
-    (v_cust_064, 'Cliente', 'Sintetico 064', 'cliente.064@example.invalid', 'web'),
-    (v_cust_065, 'Cliente', 'Sintetico 065', 'cliente.065@example.invalid', 'web');
+    (v_cust_064, 'Cliente', 'Sintetico 064', 'cliente.064@example.invalid', '+524420000064', 'web'),
+    (v_cust_065, 'Cliente', 'Sintetico 065', 'cliente.065@example.invalid', '+524420000065', 'web');
 
   insert into public.vehicles (id, customer_id, make, model, model_year, plate_demo, vin_demo, odometer_km)
   values

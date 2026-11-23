@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !.env.qa.example
+!.env.local-advisor.example
 *.pem
 *.key
 secrets/
@@ -42,3 +43,10 @@ supabase/.branches/
 
 # Consultas SQL temporales generadas por Supabase Studio
 supabase/snippets/
+
+# Documentos académicos binarios y fuentes locales (conservados localmente, excluidos del repositorio)
+docs/academic/U3-T3.4-report-final.docx
+docs/academic/U3-T3.4-report-final.pdf
+docs/academic/Formato_Reporte_U3_T3.4.docx
+docs/academic/Rubrica_U3_T3.4.pdf
+docs/academic/Caso_Negocio_M1_AnayaRodolfo.pdf

@@ -11,128 +11,282 @@
       "id": "app-node-webhook",
       "name": "Webhook Aprobacion Humana",
       "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [180, 300],
+      "typeVersion": 2.1,
+      "position": [0, 300],
       "webhookId": "mazda-posventa-human-approval"
     },
     {
       "parameters": {
-        "jsCode": "const headers = $input.first().json.headers || {};\nconst body = $input.first().json.body ?? $input.first().json;\nconst authHeader = headers.authorization || headers.Authorization || '';\nconst bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';\n\nconst allowedActions = [\n  'parts_available',\n  'parts_unavailable',\n  'parts_later_available',\n  'authorize',\n  'reject',\n  'cancel',\n  'complete'\n];\n\nconst errors = [];\nif (!bearerToken) errors.push('Token Bearer de Supabase Auth requerido.');\nif (!body?.request_id) errors.push('request_id obligatorio.');\nif (!body?.idempotency_key) errors.push('idempotency_key obligatorio.');\nif (!allowedActions.includes(body?.action)) errors.push('action no permitida.');\nif ((body?.action === 'parts_unavailable' || body?.action === 'reject') && !String(body?.observations || '').trim()) {\n  errors.push('observations obligatorio al rechazar o marcar refacciones no disponibles.');\n}\n\nreturn [{\n  json: {\n    is_valid: errors.length === 0,\n    errors,\n    bearer_token: bearerToken,\n    payload: body\n  }\n}];"
+        "jsCode": "const raw = $input.first().json || {};\nconst headers = raw.headers || {};\nconst body = (raw.body && typeof raw.body === 'object' && !Array.isArray(raw.body)) ? raw.body : raw;\nconst authHeader = String(headers.authorization || headers.Authorization || '').trim();\nconst hasBearer = authHeader.startsWith('Bearer ') && authHeader.slice(7).trim().length > 10;\n\nconst allowedKeys = new Set([\n  'contract_version',\n  'request_id',\n  'action',\n  'observations',\n  'reason',\n  'idempotency_key',\n  'correlation_id',\n  'slot_id',\n  'expected_status'\n]);\n\nconst supportedActions = new Set([\n  'approve',\n  'authorize',\n  'reject',\n  'request_more_info',\n  'resume_after_info',\n  'mark_parts_unavailable',\n  'parts_unavailable',\n  'mark_parts_available',\n  'parts_available',\n  'parts_later_available',\n  'escalate_safety'\n]);\n\nconst obsRequiredActions = new Set([\n  'reject',\n  'request_more_info',\n  'resume_after_info',\n  'mark_parts_unavailable',\n  'parts_unavailable',\n  'escalate_safety'\n]);\n\nconst uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst errors = [];\nlet httpStatus = 200;\nlet errorCode = null;\nlet outcome = null;\n\nif (!hasBearer) {\n  errors.push('Token Bearer de Supabase Auth requerido.');\n  httpStatus = 401;\n  errorCode = 'AUTH_REQUIRED';\n  outcome = 'auth_required';\n}\n\nlet contractVersion = '1.0';\nlet corrId = 'unknown';\nlet idemKey = null;\nlet reqId = null;\nlet action = null;\nlet slotId = null;\nlet observations = null;\nlet reason = null;\nlet expectedStatus = null;\n\nif (!body || typeof body !== 'object' || Array.isArray(body)) {\n  errors.push('El cuerpo debe ser un objeto JSON valido.');\n  if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n} else {\n  for (const k of Object.keys(body)) {\n    if (!allowedKeys.has(k)) {\n      errors.push('Campo no permitido en entrada: ' + k + '.');\n      if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n    }\n  }\n  if (body.contract_version !== undefined) {\n    if (body.contract_version !== '1.0') {\n      errors.push('contract_version invalida: valor esperado 1.0.');\n      if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n    } else {\n      contractVersion = '1.0';\n    }\n  }\n  const rawCorr = typeof body.correlation_id === 'string' ? body.correlation_id.trim() : '';\n  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(rawCorr)) {\n    errors.push('correlation_id obligatorio (8 a 64 caracteres: alfanumericos, _ o -).');\n    if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n  } else {\n    corrId = rawCorr;\n  }\n\n  const rawIdem = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : '';\n  if (!/^[a-zA-Z0-9_:-]{8,128}$/.test(rawIdem)) {\n    errors.push('idempotency_key obligatorio (8 a 128 caracteres: alfanumericos, _, - o :).');\n    if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n  } else {\n    idemKey = rawIdem;\n  }\n\n  const rawReqId = typeof body.request_id === 'string' ? body.request_id.trim() : '';\n  if (!uuidRegex.test(rawReqId)) {\n    errors.push('request_id obligatorio con formato UUID valido.');\n    if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n  } else {\n    reqId = rawReqId;\n  }\n\n  const rawAction = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';\n  if (!supportedActions.has(rawAction)) {\n    errors.push('action no permitida o no soportada por la RPC.');\n    if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n  } else {\n    action = rawAction;\n  }\n\n  if (body.slot_id !== undefined && body.slot_id !== null && String(body.slot_id).trim() !== '') {\n    const rawSlot = String(body.slot_id).trim();\n    if (!uuidRegex.test(rawSlot)) {\n      errors.push('slot_id invalido: formato UUID esperado.');\n      if (httpStatus === 200) { httpStatus = 400; errorCode = 'VALIDATION_ERROR'; outcome = 'validation_error'; }\n    } else {\n      slotId = rawSlot;\n    }\n  }\n\n  observations = typeof body.observations === 'string' && body.observations.trim() !== '' ? body.observations.trim() : null;\n  reason = typeof body.reason === 'string' && body.reason.trim() !== '' ? body.reason.trim() : null;\n  expectedStatus = typeof body.expected_status === 'string' && body.expected_status.trim() !== '' ? body.expected_status.trim() : null;\n\n  if (action && obsRequiredActions.has(action) && !observations && !reason) {\n    errors.push('observations o reason obligatorio para la accion ' + action + '.');\n    if (httpStatus === 200) { httpStatus = 422; errorCode = 'OBSERVATIONS_REQUIRED'; outcome = 'validation_error'; }\n  }\n}\n\nconst isValid = errors.length === 0;\n\n// Nunca incluir bearer_token en la salida del nodo Code.\nreturn [{\n  json: {\n    is_valid: isValid,\n    contract_version: contractVersion,\n    correlation_id: corrId,\n    request_id: reqId,\n    action,\n    idempotency_key: idemKey,\n    http_status: isValid ? 200 : httpStatus,\n    ok: isValid,\n    outcome: isValid ? null : (outcome || 'validation_error'),\n    error_code: isValid ? null : (errorCode || 'VALIDATION_ERROR'),\n    retryable: false,\n    next_action: isValid ? null : (httpStatus === 401 ? 'authenticate_advisor' : 'fix_input_and_retry'),\n    response: null,\n    error: isValid ? null : {\n      code: errorCode || 'VALIDATION_ERROR',\n      message_es: errors.join(' ')\n    },\n    sanitized_payload: isValid ? {\n      request_id: reqId,\n      action,\n      idempotency_key: idemKey,\n      correlation_id: corrId,\n      ...(observations !== null ? { observations } : {}),\n      ...(reason !== null ? { reason } : {}),\n      ...(slotId !== null ? { slot_id: slotId } : {}),\n      ...(expectedStatus !== null ? { expected_status: expectedStatus } : {})\n    } : null\n  }\n}];"
       },
       "id": "app-node-validate",
-      "name": "Validar Token y Payload",
+      "name": "Validar Token y Payload V1",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [420, 300]
+      "position": [240, 300]
     },
     {
       "parameters": {
         "conditions": {
-          "boolean": [
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
             {
-              "value1": "={{ $json.is_valid }}",
-              "value2": true
+              "leftValue": "={{ $json.is_valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
             }
-          ]
-        }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       },
       "id": "app-node-if-valid",
-      "name": "If Payload y Token Presentes",
+      "name": "If Entrada y Token Validos",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [640, 300]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ { ok: false, errors: $json.errors } }}",
-        "options": {
-          "responseCode": 400
-        }
-      },
-      "id": "app-node-resp-400",
-      "name": "Responder Error Aprobacion",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [860, 500]
+      "typeVersion": 2.4,
+      "position": [480, 300]
     },
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ ($env.SUPABASE_AUTH_URL || 'http://supabase_kong_mazda-posventa-agent:8000/auth/v1') + '/user' }}",
+        "url": "http://supabase_kong_mazda-posventa-agent:8000/auth/v1/user",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "={{ 'Bearer ' + $json.bearer_token }}"
+              "value": "={{ $('Webhook Aprobacion Humana').first().json.headers.authorization || $('Webhook Aprobacion Humana').first().json.headers.Authorization }}"
             }
           ]
         },
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
         "options": {
-          "timeout": 5000
+          "timeout": 5000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
         }
       },
       "id": "app-node-auth-user",
       "name": "Autenticar Asesor Supabase Auth",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [880, 220],
-      "onError": "continueRegularOutput"
+      "typeVersion": 4.5,
+      "position": [720, 200],
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "jsCode": "const userResp = $input.first().json;\nconst payload = $('Validar Token y Payload').first().json.payload;\nif (!userResp?.id || userResp.error) {\n  return [{ json: { authorized: false, reason: 'Sesión de asesor inválida o expirada.' } }];\n}\n\nconst transitions = {\n  pending_parts_verification: {\n    parts_available: 'pending_approval',\n    parts_unavailable: 'parts_unavailable',\n    cancel: 'cancelled'\n  },\n  parts_unavailable: {\n    parts_later_available: 'pending_approval',\n    cancel: 'cancelled'\n  },\n  pending_approval: {\n    authorize: 'confirmed',\n    reject: 'rejected',\n    cancel: 'cancelled'\n  },\n  confirmed: {\n    complete: 'completed',\n    cancel: 'cancelled'\n  }\n};\n\nreturn [{\n  json: {\n    authorized: true,\n    advisor_user_id: userResp.id,\n    action: payload.action,\n    request_id: payload.request_id,\n    transitions_map: transitions,\n    requires_slot_revalidation: payload.action === 'authorize'\n  }\n}];"
+        "jsCode": "const meta = $('Validar Token y Payload V1').first().json;\nconst res = $input.first().json || {};\nconst statusCode = Number(res.statusCode || 0);\nconst body = (res.body && typeof res.body === 'object') ? res.body : {};\n\nif (statusCode >= 200 && statusCode < 300 && typeof body.id === 'string' && body.id.trim() !== '') {\n  return [{\n    json: {\n      auth_ok: true,\n      contract_version: meta.contract_version,\n      correlation_id: meta.correlation_id,\n      request_id: meta.request_id,\n      action: meta.action,\n      idempotency_key: meta.idempotency_key,\n      sanitized_payload: meta.sanitized_payload\n    }\n  }];\n}\n\nconst httpStatus = statusCode >= 500 ? 503 : 401;\nconst code = statusCode >= 500 ? 'UPSTREAM_UNAVAILABLE' : 'AUTH_INVALID_OR_EXPIRED';\nconst outcome = statusCode >= 500 ? 'upstream_unavailable' : 'auth_required';\nconst retryable = statusCode >= 500;\n\nreturn [{\n  json: {\n    auth_ok: false,\n    contract_version: meta.contract_version,\n    correlation_id: meta.correlation_id,\n    request_id: meta.request_id,\n    action: meta.action,\n    ok: false,\n    outcome,\n    http_status: httpStatus,\n    error_code: code,\n    retryable,\n    next_action: retryable ? 'retry_with_same_key' : 'authenticate_advisor',\n    response: null,\n    error: {\n      code,\n      message_es: retryable ? 'Servicio de autenticacion temporalmente no disponible.' : 'Token JWT de asesor invalido o expirado.'\n    }\n  }\n}];"
       },
-      "id": "app-node-rules",
-      "name": "Preparar Validacion Transicion",
+      "id": "app-node-auth-classify",
+      "name": "Clasificar Resultado Autenticacion",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1120, 220]
+      "position": [960, 140]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.auth_ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "app-node-if-auth",
+      "name": "If Asesor Autenticado",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [1200, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    contract_version: item.contract_version,\n    correlation_id: item.correlation_id,\n    request_id: item.request_id,\n    action: item.action,\n    idempotency_key: item.idempotency_key,\n    rpc_body: {\n      p_payload: item.sanitized_payload\n    }\n  }\n}];"
+      },
+      "id": "app-node-prep-rpc",
+      "name": "Preparar Payload RPC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1440, 80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://supabase_kong_mazda-posventa-agent:8000/rest/v1/rpc/process_advisor_decision",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $('Webhook Aprobacion Humana').first().json.headers.authorization || $('Webhook Aprobacion Humana').first().json.headers.Authorization }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rpc_body) }}",
+        "options": {
+          "timeout": 5000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "app-node-call-rpc",
+      "name": "Invocar RPC process_advisor_decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [1680, 80],
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Preparar Payload RPC').first().json;\nconst res = $input.first().json || {};\nconst upstreamStatus = Number(res.statusCode || 0);\nconst body = (res.body && typeof res.body === 'object' && !Array.isArray(res.body)) ? res.body : {};\n\nconst httpStatus = Number(body.http_status || upstreamStatus || 500);\nconst ok = Boolean(body.ok) && httpStatus >= 200 && httpStatus < 300;\nconst corrId = String(body.correlation_id || meta.correlation_id || 'unknown');\nconst idempotentReplay = Boolean(body.idempotent_replay);\nconst data = (body.data && typeof body.data === 'object') ? body.data : null;\n\nconst uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst hasVerifiedAppointment = Boolean(\n  data &&\n  typeof data.appointment_id === 'string' && uuidRegex.test(data.appointment_id) &&\n  typeof data.slot_id === 'string' && uuidRegex.test(data.slot_id) &&\n  typeof data.confirmation_code === 'string' && data.confirmation_code.trim() !== '' &&\n  data.appointment_status === 'confirmed' &&\n  typeof data.confirmed_at === 'string' && !Number.isNaN(Date.parse(data.confirmed_at))\n);\n\nlet outcome = body.outcome || (ok ? 'pending_human_review' : 'internal_error');\nlet errorCode = (body.error && body.error.code) || null;\nlet retryable = false;\nlet nextAction = null;\n\nif (ok) {\n  if (outcome === 'confirmed' && !hasVerifiedAppointment) {\n    outcome = 'request_registered';\n  }\n  nextAction = outcome === 'confirmed'\n    ? (idempotentReplay ? 'reuse_confirmed_appointment_no_notify' : 'inform_customer_confirmed')\n    : (outcome === 'rejected' ? 'inform_customer_rejected' : 'continue_human_workflow');\n} else {\n  if (httpStatus === 429) {\n    outcome = 'upstream_unavailable';\n    errorCode = errorCode || 'RATE_LIMITED';\n    retryable = true;\n    nextAction = 'retry_with_same_key';\n  } else if (httpStatus >= 500) {\n    outcome = httpStatus === 503 ? 'upstream_unavailable' : 'internal_error';\n    errorCode = errorCode || (httpStatus === 503 ? 'UPSTREAM_UNAVAILABLE' : 'INTERNAL_ERROR');\n    retryable = httpStatus === 503;\n    nextAction = retryable ? 'retry_with_same_key' : 'escalate_to_advisor';\n  } else if (httpStatus === 401) {\n    outcome = 'auth_required';\n    errorCode = errorCode || 'AUTH_REQUIRED';\n    nextAction = 'authenticate_advisor';\n  } else if (httpStatus === 403) {\n    outcome = 'rejected';\n    errorCode = errorCode || 'FORBIDDEN';\n    nextAction = 'block_and_inform';\n  } else if (httpStatus === 404) {\n    outcome = 'resource_not_found';\n    errorCode = errorCode || 'RESOURCE_NOT_FOUND';\n    nextAction = 'check_request_or_slot';\n  } else if (httpStatus === 409) {\n    outcome = 'conflict';\n    errorCode = errorCode || 'CONFLICT';\n    nextAction = 'refresh_request_state';\n  } else {\n    outcome = 'validation_error';\n    errorCode = errorCode || 'VALIDATION_ERROR';\n    nextAction = 'fix_input_and_retry';\n  }\n}\n\nconst normalizedData = data ? {\n  ...data,\n  appointment_confirmed: hasVerifiedAppointment,\n  notify_customer_confirmation: hasVerifiedAppointment && !idempotentReplay\n} : null;\n\nreturn [{\n  json: {\n    contract_version: meta.contract_version || '1.0',\n    correlation_id: corrId,\n    request_id: meta.request_id,\n    action: meta.action,\n    ok,\n    outcome,\n    http_status: httpStatus,\n    error_code: ok ? null : errorCode,\n    retryable,\n    next_action: nextAction,\n    response: ok ? {\n      idempotent_replay: idempotentReplay,\n      idempotency_key: meta.idempotency_key,\n      data: normalizedData\n    } : null,\n    error: ok ? null : {\n      code: errorCode,\n      message_es: (body.error && body.error.message_es) || 'Error controlado al procesar la decision del asesor.'\n    }\n  }\n}];"
+      },
+      "id": "app-node-norm-rpc",
+      "name": "Normalizar Respuesta Aprobacion V1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1920, 40]
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Validar Token y Payload V1').first().json;\nconst errObj = $input.first().json || {};\nconst err = errObj.error !== undefined ? errObj.error : errObj;\nconst rawStatus = typeof err === 'object' && err !== null ? Number(err.httpCode || err.statusCode || err.status || 0) : 0;\nconst errCode = typeof err === 'object' && err !== null ? String(err.code || '').toUpperCase() : '';\nconst msg = (typeof err === 'string' ? err : String((err && (err.message || err.description)) || '')).toLowerCase();\n\nconst transportCodes = ['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'ECONNRESET', 'EHOSTUNREACH', 'EAI_AGAIN', 'ESOCKETTIMEDOUT'];\nconst isTransportError = rawStatus === 0 && (\n  transportCodes.includes(errCode) ||\n  transportCodes.some((c) => msg.includes(c.toLowerCase())) ||\n  msg.includes('socket hang up') ||\n  msg.includes('network error') ||\n  msg.includes('timed out') ||\n  msg.includes('timeout')\n);\n\nlet httpStatus = 503;\nlet code = 'UPSTREAM_UNAVAILABLE';\nlet outcome = 'upstream_unavailable';\nlet retryable = true;\nlet nextAction = 'retry_with_same_key';\nlet messageEs = 'Servicio de autenticacion o base de datos no disponible temporalmente.';\n\nif (!isTransportError && rawStatus > 0) {\n  if (rawStatus === 401) {\n    httpStatus = 401;\n    code = 'AUTH_INVALID_OR_EXPIRED';\n    outcome = 'auth_required';\n    retryable = false;\n    nextAction = 'authenticate_advisor';\n    messageEs = 'Token JWT de asesor ausente, invalido o expirado.';\n  } else if (rawStatus === 403) {\n    httpStatus = 403;\n    code = 'FORBIDDEN';\n    outcome = 'rejected';\n    retryable = false;\n    nextAction = 'block_and_inform';\n    messageEs = 'Asesor sin permisos para ejecutar esta operacion.';\n  } else if (rawStatus === 404) {\n    httpStatus = 404;\n    code = 'RESOURCE_NOT_FOUND';\n    outcome = 'resource_not_found';\n    retryable = false;\n    nextAction = 'check_request_or_slot';\n    messageEs = 'Recurso o funcion RPC no encontrada en Supabase local.';\n  } else if (rawStatus === 429) {\n    httpStatus = 429;\n    code = 'RATE_LIMITED';\n    outcome = 'upstream_unavailable';\n    retryable = true;\n    nextAction = 'retry_with_same_key';\n    messageEs = 'Limite de solicitudes excedido.';\n  } else if (rawStatus === 500) {\n    httpStatus = 500;\n    code = 'INTERNAL_ERROR';\n    outcome = 'internal_error';\n    retryable = false;\n    nextAction = 'escalate_to_advisor';\n    messageEs = 'Error interno al procesar la aprobacion.';\n  }\n}\n\nreturn [{\n  json: {\n    contract_version: meta.contract_version || '1.0',\n    correlation_id: meta.correlation_id || 'unknown',\n    request_id: meta.request_id || null,\n    action: meta.action || null,\n    ok: false,\n    outcome,\n    http_status: httpStatus,\n    error_code: code,\n    retryable,\n    next_action: nextAction,\n    response: null,\n    error: {\n      code,\n      message_es: messageEs\n    }\n  }\n}];"
+      },
+      "id": "app-node-err-http",
+      "name": "Clasificar Error HTTP Aprobacion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1920, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json || {};\nconst sanitizedLog = {\n  timestamp: new Date().toISOString(),\n  execution_id: $execution && $execution.id ? String($execution.id) : null,\n  component: 'n8n_human_approval_dev',\n  correlation_id: item.correlation_id || 'unknown',\n  request_id: item.request_id || null,\n  action: item.action || null,\n  http_status: Number(item.http_status || 500),\n  outcome: item.outcome || 'internal_error',\n  error_code: item.error_code || null,\n  retryable: Boolean(item.retryable)\n};\n\nreturn [{\n  json: {\n    contract_version: item.contract_version || '1.0',\n    correlation_id: item.correlation_id || 'unknown',\n    ok: Boolean(item.ok),\n    outcome: item.outcome || 'internal_error',\n    http_status: Number(item.http_status || 500),\n    error_code: item.error_code || null,\n    retryable: Boolean(item.retryable),\n    next_action: item.next_action || null,\n    response: item.response !== undefined ? item.response : null,\n    error: item.error !== undefined ? item.error : null,\n    sanitized_log: sanitizedLog\n  }\n}];"
+      },
+      "id": "app-node-log",
+      "name": "Registrar Evento Sanitizado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2180, 260]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ $json }}",
+        "responseBody": "={{ JSON.stringify({ contract_version: $json.contract_version, correlation_id: $json.correlation_id, ok: $json.ok, outcome: $json.outcome, http_status: $json.http_status, error_code: $json.error_code, retryable: $json.retryable, next_action: $json.next_action, response: $json.response, error: $json.error }) }}",
         "options": {
-          "responseCode": "={{ $json.authorized ? 200 : 401 }}"
+          "responseCode": "={{ $json.http_status || 500 }}"
         }
       },
       "id": "app-node-respond",
       "name": "Responder Decision Aprobacion",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [1360, 220]
+      "typeVersion": 1.5,
+      "position": [2420, 260]
     }
   ],
   "connections": {
     "Webhook Aprobacion Humana": {
-      "main": [[{ "node": "Validar Token y Payload", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Validar Token y Payload V1", "type": "main", "index": 0 }]]
     },
-    "Validar Token y Payload": {
-      "main": [[{ "node": "If Payload y Token Presentes", "type": "main", "index": 0 }]]
+    "Validar Token y Payload V1": {
+      "main": [[{ "node": "If Entrada y Token Validos", "type": "main", "index": 0 }]]
     },
-    "If Payload y Token Presentes": {
+    "If Entrada y Token Validos": {
       "main": [
         [{ "node": "Autenticar Asesor Supabase Auth", "type": "main", "index": 0 }],
-        [{ "node": "Responder Error Aprobacion", "type": "main", "index": 0 }]
+        [{ "node": "Registrar Evento Sanitizado", "type": "main", "index": 0 }]
       ]
     },
     "Autenticar Asesor Supabase Auth": {
-      "main": [[{ "node": "Preparar Validacion Transicion", "type": "main", "index": 0 }]]
+      "main": [
+        [{ "node": "Clasificar Resultado Autenticacion", "type": "main", "index": 0 }],
+        [{ "node": "Clasificar Error HTTP Aprobacion", "type": "main", "index": 0 }]
+      ]
     },
-    "Preparar Validacion Transicion": {
+    "Clasificar Resultado Autenticacion": {
+      "main": [[{ "node": "If Asesor Autenticado", "type": "main", "index": 0 }]]
+    },
+    "If Asesor Autenticado": {
+      "main": [
+        [{ "node": "Preparar Payload RPC", "type": "main", "index": 0 }],
+        [{ "node": "Registrar Evento Sanitizado", "type": "main", "index": 0 }]
+      ]
+    },
+    "Preparar Payload RPC": {
+      "main": [[{ "node": "Invocar RPC process_advisor_decision", "type": "main", "index": 0 }]]
+    },
+    "Invocar RPC process_advisor_decision": {
+      "main": [
+        [{ "node": "Normalizar Respuesta Aprobacion V1", "type": "main", "index": 0 }],
+        [{ "node": "Clasificar Error HTTP Aprobacion", "type": "main", "index": 0 }]
+      ]
+    },
+    "Normalizar Respuesta Aprobacion V1": {
+      "main": [[{ "node": "Registrar Evento Sanitizado", "type": "main", "index": 0 }]]
+    },
+    "Clasificar Error HTTP Aprobacion": {
+      "main": [[{ "node": "Registrar Evento Sanitizado", "type": "main", "index": 0 }]]
+    },
+    "Registrar Evento Sanitizado": {
       "main": [[{ "node": "Responder Decision Aprobacion", "type": "main", "index": 0 }]]
     }
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
   },
   "meta": {
-    "templateCredsSetupCompleted": false,
-    "prototype_version": "v1"
+    "sanitized_export": true,
+    "prototype_version": "human-approval-dev-v2",
+    "manual_credentials_required": [
+      {
+        "node": "Autenticar Asesor Supabase Auth",
+        "credential_type": "httpHeaderAuth",
+        "recommended_name": "Supabase Local Anon Key Auth"
+      },
+      {
+        "node": "Invocar RPC process_advisor_decision",
+        "credential_type": "httpHeaderAuth",
+        "recommended_name": "Supabase Local Anon Key Auth"
+      }
+    ]
   }
 }

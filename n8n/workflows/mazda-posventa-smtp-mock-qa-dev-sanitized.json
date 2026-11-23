@@ -1,0 +1,299 @@
+{
+  "name": "Mazda Posventa - SMTP Mock QA DEV",
+  "active": false,
+  "nodes": [
+    {
+      "id": "22384d24-222d-416d-a406-60041015f13e",
+      "name": "Manual Trigger QA",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d6f103da-103a-4662-8818-f4141707fb1a",
+      "name": "RPC Claim Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supabase_kong_mazda-posventa-agent:8000/rest/v1/rpc/claim_notification_for_processing",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_payload: { ttl_seconds: 120 } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f019edd3-c364-4008-8515-1b0ca54a7f45",
+      "name": "IF Claimed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Boolean($json.body && $json.body.claimed === true) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "f6626b0a-c839-4dc4-84c8-0362ee72edcb",
+      "name": "Fetch Recipient In Memory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"http://supabase_kong_mazda-posventa-agent:8000/rest/v1/customers?id=eq.\" + String(($json.body.notification.recipient_reference || \"\").replace(\"cust_ref:\", \"\")) + \"&select=id,email,preferred_contact_channel,privacy_notice_accepted_at\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "abe050cf-dac4-4e29-8239-a182d86b205e",
+      "name": "Render QA Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const claim = $('RPC Claim Notification').first().json.body.notification;\nconst rows = Array.isArray($input.first().json.body) ? $input.first().json.body : [];\nconst cust = rows[0] || null;\nconst summary = claim.payload_summary || {};\nif (!cust || !cust.privacy_notice_accepted_at || !cust.email) {\n  return [{ json: { valid: false, notification_id: claim.notification_id, attempt_number: claim.attempt_number, correlation_id: claim.correlation_id } }];\n}\nreturn [{\n  json: {\n    valid: true,\n    notification_id: claim.notification_id,\n    attempt_number: claim.attempt_number,\n    correlation_id: claim.correlation_id,\n    toEmail: cust.email.trim(),\n    subject: 'QA Confirmación Mazda - ' + (summary.confirmation_code || 'CONF-QA'),\n    text: 'Solicitud: ' + (summary.request_number || 'N/D') + '\\nCódigo: ' + (summary.confirmation_code || 'N/D')\n  }\n}];"
+      }
+    },
+    {
+      "id": "f3eac02d-e8d2-44d0-bc68-cd27e6d97ad5",
+      "name": "Send Email via QA Mock",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "citas-posventa@mazda-demo.invalid",
+        "toEmail": "={{ $json.toEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "407ba74a-b673-4dba-b345-7bd94f997850",
+      "name": "Classify QA Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const meta = $('Render QA Email').first().json;\nconst res = $input.first().json || {};\n\nif (!meta.valid) {\n  return [{\n    json: {\n      observed_error: null,\n      rpc_payload: {\n        notification_id: meta.notification_id,\n        target_status: 'cancelled',\n        attempt_number: meta.attempt_number,\n        error_code: 'VALIDATION_ERROR',\n        error_message_sanitized: 'Destinatario o consentimiento inválido en QA.'\n      }\n    }\n  }];\n}\n\nif (res.error) {\n  const errObj = res.error;\n  const rawMsg = typeof errObj === 'string' ? errObj : String((errObj && (errObj.message || errObj.description)) || JSON.stringify(errObj));\n  const sanitized = rawMsg.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g, '[redacted-email]').slice(0, 240);\n  const lower = rawMsg.toLowerCase();\n\n  const hasExplicitSmtpCode = /\\b(450|451|452|550|551|552|553|554)\\b/.test(rawMsg);\n  const isPreConnect = lower.includes('econnrefused') || lower.includes('ehostunreach') || lower.includes('enotfound');\n  const isAmbiguous = !hasExplicitSmtpCode && !isPreConnect && (\n    lower.includes('timed out') || lower.includes('timeout') || lower.includes('etimedout') ||\n    lower.includes('socket hang up') || lower.includes('econnreset') || lower.includes('unexpectedly closed') ||\n    lower.includes('connection closed') || lower.includes('eof')\n  );\n\n  const code = hasExplicitSmtpCode\n    ? 'SMTP_DELIVERY_ERROR'\n    : (isPreConnect ? 'UPSTREAM_UNAVAILABLE' : (isAmbiguous ? 'AMBIGUOUS_PROVIDER_RESPONSE' : 'SMTP_DELIVERY_ERROR'));\n\n  return [{\n    json: {\n      observed_error: sanitized,\n      rpc_payload: {\n        notification_id: meta.notification_id,\n        target_status: 'retry_pending',\n        attempt_number: meta.attempt_number,\n        error_code: code,\n        error_message_sanitized: sanitized,\n        retry_delay_seconds: 60\n      }\n    }\n  }];\n}\n\nconst msgId = (typeof res.messageId === 'string' && res.messageId.trim()) ? res.messageId.trim() : ('qa_mock_' + meta.notification_id);\nreturn [{\n  json: {\n    observed_error: null,\n    rpc_payload: {\n      notification_id: meta.notification_id,\n      target_status: 'sent',\n      attempt_number: meta.attempt_number,\n      provider_message_id: msgId\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "63ee4e14-2e62-433f-a8d2-3e46d72f54f5",
+      "name": "RPC Record Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supabase_kong_mazda-posventa-agent:8000/rest/v1/rpc/record_notification_result",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_payload: $json.rpc_payload }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d642c918-13ee-4497-86bd-0521c0d0a334",
+      "name": "Build QA Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        80
+      ],
+      "parameters": {
+        "jsCode": "let claimed = false;\nlet claimReason = null;\ntry {\n  const cb = $('RPC Claim Notification').first().json.body || {};\n  claimed = Boolean(cb.claimed);\n  claimReason = cb.reason || null;\n} catch (_e) {}\n\nif (!claimed) {\n  return [{ json: { ok: true, component: 'n8n_smtp_mock_qa_dev', claimed: false, reason: claimReason } }];\n}\n\nconst cls = $('Classify QA Result').first().json;\nconst rec = $input.first().json.body || {};\nreturn [{\n  json: {\n    ok: Boolean(rec.ok),\n    component: 'n8n_smtp_mock_qa_dev',\n    claimed: true,\n    notification_id: rec.notification_id || cls.rpc_payload.notification_id,\n    classification: cls.rpc_payload.error_code || 'SENT',\n    persisted_status: rec.status || null,\n    attempt_count: rec.attempt_count || null,\n    observed_error: cls.observed_error\n  }\n}];"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger QA": {
+      "main": [
+        [
+          {
+            "node": "RPC Claim Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RPC Claim Notification": {
+      "main": [
+        [
+          {
+            "node": "IF Claimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Claimed": {
+      "main": [
+        [
+          {
+            "node": "Fetch Recipient In Memory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build QA Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Recipient In Memory": {
+      "main": [
+        [
+          {
+            "node": "Render QA Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render QA Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email via QA Mock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email via QA Mock": {
+      "main": [
+        [
+          {
+            "node": "Classify QA Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify QA Result": {
+      "main": [
+        [
+          {
+            "node": "RPC Record Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RPC Record Result": {
+      "main": [
+        [
+          {
+            "node": "Build QA Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "sanitized": true,
+    "notes": "Workflow QA independiente (active: false); credenciales sanitizadas sin secretos ni IDs reales."
+  }
+}
