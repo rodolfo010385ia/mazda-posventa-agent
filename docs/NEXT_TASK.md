@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `a6df25c7c79dea9d909e13eb3c019e3c8f4b5039` (`docs: cerrar evidencia de integración E2E 8.6.10`, TAREA 8.6.11).
-- **Estado de `HEAD`:** diseño técnico del flujo `notify_customer_confirmation` ([`docs/arquitectura/notification-flow-design.md`](arquitectura/notification-flow-design.md), `TAREA 8.7.1`) y actualización documental pendientes de commit; sin código ni workflows nuevos implementados; hallazgo `B-03` (`sessionStorage`) vigente; sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
+- **Commit:** `6ab71b9f488c2a071bd56a7cbd8385f3a9d97ac8` (`docs: documentar diseño del flujo de notificaciones`, TAREA 8.7.2).
+- **Estado de `HEAD`:** diseño técnico de persistencia `010` ([`docs/arquitectura/notification-persistence-design.md`](arquitectura/notification-persistence-design.md), `TAREA 8.7.3` Etapa 1A) y actualización documental pendientes de commit; la migración `010` y las pruebas `pgTAP` **aún no están implementadas**; hallazgo `B-03` (`sessionStorage`) vigente; sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
 
 ## Trabajo terminado en esta unidad
 

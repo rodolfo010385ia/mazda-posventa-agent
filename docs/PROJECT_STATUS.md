@@ -386,6 +386,9 @@ Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo tempor
 - **Diseño del flujo de notificaciones (`TAREA 8.7.1`, solo diseño):**
   - Documentado en [`docs/arquitectura/notification-flow-design.md`](arquitectura/notification-flow-design.md) el flujo `notify_customer_confirmation` desacoplado del estado de la cita (un fallo de envío nunca revierte `confirmed`), contrato JSON sin PII, ciclo de vida independiente (`pending`, `processing`, `retry_pending`, `sent`, `delivered`, `read`, `failed`, `cancelled`), idempotencia por evento/cita/canal/plantilla, comparación de canales (recomendando simulación local + Inbucket `:54324`), manejo de fallas y matriz propuesta `NTF-01`..`NTF-10` (no ejecutada).
   - Pendiente de autorización: migración `010` (`notification_events`), RPC dedicada y creación del Workflow `03`.
+- **Diseño técnico de persistencia de notificaciones (`TAREA 8.7.3`, Etapa 1A — solo diseño):**
+  - Documentado en [`docs/arquitectura/notification-persistence-design.md`](arquitectura/notification-persistence-design.md) el esquema propuesto de `public.notification_events`, índice único `uq_notification_events_idempotency_key`, ciclo de vida independiente (`sent` ≠ `delivered` ≠ `read`), evaluación de *Transactional Outbox* (manteniendo `process_advisor_decision` `009` intacta en Etapa 1B), modelo mínimo de `3` RPCs exclusivas para `service_role` y matriz propuesta `PGT-N01`..`PGT-N14`.
+  - **No implementado aún:** la migración `010` y las pruebas `pgTAP` no se han creado ni aplicado en Supabase.
 
 ### 2026-11-20 — Cierre de pruebas de aislamiento Supabase
 
