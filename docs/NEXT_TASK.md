@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Revisar e integrar los cambios de `feat/n8n-request-persistence` (workflow `Mazda Posventa - Request Persistence DEV` validado `8/8 PASS` en local) y planear el enlace controlado desde canales / orquestador**
+**Cablear la integración V1 entre el Orquestador (`0Vb7ADxHr6UglI59`) y Persistencia (`ebP8p6MfX7NmVlef`) mediante `Execute Sub-workflow` conforme a [`docs/arquitectura/n8n-integration-contract-v1.md`](arquitectura/n8n-integration-contract-v1.md)**
 
-1. **Workflow independiente validado (`ebP8p6MfX7NmVlef`, `active: false`):** `8/8` pruebas de aceptación aprobadas en n8n 2.47.5 local (`exec 92`–`99`: `400`, `503`, `201`, `200`, `409` x2, `422`, `404`) usando `Supabase Local Service Role Auth`, y exportación saneada verificada en [`n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json`](../n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json).
-2. **Siguiente paso cuando autorices:** hacer commit local de los entregables del workflow, revisar PR hacia `main` o continuar con la integración de aprobación humana / canales.
+1. **Contrato V1 y decisiones cerradas (`contract_version: "1.0"`):** entorno DEV coherente en Supabase local, `Execute Sub-workflow` + `Execute Workflow Trigger`, matriz de estados de negocio vs HTTP, reglas HOTL, reintentos con la misma `idempotency_key` y aislamiento de `service_role`.
+2. **Bloqueos / pendientes previos al cableado:** agregar `Execute Workflow Trigger` en lectura y persistencia (sin activar workflows), definir/cargar seed sintético de `maintenance_catalog` en Supabase local si se consulta en vivo, y autorizar el commit local del contrato V1.
 
 ## Pendiente / Bloqueado
 

@@ -248,7 +248,7 @@ Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo tempor
 - Se actualizaron `n8n/schemas/assistant-request.schema.json`, `assistant-response.schema.json` y `python/assistant_rules.py` con paridad de validación (`L-02`) y compatibilidad retroactiva.
 - Se agregaron `python/vehicle_relationships.py`, `python/test_vehicle_relationships.py`, `tests/fixtures/vehicle_relationships_cases.json` y suites `pgTAP` (`vehicle_customer_relationships.test.sql` y `vehicle_relationships_hardening.test.sql`).
 - Pruebas locales: Python `unittest` **`26/26 PASS`** (`0.019s`) y `pgTAP` local **`73/73 PASS`** (`3` archivos); Supabase remoto permanece `BLOCKED`.
-- Documentación y reportes QA generados en `docs/arquitectura/n8n-request-persistence-model.md`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-code-review.md` y `evidence/qa/vehicle-relationships-hardening-report.md`.
+- Documentación y reportes QA generados en `docs/arquitectura/n8n-request-persistence-model.md`, `docs/arquitectura/n8n-request-persistence-workflow.md`, `docs/arquitectura/n8n-integration-contract-v1.md` (con decisiones DEV local, sub-workflows, matriz de estados y tabla de decisiones cerradas), `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-code-review.md`, `evidence/qa/vehicle-relationships-hardening-report.md` y `evidence/qa/n8n-request-persistence-report.md`.
 
 ### 2026-11-21 — Incorporación de `Mazda Posventa Agent - Orchestrator DEV` saneado y pruebas controladas en n8n 2.47.5
 
