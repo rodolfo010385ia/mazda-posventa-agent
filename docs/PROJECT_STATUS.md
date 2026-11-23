@@ -383,6 +383,9 @@ Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo tempor
     - `INT-08`: misma `idempotency_key` con observaciones distintas → HTTP `409 IDEMPOTENCY_CONFLICT`.
     - `INT-09`/`INT-10`: estados finales `REQ-T8610-A` (`confirmed`), `REQ-T8610-B` (`rejected`), `REQ-T8610-D` (`confirmed`), `REQ-T8610-C65` (`pending_approval`); exactamente `2` citas y `2` eventos en `approval_events` (`0` duplicados, `reserved_count = 1` en cada uno de los `2` slots reservados).
   - Los datos sintéticos `T8610` permanecen en Supabase local como evidencia de QA; `scripts/dev_panel_server.py` quedó detenido; riesgo `B-03` (`access_token` en `sessionStorage`) permanece pendiente.
+- **Diseño del flujo de notificaciones (`TAREA 8.7.1`, solo diseño):**
+  - Documentado en [`docs/arquitectura/notification-flow-design.md`](arquitectura/notification-flow-design.md) el flujo `notify_customer_confirmation` desacoplado del estado de la cita (un fallo de envío nunca revierte `confirmed`), contrato JSON sin PII, ciclo de vida independiente (`pending`, `processing`, `retry_pending`, `sent`, `delivered`, `read`, `failed`, `cancelled`), idempotencia por evento/cita/canal/plantilla, comparación de canales (recomendando simulación local + Inbucket `:54324`), manejo de fallas y matriz propuesta `NTF-01`..`NTF-10` (no ejecutada).
+  - Pendiente de autorización: migración `010` (`notification_events`), RPC dedicada y creación del Workflow `03`.
 
 ### 2026-11-20 — Cierre de pruebas de aislamiento Supabase
 
