@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `3f0e9179b8890dbe690bf45925cb46ea111b5d3f` (`docs: documentar evaluación de seguridad de sesión del panel asesor`, TAREA 8.7.16).
-- **Estado actual del árbol:** Etapa 1 de mitigación `B-03` (`TAREA 8.7.17`) implementada en [`scripts/dev_panel_server.py`](../scripts/dev_panel_server.py) (`Content-Security-Policy` estricta sin `unsafe-inline`/`unsafe-eval`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) y validada (`11/11` unitarias + Chrome real `0` errores CSP), junto con actualización de `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md` sin commit; sin cambios en `frontend/`, Supabase ni n8n; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
+- **Commit:** `916ca0b3b0e0de67ac579a31b9cc72cdde1a248b` (`security: agregar cabeceras HTTP al servidor local del panel`, TAREA 8.7.18).
+- **Estado actual del árbol:** Etapa 2 de mitigación `B-03` (`TAREA 8.7.19`) implementada en `frontend/js/` (sesión exclusivamente en memoria JS, `idle timeout` de `15` min, limpieza de `store`/DOM y recarga `F5` retornando a login) y validada en [`tests/qa/test_frontend_session.mjs`](../tests/qa/test_frontend_session.mjs) (`8/8 PASS`) + `python/test_dev_panel_server.py` (`11/11 PASS`), junto con actualización documental sin commit; sin cambios en Supabase, `scripts/dev_panel_server.py` ni n8n; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Validar y consolidar en commit local la `TAREA 8.7.17` (cabeceras HTTP de seguridad) o avanzar a Etapa 2 de `B-03` (token en memoria + `idle timeout`)**
+**Ejecutar verificación E2E de seguridad `SEC-01` a `SEC-12` (y preparar revisión para Pull Request hacia `main`)**
 
-1. Consolidar en commit local `scripts/dev_panel_server.py`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`.
-2. Autorizar la Etapa 2 de `B-03` en `frontend/js/` (migración de `sessionStorage` a memoria JS + `idle timeout` + limpieza de `store`).
+1. Ejecutar verificación E2E de seguridad `SEC-01` a `SEC-12` descrita en [`docs/arquitectura/panel-advisor-session-security-assessment.md`](arquitectura/panel-advisor-session-security-assessment.md) §9.
+2. Revisar diferencias y pruebas acumuladas para Pull Request de `feat/n8n-request-persistence` hacia `main`.
 
 ## Pendiente / Bloqueado
 

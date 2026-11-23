@@ -112,12 +112,15 @@ Para el alcance actual del proyecto (`mazda-posventa-agent`, prototipo académic
 
 ---
 
-## 8. Plan de implementación por etapas (propuesto, no ejecutado)
+## 8. Estado de implementación por etapas
 
-1. **Etapa 1 — Endurecimiento HTTP del servidor local:** agregar cabeceras CSP, `X-Frame-Options`, `X-Content-Type-Options` y `Referrer-Policy` en `scripts/dev_panel_server.py` y validar con `python/test_dev_panel_server.py`.
-2. **Etapa 2 — Eliminación de `sessionStorage` y control de inactividad:** migrar `auth.js`/`main.js` a token solo en memoria + `idle timeout` + limpieza de `store` en logout/expiración.
-3. **Etapa 3 — Verificación E2E controlada en Chrome:** ejecutar la matriz de pruebas del §9 contra `127.0.0.1:4173`.
-4. **Etapa 4 (Solo si se requiere persistencia tras `F5` o producción):** implementar BFF completo (`Alternativa C`) con cookies `HttpOnly; Secure; SameSite=Strict` + CSRF.
+1. **Etapa 1 — Endurecimiento HTTP del servidor local (`TAREA 8.7.17`, completada en `916ca0b`):** cabeceras `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer` implementadas en `scripts/dev_panel_server.py`.
+2. **Etapa 2 — Eliminación de `sessionStorage` y control de inactividad (`TAREA 8.7.19`, implementada en `frontend/js/`):**
+   - [`frontend/js/auth.js`](../../frontend/js/auth.js): almacén de sesión privado en memoria JavaScript (`memorySession`, `sessionEpoch`, `isLoggingOut`), purga defensiva de la clave heredada `mazda_posventa_session_v1` en `sessionStorage`, validación de `expires_at` antes de entregar el token (`getValidAccessToken()`), `idle timeout` de `15` minutos (`DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000`, decisión del prototipo) sobre eventos `pointerdown`, `keydown`, `click` y `touchstart` sin listeners ni temporizadores duplicados, y `signOut()` que invalida primero el estado local antes de notificar `/auth/v1/logout`.
+   - [`frontend/js/api.js`](../../frontend/js/api.js): bloquea solicitudes si el token expiró antes de `fetch()`, limpia la sesión ante HTTP `401`, y distingue errores de red (`503 UPSTREAM_UNAVAILABLE`) sin cerrar la sesión.
+   - [`frontend/js/requests.js`](../../frontend/js/requests.js) y [`frontend/js/main.js`](../../frontend/js/main.js): `bootstrap()` inicia siempre en login tras `F5` (sin reconstruir sesión desde Web Storage), `clearAdvisorUIState()` + `store.resetWorkspace()` limpian todos los datos del asesor al cerrar sesión o expirar, y `sessionEpoch` descarta respuestas tardías de peticiones previas.
+   - **Pruebas:** [`tests/qa/test_frontend_session.mjs`](../../tests/qa/test_frontend_session.mjs) (`8/8` bloques `PASS` cubriendo casos `1`–`14`) y `python/test_dev_panel_server.py` (`11/11 PASS`).
+3. **Etapa 3 (Opcional / futura):** verificación E2E completa en Chrome con Workflow `02` activo o evolución a BFF (`Alternativa C`) si pasa a producción multiusuario.
 
 ---
 

@@ -80,6 +80,20 @@ export function createRequestsStore() {
         resetHistory('idle');
       }
     },
+    resetWorkspace() {
+      state.advisorProfile = null;
+      state.dealers = [];
+      state.requests = [];
+      state.slots = [];
+      state.appointments = [];
+      state.selectedRequestId = null;
+      state.filters.folio = '';
+      state.filters.status = '';
+      state.filters.priority = '';
+      state.filters.date = '';
+      state.filters.dealerId = '';
+      resetHistory('idle');
+    },
     setFilters(partial) {
       Object.assign(state.filters, partial);
     },

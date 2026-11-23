@@ -1,4 +1,4 @@
-import { AuthError } from './auth.js';
+import { AuthError, clearSession, getValidAccessToken } from './auth.js';
 import { UUID_REGEX } from './validators.js';
 
 export class ApiError extends Error {
@@ -12,13 +12,14 @@ export class ApiError extends Error {
 }
 
 async function supabaseRestGet(config, accessToken, pathAndQuery) {
+  const token = accessToken || getValidAccessToken();
   let res;
   try {
     res = await fetch(`${config.supabaseUrl}/rest/v1/${pathAndQuery}`, {
       method: 'GET',
       headers: {
         apikey: config.supabaseAnonKey,
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${token}`,
         Accept: 'application/json'
       }
     });
@@ -31,6 +32,7 @@ async function supabaseRestGet(config, accessToken, pathAndQuery) {
   }
 
   if (res.status === 401) {
+    clearSession();
     throw new AuthError('Tu sesión expiró. Inicia sesión nuevamente.', 'SESSION_EXPIRED', 401);
   }
   if (res.status === 403) {
@@ -109,13 +111,14 @@ export async function fetchRequestApprovalEvents(config, accessToken, requestId,
 }
 
 export async function sendAdvisorDecision(config, accessToken, payload) {
+  const token = accessToken || getValidAccessToken();
   let res;
   try {
     res = await fetch(config.n8nApprovalWebhookUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`
+        Authorization: `Bearer ${token}`
       },
       body: JSON.stringify({
         contract_version: '1.0',
@@ -137,6 +140,7 @@ export async function sendAdvisorDecision(config, accessToken, payload) {
   }
 
   if (res.status === 401 || (data && data.http_status === 401)) {
+    clearSession();
     throw new AuthError('La sesión del asesor expiró o el token fue rechazado.', 'SESSION_EXPIRED', 401);
   }
 

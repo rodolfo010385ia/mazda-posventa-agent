@@ -1,5 +1,15 @@
 import { loadPublicConfig, savePublicConfig } from './config.js';
-import { AuthError, clearStoredSession, loadStoredSession, signInWithPassword, signOut, verifySession } from './auth.js';
+import {
+  AuthError,
+  DEFAULT_IDLE_TIMEOUT_MS,
+  clearSession,
+  getActiveSession,
+  getSessionEpoch,
+  getValidAccessToken,
+  signInWithPassword,
+  signOut,
+  startIdleMonitor
+} from './auth.js';
 import { ApiError, HISTORY_PAGE_SIZE, fetchAdvisorWorkspaceData, fetchRequestApprovalEvents, sendAdvisorDecision } from './api.js';
 import { createRequestsStore } from './requests.js';
 import {
@@ -19,8 +29,8 @@ import {
 const store = createRequestsStore();
 const retryManager = createRetryIdempotencyManager();
 let config = loadPublicConfig();
-let currentSession = null;
 let pendingConfirmCallback = null;
+let isHandlingSessionEnd = false;
 
 const dom = {
   globalAlert: document.getElementById('global-alert'),
@@ -83,13 +93,45 @@ function syncConfigInputs() {
   dom.cfgWebhookUrl.value = config.n8nApprovalWebhookUrl;
 }
 
-function showLogin(expiredMessage = '') {
-  currentSession = null;
+function clearAdvisorUIState() {
+  store.resetWorkspace();
   retryManager.clear();
+  pendingConfirmCallback = null;
+  dom.confirmModal.classList.add('hidden');
+  dom.advisorName.textContent = '';
+  dom.advisorRoleDealer.textContent = '';
+  dom.decisionObservations.value = '';
+  dom.filterFolio.value = '';
+  dom.filterStatus.value = '';
+  dom.filterPriority.value = '';
+  dom.filterDate.value = '';
+  dom.filterDealer.value = '';
+  dom.inboxCount.textContent = '0';
+  dom.inboxList.replaceChildren();
+  dom.detailHistory.replaceChildren();
+  dom.detailContent.classList.add('hidden');
+  dom.detailEmpty.classList.remove('hidden');
+  renderAlert(dom.decisionFeedback, '');
+  renderAlert(dom.globalAlert, '');
+}
+
+function showLogin(expiredMessage = '') {
+  clearSession();
+  clearAdvisorUIState();
   dom.loginView.classList.remove('hidden');
   dom.panelView.classList.add('hidden');
   dom.sessionBar.classList.add('hidden');
   renderAlert(dom.loginError, expiredMessage, expiredMessage ? 'warning' : 'error');
+}
+
+function handleSessionTerminated(message) {
+  if (isHandlingSessionEnd) return;
+  isHandlingSessionEnd = true;
+  try {
+    showLogin(message);
+  } finally {
+    isHandlingSessionEnd = false;
+  }
 }
 
 function showPanel() {
@@ -100,25 +142,28 @@ function showPanel() {
 }
 
 async function loadSelectedRequestHistory(requestId, { append = false } = {}) {
-  if (!currentSession || !requestId) return;
+  if (!getActiveSession() || !requestId) return;
+  const epoch = getSessionEpoch();
   const offset = append ? store.getHistoryState().nextOffset : 0;
   const token = store.beginHistoryPage(append);
   if (token === null) return;
   renderRequestDetail(dom, store, handleActionRequest);
   try {
-    const page = await fetchRequestApprovalEvents(config, currentSession.access_token, requestId, {
+    const accessToken = getValidAccessToken();
+    const page = await fetchRequestApprovalEvents(config, accessToken, requestId, {
       pageSize: HISTORY_PAGE_SIZE,
       offset
     });
+    if (epoch !== getSessionEpoch()) return;
     if (store.setHistoryPageLoaded(requestId, token, page)) {
       renderRequestDetail(dom, store, handleActionRequest);
     }
   } catch (err) {
     if (err instanceof AuthError && err.status === 401) {
-      clearStoredSession();
-      showLogin(err.message);
+      handleSessionTerminated(err.message);
       return;
     }
+    if (epoch !== getSessionEpoch()) return;
     if (store.setHistoryPageError(requestId, token, err.message || 'No se pudo cargar el historial de decisiones.')) {
       renderRequestDetail(dom, store, handleActionRequest);
     }
@@ -140,11 +185,14 @@ function refreshInboxUI() {
 }
 
 async function loadWorkspace() {
-  if (!currentSession) return;
+  if (!getActiveSession()) return;
+  const epoch = getSessionEpoch();
   renderInboxState(dom.inboxState, { loading: true });
   renderAlert(dom.globalAlert, '');
   try {
-    const data = await fetchAdvisorWorkspaceData(config, currentSession.access_token);
+    const accessToken = getValidAccessToken();
+    const data = await fetchAdvisorWorkspaceData(config, accessToken);
+    if (epoch !== getSessionEpoch()) return;
     store.setWorkspaceData(data);
     const dealer = store.getDealerById(data.advisorProfile.dealer_id);
     dom.advisorName.textContent = data.advisorProfile.display_name;
@@ -157,17 +205,18 @@ async function loadWorkspace() {
     }
   } catch (err) {
     if (err instanceof AuthError && err.status === 401) {
-      clearStoredSession();
-      showLogin(err.message);
+      handleSessionTerminated(err.message);
       return;
     }
+    if (epoch !== getSessionEpoch()) return;
     renderInboxState(dom.inboxState, { error: err.message || 'No se pudieron cargar las solicitudes.' });
   }
 }
 
 async function executeDecision(action) {
   const req = store.getSelectedRequest();
-  if (!req || !currentSession) return;
+  if (!req || !getActiveSession()) return;
+  const epoch = getSessionEpoch();
 
   const validation = validateDecisionInput({
     requestId: req.id,
@@ -200,7 +249,9 @@ async function executeDecision(action) {
   const retryLabel = trace.isRetry ? ' (reintento con misma clave de idempotencia)' : '';
   renderAlert(dom.decisionFeedback, `Enviando decisión al Workflow 02${retryLabel}...`, 'warning');
   try {
-    const result = await sendAdvisorDecision(config, currentSession.access_token, payload);
+    const accessToken = getValidAccessToken();
+    const result = await sendAdvisorDecision(config, accessToken, payload);
+    if (epoch !== getSessionEpoch()) return;
     retryManager.clear();
     const data = result.response && result.response.data ? result.response.data : null;
 
@@ -222,11 +273,10 @@ async function executeDecision(action) {
     await loadWorkspace();
   } catch (err) {
     if (err instanceof AuthError && err.status === 401) {
-      retryManager.clear();
-      clearStoredSession();
-      showLogin(err.message);
+      handleSessionTerminated(err.message);
       return;
     }
+    if (epoch !== getSessionEpoch()) return;
     const isRetryable = err instanceof ApiError && (err.retryable || err.status >= 500 || err.status === 0 || err.status === 429);
     if (isRetryable) {
       retryManager.markRetryableFailure();
@@ -288,8 +338,14 @@ dom.loginForm.addEventListener('submit', async (ev) => {
   dom.btnLogin.disabled = true;
   renderAlert(dom.loginError, '');
   try {
-    currentSession = await signInWithPassword(config, dom.loginEmail.value, dom.loginPassword.value);
+    await signInWithPassword(config, dom.loginEmail.value, dom.loginPassword.value);
     dom.loginPassword.value = '';
+    startIdleMonitor({
+      timeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
+      onTimeout: () => {
+        handleSessionTerminated('Tu sesión se cerró automáticamente tras 15 minutos de inactividad.');
+      }
+    });
     showPanel();
     await loadWorkspace();
   } catch (err) {
@@ -309,9 +365,8 @@ dom.btnHistoryLoadMore.addEventListener('click', () => {
 });
 
 dom.btnLogout.addEventListener('click', async () => {
-  const tok = currentSession ? currentSession.access_token : null;
-  await signOut(config, tok);
-  showLogin();
+  await signOut(config);
+  handleSessionTerminated('');
 });
 
 for (const [el, key] of [
@@ -328,25 +383,10 @@ for (const [el, key] of [
   });
 }
 
-async function bootstrap() {
+function bootstrap() {
   syncConfigInputs();
-  const stored = loadStoredSession();
-  if (!stored) {
-    showLogin();
-    return;
-  }
-  if (stored.expired) {
-    showLogin('Tu sesión expiró. Inicia sesión nuevamente.');
-    return;
-  }
-  try {
-    await verifySession(config, stored.access_token);
-    currentSession = stored;
-    showPanel();
-    await loadWorkspace();
-  } catch (err) {
-    showLogin(err.message || 'Sesión expirada.');
-  }
+  // Tras recargar la página no existe persistencia de sesión (mitigación B-03).
+  showLogin();
 }
 
 bootstrap();
