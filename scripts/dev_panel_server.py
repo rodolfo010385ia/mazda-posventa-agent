@@ -27,7 +27,9 @@ FRONTEND_DIR = REPO_ROOT / "frontend"
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 4173
 ALLOWED_PROXY_PATH = "/api/v1/approval"
+ALLOWED_CHAT_PATH = "/api/v1/chat"
 DEFAULT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval"
+DEFAULT_CHAT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/chat"
 DEFAULT_TIMEOUT_SEC = 8.0
 MAX_BODY_BYTES = 32 * 1024
 
@@ -100,11 +102,13 @@ def create_handler_class(
     *,
     frontend_dir: Path = FRONTEND_DIR,
     target_url: str = DEFAULT_TARGET_URL,
+    chat_target_url: str = DEFAULT_CHAT_TARGET_URL,
     timeout_sec: float = DEFAULT_TIMEOUT_SEC,
     max_body_bytes: int = MAX_BODY_BYTES,
     quiet_logs: bool = False,
 ) -> type[http.server.SimpleHTTPRequestHandler]:
     validated_target = validate_local_target_url(target_url)
+    validated_chat_target = validate_local_target_url(chat_target_url)
 
     class DevPanelRequestHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -143,14 +147,14 @@ def create_handler_class(
 
         def _reject_method_or_path(self) -> None:
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path == ALLOWED_PROXY_PATH:
+            if parsed.path in (ALLOWED_PROXY_PATH, ALLOWED_CHAT_PATH):
                 self._send_json(
                     405,
                     json_error_envelope(
                         405,
                         "METHOD_NOT_ALLOWED",
                         "validation_error",
-                        "Método no permitido en /api/v1/approval. Usa POST.",
+                        f"Método no permitido en {parsed.path}. Usa POST.",
                     ),
                     extra_headers={"Allow": "POST"},
                 )
@@ -193,7 +197,7 @@ def create_handler_class(
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path != ALLOWED_PROXY_PATH:
+            if parsed.path not in (ALLOWED_PROXY_PATH, ALLOWED_CHAT_PATH):
                 self._send_json(
                     404,
                     json_error_envelope(
@@ -205,6 +209,9 @@ def create_handler_class(
                 )
                 return
 
+            is_chat_route = parsed.path == ALLOWED_CHAT_PATH
+            active_target = validated_chat_target if is_chat_route else validated_target
+
             if parsed.query:
                 self._send_json(
                     400,
@@ -212,7 +219,7 @@ def create_handler_class(
                         400,
                         "VALIDATION_ERROR",
                         "validation_error",
-                        "Parámetros de consulta no permitidos en /api/v1/approval.",
+                        f"Parámetros de consulta no permitidos en {parsed.path}.",
                     ),
                 )
                 return
@@ -225,24 +232,25 @@ def create_handler_class(
                             400,
                             "VALIDATION_ERROR",
                             "validation_error",
-                            "Encabezado de destino arbitrario no permitido.",
+                            "Encabezado de destino externo no permitido.",
                         ),
                     )
                     return
 
             auth_header = (self.headers.get("Authorization") or "").strip()
-            if not auth_header.startswith("Bearer ") or len(auth_header[7:].strip()) <= 10:
-                self._send_json(
-                    401,
-                    json_error_envelope(
+            if not is_chat_route:
+                if not auth_header.startswith("Bearer ") or len(auth_header[7:].strip()) <= 10:
+                    self._send_json(
                         401,
-                        "AUTH_REQUIRED",
-                        "auth_required",
-                        "Token Bearer de Supabase Auth requerido.",
-                        next_action="authenticate_advisor",
-                    ),
-                )
-                return
+                        json_error_envelope(
+                            401,
+                            "AUTH_REQUIRED",
+                            "auth_required",
+                            "Token Bearer de Supabase Auth requerido.",
+                            next_action="authenticate_advisor",
+                        ),
+                    )
+                    return
 
             content_type = (self.headers.get("Content-Type") or "").lower()
             if "application/json" not in content_type:
@@ -341,13 +349,14 @@ def create_handler_class(
             corr_id = parsed_body.get("correlation_id")
             safe_corr = corr_id.strip() if isinstance(corr_id, str) and corr_id.strip() else "unknown"
 
+            forward_headers = {"Content-Type": "application/json"}
+            if not is_chat_route:
+                forward_headers["Authorization"] = auth_header
+
             req = urllib.request.Request(
-                validated_target,
+                active_target,
                 data=raw_body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": auth_header,
-                },
+                headers=forward_headers,
                 method="POST",
             )
 
@@ -387,11 +396,13 @@ def create_handler_class(
 def main() -> None:
     port = int(os.environ.get("PANEL_PORT", str(DEFAULT_PORT)))
     target_url = os.environ.get("N8N_APPROVAL_TARGET", DEFAULT_TARGET_URL)
+    chat_target_url = os.environ.get("N8N_CHAT_TARGET", DEFAULT_CHAT_TARGET_URL)
     timeout_sec = float(os.environ.get("PROXY_TIMEOUT_SEC", str(DEFAULT_TIMEOUT_SEC)))
 
     handler_cls = create_handler_class(
         frontend_dir=FRONTEND_DIR,
         target_url=target_url,
+        chat_target_url=chat_target_url,
         timeout_sec=timeout_sec,
     )
     server = http.server.ThreadingHTTPServer((BIND_HOST, port), handler_cls)
