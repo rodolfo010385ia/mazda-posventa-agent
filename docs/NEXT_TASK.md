@@ -15,11 +15,12 @@
 
 ## Siguiente tarea autorizable
 
-**Commit local de la integración completa del Orquestador (`8.3.1` + `8.3.2` + `8.3.4` + `8.3.5` + `8.3.6`) en `feat/n8n-request-persistence`**
+**Implementar y probar en local el workflow `02 - Mazda Posventa - Aprobacion Humana` conectado a `process_advisor_decision` (`TAREA 8.5.2`) — y consolidar commit de etapa 8.4**
 
-1. **Evidencia endurecida y prueba controlada completada (`TAREA 8.3.5` y `8.3.6`):** `0Vb7ADxHr6UglI59` (`23` nodos, `active: false`) exige 5 condiciones simultáneas (`appointment_id`, `slot_id`, `confirmation_code`, `appointment_status === "confirmed"`, `confirmed_at`) para `outcome: "confirmed"`; validado tanto con las 8 ejecuciones reales en Supabase local (`exec 139`, `141`, `143`, `145`, `147`, `149`, `151`, `152`) como con los 5 casos controlados de evidencia incompleta (`ALL_5_ASSERTIONS_PASSED`, sin escrituras ni notificaciones reales). Dictamen: **`APTO PARA COMMIT`**.
-2. **Siguiente paso inmediato:** crear el commit local autorizado con los 5 archivos modificados en `feat/n8n-request-persistence` (sin `push` ni `PR`).
-3. **Siguiente hito funcional:** integrar la reserva real de `appointments` / `availability_slots` y el flujo de aprobación humana (`02`).
+1. **Auditoría de `02` completada (`TAREA 8.5.1`):** identificadas 5 brechas en [`n8n/workflows/02-mazda-posventa-human-approval.json`](../n8n/workflows/02-mazda-posventa-human-approval.json) para integrarlo de forma segura con `public.process_advisor_decision(p_payload jsonb)` usando JWT de asesor + `ANON_KEY` local (sin `service_role`).
+2. **Siguiente incremento recomendado:**
+   - Opción A: crear el commit local pendiente de la etapa 8.4 (`human-approval-design.md`, migraciones `008`/`009`, pruebas `process_advisor_decision_rpc.test.sql`, docs).
+   - Opción B (`TAREA 8.5.2`): importar/actualizar `02` en n8n local (`active: false`), conectarlo a `POST .../rest/v1/rpc/process_advisor_decision` con `{"p_payload": ...}`, `apikey` local y JWT del asesor, y probar los flujos `200`/`401`/`403`/`404`/`409`/`422`.
 
 ## Pendiente / Bloqueado
 
