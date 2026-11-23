@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !.env.qa.example
+!.env.local-advisor.example
 *.pem
 *.key
 secrets/

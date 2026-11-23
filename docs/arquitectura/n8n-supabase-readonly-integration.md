@@ -1,6 +1,6 @@
 # Integración n8n–Supabase de Solo Lectura — `Mazda Posventa - Supabase Read Only DEV`
 
-> Prototipo académico con datos 100% sintéticos. Workflow independiente (`DpTKZWpjuEOapw1u`, `active: false`, `11` nodos) ejecutado en **n8n local (`2.47.5`)**, con disparadores `Manual Trigger` y `Execute Workflow Trigger` (`Envelope V1`), exclusivamente de lectura (`HTTP GET`) y **sin `service_role`**. En la iteración de preparación DEV (`feat/n8n-request-persistence`) su destino fijo se alineó al entorno **Supabase local** (`http://supabase_kong_mazda-posventa-agent:8000/rest/v1`) para coherencia con `007` y `create_service_request` (la credencial local de asesor de solo lectura está pendiente de alta manual; la credencial anterior `CrS13gCDuYhQQVnj` corresponde al proyecto remoto HTTPS).
+> Prototipo académico con datos 100% sintéticos. Workflow independiente (`DpTKZWpjuEOapw1u`, `active: false`, `16` nodos) ejecutado en **n8n local (`2.47.5`)**, con disparadores `Manual Trigger` y `Execute Workflow Trigger` (`Envelope V1`), exclusivamente de lectura (`HTTP GET`) y **sin `service_role`**. Opera contra **Supabase local** (`http://supabase_kong_mazda-posventa-agent:8000/rest/v1`) usando la credencial `Supabase Local Advisor ReadOnly Auth` (`5H8KD9gu4jcLnI2i`), resolución segura de `dealer_code` a `dealer_id=eq.<uuid>` para `availability_slots` y `dealer_business_hours`, y salida normalizada compatible con **Response V1**.
 
 ## 1. Fundamento verificado en migraciones Supabase (`001`–`004`)
 
@@ -95,3 +95,21 @@ flowchart LR
    - Evidencia positiva con sesión `SYN-065` consultando `SYN-065` (`row_count: 1`).
    - Evidencia de aislamiento con sesión `SYN-064` consultando `SYN-065` (`row_count: 0`, `empty_result: true`).
 6. **Captura de error temporal controlado (`RO-06`)** devolviendo `503 UPSTREAM_UNAVAILABLE` sin escrituras ni reintentos ilimitados.
+
+---
+
+## 5. Actualización V1 (`TAREA 8.2.5`) — Aislamiento por concesionaria y envoltura normalizada
+
+- **Aislamiento obligatorio por agencia (`dealer_id=eq.<uuid>`):**
+  - `dealer_code` es obligatorio (`^SYN-[0-9]{3}$`) para cualquier recurso permitido.
+  - Para `dealers`, se filtra directamente con `code=eq.<dealer_code>`.
+  - Para `availability_slots` y `dealer_business_hours`, `Resolver Dealer ID (GET)` resuelve primero `/dealers?select=id%2Ccode&limit=1&code=eq.<dealer_code>` bajo RLS (`5H8KD9gu4jcLnI2i`), `Preparar Consulta Por Dealer ID` valida que el `id` devuelto sea UUID y construye `dealer_id=eq.<uuid>` en la consulta final. Si el lookup devuelve `[]` (por ejemplo, otra agencia bajo RLS), `If Short-Circuit Vacio` responde directamente `200 read_empty` sin ejecutar la segunda consulta.
+- **Envoltura Response V1 en todas las ramas terminales (`Resultado Consulta OK`, `Resultado Error Validacion`, `Resultado Error HTTP`):**
+  - Campos comunes: `contract_version`, `correlation_id`, `ok`, `outcome`, `http_status`, `mode` (`"readonly_get"`), `error_code`, `retryable`, `next_action`, `response`, `error`.
+  - Mapeo de `outcome` y `next_action`: `read_ok` (`200`, `next_action: null`), `read_empty` (`200`, `next_action: null`), `validation_error` (`400`, `ask_customer_clarification`), `rejected` (`403`, `block_and_inform`), `resource_not_found` (`404`, `ask_customer_clarification`), `upstream_unavailable` (`429`/`503`, `retry_with_same_key_or_escalate`), `internal_error` (`401`/`502`, `escalate_to_advisor`). Un `GET` exitoso nunca representa confirmación ni reserva de cita.
+- **Exportación sanitizada y reproducibilidad (`TAREA 8.2.6`):**
+  - Archivo versionado: [`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`](../../n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json) (`16` nodos, `18` conexiones, `active: false`, sin credenciales incrustadas ni IDs sensibles).
+  - Para reproducir la validación tras importar en un entorno limpio:
+    1. Crear o verificar la credencial `Custom Auth` (`httpCustomAuth`) `Supabase Local Advisor ReadOnly Auth` mediante [`supabase/scripts/bootstrap_local_advisor.py`](../../supabase/scripts/bootstrap_local_advisor.py) (sin `service_role`).
+    2. Asignar dicha credencial a ambos nodos HTTP (`Resolver Dealer ID (GET)` y `Consultar Supabase REST (GET)`), manteniendo `active: false`.
+    3. Ejecutar `Manual Trigger` (o `Execute Workflow Trigger` con `Envelope V1`) para `dealers`, `availability_slots` y `dealer_business_hours` sobre `SYN-064`, verificando `outcome: "read_ok"` y `applied_filter` por `code` / `dealer_id`, así como `read_empty` al consultar `SYN-065` bajo sesión `SYN-064`.

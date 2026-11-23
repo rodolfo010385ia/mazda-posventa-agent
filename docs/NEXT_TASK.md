@@ -15,12 +15,11 @@
 
 ## Siguiente tarea autorizable
 
-**Crear la credencial local de asesor de solo lectura en n8n (`Supabase Local Advisor ReadOnly Auth`) y conectar el Orquestador (`0Vb7ADxHr6UglI59`) vía `Execute Sub-workflow`**
+**Integrar el Orquestador (`0Vb7ADxHr6UglI59`) con Lectura (`DpTKZWpjuEOapw1u`) y Persistencia (`ebP8p6MfX7NmVlef`)**
 
-1. **Workflows hijos ya preparados (`11` nodos cada uno, `active: false`):**
-   - `DpTKZWpjuEOapw1u` (`Supabase Read Only DEV`): `Execute Workflow Trigger` + destino local `http://supabase_kong_mazda-posventa-agent:8000/rest/v1`. Bloqueo actual: `CrS13gCDuYhQQVnj` apunta al JWT remoto, por lo que `exec 101` devolvió `401 AUTH_UNAUTHORIZED` contra Kong local hasta crear la credencial local de solo lectura.
-   - `ebP8p6MfX7NmVlef` (`Request Persistence DEV`): `Execute Workflow Trigger` + `Webhook` + `Envelope V1` / `Response V1` verificado (`exec 102`: HTTP `201`, `confirmed`).
-2. **Siguiente paso cuando autorices:** hacer commit de los cambios de sub-workflows, crear la credencial local de solo lectura en n8n UI y cablear `0Vb7ADxHr6UglI59` vía `Execute Sub-workflow`.
+1. **Subworkflow de Lectura (`DpTKZWpjuEOapw1u`) completado y versionado (`TAREA 8.2.5` y `8.2.6`):** aislamiento por `dealer_id=eq.<uuid>`, envoltura V1 normalizada en todas las ramas, pruebas aprobadas para los 3 recursos (`dealers` `exec 106`, `availability_slots` `exec 107`, aislamiento `SYN-065` `exec 108`, validación `exec 109`, `dealer_business_hours` `exec 110`) y exportación sanitizada actualizada en [`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`](../n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json) (`16` nodos, `18` conexiones, `active: false`).
+2. **Siguiente paso técnico:** cablear el Orquestador (`0Vb7ADxHr6UglI59`) con Lectura (`DpTKZWpjuEOapw1u`) y Persistencia (`ebP8p6MfX7NmVlef`) mediante `Execute Sub-workflow` conforme a [`docs/arquitectura/n8n-integration-contract-v1.md`](arquitectura/n8n-integration-contract-v1.md).
+3. **Respaldo Git:** preparar commit local en `feat/n8n-request-persistence` con los cambios validados cuando se autorice.
 
 ## Pendiente / Bloqueado
 
