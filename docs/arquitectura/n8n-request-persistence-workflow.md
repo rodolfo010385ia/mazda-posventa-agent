@@ -46,3 +46,8 @@ flowchart LR
    }
    ```
 5. Asignar la credencial al nodo **`Invocar RPC create_service_request`** del workflow `Mazda Posventa - Request Persistence DEV` (`ebP8p6MfX7NmVlef`).
+
+## 3. Integración con el Orquestador (`TAREA 8.3.2`)
+
+- El Orquestador (`0Vb7ADxHr6UglI59`, `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, `23` nodos, `active: false`) invoca `ebP8p6MfX7NmVlef` mediante `Execute Sub-workflow` (`Ejecutar Persistencia Subworkflow`) tras superar `Preparar Envelope Persistencia` y `If Guardia Persistencia OK`, sin poseer ni recibir `service_role`.
+- `Integrar Respuesta Persistencia V1` exige `internal_status === 'confirmed'` para confirmar cita y desactiva `notify_customer_confirmation` cuando `idempotent_replay: true`.

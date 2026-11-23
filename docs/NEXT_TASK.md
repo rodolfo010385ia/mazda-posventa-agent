@@ -15,11 +15,11 @@
 
 ## Siguiente tarea autorizable
 
-**Integrar el Orquestador (`0Vb7ADxHr6UglI59`) con Lectura (`DpTKZWpjuEOapw1u`) y Persistencia (`ebP8p6MfX7NmVlef`)**
+**Commit local de la integración completa del Orquestador (`8.3.1` + `8.3.2` + `8.3.4` + `8.3.5` + `8.3.6`) en `feat/n8n-request-persistence`**
 
-1. **Subworkflow de Lectura (`DpTKZWpjuEOapw1u`) completado y versionado (`TAREA 8.2.5` y `8.2.6`):** aislamiento por `dealer_id=eq.<uuid>`, envoltura V1 normalizada en todas las ramas, pruebas aprobadas para los 3 recursos (`dealers` `exec 106`, `availability_slots` `exec 107`, aislamiento `SYN-065` `exec 108`, validación `exec 109`, `dealer_business_hours` `exec 110`) y exportación sanitizada actualizada en [`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`](../n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json) (`16` nodos, `18` conexiones, `active: false`).
-2. **Siguiente paso técnico:** cablear el Orquestador (`0Vb7ADxHr6UglI59`) con Lectura (`DpTKZWpjuEOapw1u`) y Persistencia (`ebP8p6MfX7NmVlef`) mediante `Execute Sub-workflow` conforme a [`docs/arquitectura/n8n-integration-contract-v1.md`](arquitectura/n8n-integration-contract-v1.md).
-3. **Respaldo Git:** preparar commit local en `feat/n8n-request-persistence` con los cambios validados cuando se autorice.
+1. **Evidencia endurecida y prueba controlada completada (`TAREA 8.3.5` y `8.3.6`):** `0Vb7ADxHr6UglI59` (`23` nodos, `active: false`) exige 5 condiciones simultáneas (`appointment_id`, `slot_id`, `confirmation_code`, `appointment_status === "confirmed"`, `confirmed_at`) para `outcome: "confirmed"`; validado tanto con las 8 ejecuciones reales en Supabase local (`exec 139`, `141`, `143`, `145`, `147`, `149`, `151`, `152`) como con los 5 casos controlados de evidencia incompleta (`ALL_5_ASSERTIONS_PASSED`, sin escrituras ni notificaciones reales). Dictamen: **`APTO PARA COMMIT`**.
+2. **Siguiente paso inmediato:** crear el commit local autorizado con los 5 archivos modificados en `feat/n8n-request-persistence` (sin `push` ni `PR`).
+3. **Siguiente hito funcional:** integrar la reserva real de `appointments` / `availability_slots` y el flujo de aprobación humana (`02`).
 
 ## Pendiente / Bloqueado
 
