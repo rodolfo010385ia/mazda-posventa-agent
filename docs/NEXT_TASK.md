@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `0d3c8ae043ba2b99c8855f3672360e372c8f08b8` (`docs: documentar prueba de concurrencia de notificaciones`, TAREA 8.7.8).
-- **Estado actual del árbol:** diseño (`TAREA 8.7.9`), implementación DEV local del Workflow `03` (`TAREA 8.7.10`, `ID: PVCgj6vdNUmyMg17`, `active: false`), QA `NTF-10` (`TAREA 8.7.11`: `PASS`), mock SMTP aislado (`TAREA 8.7.12`: `6/6 PASS`) e integración QA `NTF-07`/`NTF-08` en workflow independiente (`TAREA 8.7.13`, `YuVjxuZLtAF6CD1r`, `active: false`, `exec 198`–`205`, `NTF-07` `4/4 PASS`, `NTF-08` `PASS` con observación de timeout) completados sin commit; migración `010`, `pgTAP` (`173/173 PASS`) y prueba multi-sesión (`TAREA 8.7.7`) ya consolidadas; hallazgo `B-03` (`sessionStorage`) vigente; `6` workflows n8n (`5` originales + `YuVjxuZLtAF6CD1r`) `active: false`; sin cambios en `main`, sin `push` ni migraciones remotas.
+- **Commit:** `cc3fe400b8978c9d2990994d0d3d6d32b601ca76` (`feat: implementar workflow 03 de notificaciones y mock smtp qa`, TAREA 8.7.14).
+- **Estado actual del árbol:** diagnóstico de seguridad del Panel Asesor y propuesta de mitigación de `B-03` (`TAREA 8.7.15`) documentados en [`docs/arquitectura/panel-advisor-session-security-assessment.md`](arquitectura/panel-advisor-session-security-assessment.md) junto con actualización de `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md` sin commit; sin cambios en `frontend/`, Supabase ni n8n; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Validar y consolidar en commit local los entregables del Workflow `03` y QA SMTP (`TAREAS 8.7.9`–`8.7.13`)**
+**Consolidar commit documental de `TAREA 8.7.15` y autorizar implementación de mitigación `B-03` (Etapa 1–3: CSP + token solo en memoria)**
 
-1. Consolidar en commit local los documentos, el mock SMTP QA y los JSON sanitizados de `PVCgj6vdNUmyMg17` y `YuVjxuZLtAF6CD1r`.
-2. Autorizar la integración controlada desde Workflow `02` (`SHoMcRAQzd7H16ZX`) o el scheduler periódico de reconciliación.
+1. Consolidar en commit local `docs/arquitectura/panel-advisor-session-security-assessment.md`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`.
+2. Autorizar la implementación por etapas de la mitigación `B-03` descrita en [`docs/arquitectura/panel-advisor-session-security-assessment.md`](arquitectura/panel-advisor-session-security-assessment.md) §8.
 
 ## Pendiente / Bloqueado
 
