@@ -4,7 +4,7 @@
 
 - **Rama:** `feat/n8n-request-persistence`
 - **Commit:** `7ee29ff825abb4d1c4753294cb397446512a0890` (`security: migrar sesión del panel asesor a memoria`, TAREA 8.7.20).
-- **Estado actual del árbol:** verificación E2E de seguridad `SEC-01`..`SEC-12` y prueba unitaria `sessionEpoch` (`TAREA 8.7.21`) completadas sin commit (`node --test` `9/9 PASS`, `test_dev_panel_server.py` `11/11 PASS`, `pgTAP` `173/173 PASS`; Chrome real `SEC-01`, `02`, `05`, `07`, `11`, `12` `PASS`; `SEC-06` `403` tras logout `PASS`; `SEC-08`/`09` `BLOCKED` por `Workflow 02` inactivo; `SEC-10` `NOT RUN`), con evidencias en [`docs/evidencias/security-e2e/README.md`](evidencias/security-e2e/README.md); `F5` requiere re-login por uso de memoria JS; `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
+- **Estado actual del árbol:** auditoría de rama (`TAREA 8.7.23`) y corrección de `H-AUD-01` (`TAREA 8.7.24`) consolidadas para commit local: suites `43/43` Python, `9/9` Node.js, `11/11` servidor local y `173/173` `pgTAP` en verde; `SEC-08`/`SEC-09` siguen `BLOCKED` (workflows inactivos) y migraciones `005`–`010` son únicamente locales (remoto `001`–`004`); `6` workflows n8n `active: false`; sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Consolidar en commit local los entregables de `TAREA 8.7.21` y preparar Pull Request hacia `main`**
+**Autorizar `git push` de `feat/n8n-request-persistence` y apertura de Pull Request hacia `main`**
 
-1. Consolidar en commit local `tests/qa/test_frontend_session.mjs`, `docs/evidencias/security-e2e/README.md`, `docs/arquitectura/panel-advisor-session-security-assessment.md`, `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`.
-2. Revisar diferencias y pruebas acumuladas para Pull Request de `feat/n8n-request-persistence` hacia `main` (o autorizar activación temporal de `Workflow 02` si se requiere ejecutar `SEC-08` en vivo).
+1. Revisar el dictamen [`docs/reviews/audit-feature-branch-readiness.md`](reviews/audit-feature-branch-readiness.md) y confirmar si se integra con `SEC-08` pendiente de ventana QA o si se autoriza activación temporal de `Workflow 02` antes del merge.
+2. Autorizar `git push` y creación del Pull Request hacia `main`.
 
 ## Pendiente / Bloqueado
 

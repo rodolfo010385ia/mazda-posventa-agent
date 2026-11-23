@@ -84,13 +84,7 @@
           "timeout": 5000
         }
       },
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpCustomAuth": {
-          "id": "__LOCAL_CREDENTIAL__",
-          "name": "Supabase Local Service Role Auth"
-        }
-      }
+      "onError": "continueRegularOutput"
     },
     {
       "id": "9c153afd-488a-4d64-87e0-d87648e59077",
@@ -145,13 +139,7 @@
           "timeout": 5000
         }
       },
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpCustomAuth": {
-          "id": "__LOCAL_CREDENTIAL__",
-          "name": "Supabase Local Service Role Auth"
-        }
-      }
+      "onError": "continueRegularOutput"
     },
     {
       "id": "d93ae741-2ba0-4002-906e-dd62f3438fad",
@@ -209,13 +197,7 @@
           "timeout": 5000
         }
       },
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpCustomAuth": {
-          "id": "__LOCAL_CREDENTIAL__",
-          "name": "Supabase Local Service Role Auth"
-        }
-      }
+      "onError": "continueRegularOutput"
     },
     {
       "id": "0715df7e-29e1-4ff1-99db-2833447b16ea",
@@ -282,13 +264,7 @@
           "appendAttribution": false
         }
       },
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "smtp": {
-          "id": "__LOCAL_CREDENTIAL__",
-          "name": "Mazda Posventa Local Mailpit SMTP"
-        }
-      }
+      "onError": "continueRegularOutput"
     },
     {
       "id": "23392ca6-46df-4ff1-bd64-dfe967b03948",
@@ -330,13 +306,7 @@
           "timeout": 5000
         }
       },
-      "onError": "continueRegularOutput",
-      "credentials": {
-        "httpCustomAuth": {
-          "id": "__LOCAL_CREDENTIAL__",
-          "name": "Supabase Local Service Role Auth"
-        }
-      }
+      "onError": "continueRegularOutput"
     },
     {
       "id": "a62d51ef-35cb-40ab-9d7b-0bd042a47a7e",
