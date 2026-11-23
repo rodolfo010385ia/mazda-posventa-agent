@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Publicación en GitHub (`git push` / PR hacia `main`) y entrega académica `U3-T3.4`**
+**Commit final de exclusiones/estado, publicación en GitHub (`git push` / PR hacia `main`) y cierre de enlace público en `U3-T3.4-report-final.docx`**
 
-1. **Publicación GitHub:** una vez autorizado por el propietario, verificar `origin/main` y publicar `feat/n8n-request-persistence` mediante `git push` y Pull Request hacia `main` (habilitando el enlace público de los JSON sanitizados `CAP-14`).
-2. **Entrega académica:** trasladar el borrador [`docs/academic/U3-T3.4-report-draft.md`](academic/U3-T3.4-report-draft.md) al archivo `Formato_Reporte_U3_T3.4.docx` una vez proporcionado.
+1. **Publicación GitHub:** una vez autorizado por el propietario, confirmar `.gitignore` + `PROJECT_STATUS.md` + `NEXT_TASK.md`, verificar `origin/main` y publicar `feat/n8n-request-persistence` mediante `git push` y Pull Request hacia `main` (habilitando el enlace público de los JSON sanitizados `CAP-14`).
+2. **Cierre final del entregable académico:** actualizar en [`docs/academic/U3-T3.4-report-final.docx`](academic/U3-T3.4-report-final.docx) el enlace público de lectura al JSON una vez publicado (portada ya cerrada con `Rodolfo Emmanuel Anaya Jimenez`) antes de subir a la plataforma.
 
 ## Pendiente / Bloqueado
 
