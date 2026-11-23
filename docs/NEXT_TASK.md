@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commits locales consolidados (`TAREA 8.7.32`):** `4795959`, `52b0233`, `1eca4b6` y commit documental final de `U3-T3.4`.
-- **Estado actual del árbol:** consolidados todos los entregables de `TAREAS 8.7.27`–`8.7.31` en commits locales verificados (`45/45` Python PASS, `9/9` Node.js PASS, `7` workflows `active: false`, `0` archivos pendientes); migraciones `005`–`010` únicamente locales (remoto `001`–`004`); sin cambios en `main` ni `push`.
+- **Commits locales consolidados (`TAREA 8.7.32` y `TAREA 8.7.34`):** `4795959`, `52b0233`, `1eca4b6`, `20f0a05` y commit de corrección documental `CAP-27B`/`CAP-28` + auditoría readiness (`TAREA 8.7.34`).
+- **Estado actual del árbol:** completada la auditoría de readiness para GitHub (`TAREA 8.7.33`, [`docs/academic/github-readiness-audit.md`](academic/github-readiness-audit.md)) y resuelta la colisión `CAP-28` (`TAREA 8.7.34`: `cap-27b-telegram-bot-live-e2e.jpg` para Telegram en vivo y `cap-28-web-chatbot-desktop.png` para Chatbot Web escritorio); `45/45` Python PASS, `9/9` Node.js PASS, `7` workflows `active: false`; migraciones `005`–`010` únicamente locales (remoto `001`–`004`); sin cambios en `main` ni `push`.
 
 ## Trabajo terminado en esta unidad
 
@@ -15,9 +15,9 @@
 
 ## Siguiente tarea autorizable
 
-**`TAREA 8.7.33` — Revisión de readiness para GitHub (`git push` / PR hacia `main`) y entrega académica `U3-T3.4`**
+**Publicación en GitHub (`git push` / PR hacia `main`) y entrega académica `U3-T3.4`**
 
-1. **Readiness GitHub (`TAREA 8.7.33`):** ejecutar auditoría final de la rama frente a `main` antes de autorizar `git push` y Pull Request hacia `main` (habilitando el enlace público de los JSON sanitizados `CAP-14`).
+1. **Publicación GitHub:** una vez autorizado por el propietario, verificar `origin/main` y publicar `feat/n8n-request-persistence` mediante `git push` y Pull Request hacia `main` (habilitando el enlace público de los JSON sanitizados `CAP-14`).
 2. **Entrega académica:** trasladar el borrador [`docs/academic/U3-T3.4-report-draft.md`](academic/U3-T3.4-report-draft.md) al archivo `Formato_Reporte_U3_T3.4.docx` una vez proporcionado.
 
 ## Pendiente / Bloqueado
