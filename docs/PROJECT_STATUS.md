@@ -10,7 +10,7 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-22.
+- Última actualización: 2026-11-23.
 - Rama de trabajo actual: `feat/n8n-request-persistence`.
 
 ## Fase actual
@@ -388,7 +388,18 @@ Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo tempor
   - Pendiente de autorización: migración `010` (`notification_events`), RPC dedicada y creación del Workflow `03`.
 - **Diseño técnico de persistencia de notificaciones (`TAREA 8.7.3`, Etapa 1A — solo diseño):**
   - Documentado en [`docs/arquitectura/notification-persistence-design.md`](arquitectura/notification-persistence-design.md) el esquema propuesto de `public.notification_events`, índice único `uq_notification_events_idempotency_key`, ciclo de vida independiente (`sent` ≠ `delivered` ≠ `read`), evaluación de *Transactional Outbox* (manteniendo `process_advisor_decision` `009` intacta en Etapa 1B), modelo mínimo de `3` RPCs exclusivas para `service_role` y matriz propuesta `PGT-N01`..`PGT-N14`.
-  - **No implementado aún:** la migración `010` y las pruebas `pgTAP` no se han creado ni aplicado en Supabase.
+- **Implementación y pruebas locales de persistencia de notificaciones (`TAREA 8.7.5`, Etapa 1B — únicamente Supabase local):**
+  - Creada y aplicada localmente la migración `010` ([`supabase/migrations/20261123001000_notification_events.sql`](../supabase/migrations/20261123001000_notification_events.sql)) mediante `npx supabase db reset --local` (`127.0.0.1:54322`), sin cambios en Supabase remoto ni modificaciones a `001`–`009`.
+  - Implementada `public.notification_events` (`26` columnas, `8` estados independientes, `uq_notification_events_idempotency_key`, `3` índices de soporte, RLS activada y política `notification_events_select_own_dealer` de solo `SELECT` para `authenticated` filtrada por `current_advisor_dealer_id()`, sin acceso `anon` y sin permisos directos de escritura para `authenticated`).
+  - Implementadas las `3` RPCs `SECURITY DEFINER` (`SET search_path = ''`) con `EXECUTE` exclusivo para `service_role` (`anon` y `authenticated` revocados):
+    1. `public.enqueue_confirmation_notification(p_payload jsonb)`: soporta `mode = 'single'` y `mode = 'reconcile'` (detecta citas `confirmed` sin evento en `notification_events`, validando consentimiento `privacy_notice_accepted_at` vigente y estado `confirmed` en `appointments` y `service_requests`), con clave determinística `notif:appointment_confirmed:<appointment_id>:<channel>:<template_version>` y sin almacenar PII.
+    2. `public.claim_notification_for_processing(p_payload jsonb)`: reclama lotes con `FOR UPDATE SKIP LOCKED`, recupera eventos en `processing` con `processing_expires_at` vencido, revalida que `service_requests` y `appointments` sigan `confirmed` (si no, marca `cancelled`), controla `max_attempts`, incrementa `attempt_count`, entrega token `attempt_number` y devuelve `payload_summary` sin síntomas ni PII.
+    3. `public.record_notification_result(p_payload jsonb)`: valida transiciones (`sent`, `delivered`, `read`, `retry_pending`, `failed`, `cancelled`, incluyendo rebote `sent -> failed`), rechaza intentos obsoletos (`STALE_WORKER_ATTEMPT`), convierte `AMBIGUOUS_PROVIDER_RESPONSE` en `retry_pending` a `failed`, sanitiza mensajes de error a `240` caracteres y nunca modifica `appointments` ni `service_requests`.
+  - Creada y ejecutada la suite `pgTAP` [`supabase/tests/database/notification_events_rpc.test.sql`](../supabase/tests/database/notification_events_rpc.test.sql) (`27` aserciones cubriendo `PGT-N01`..`PGT-N14` y reconciliación): `npx supabase test db --local` completó **6/6 archivos, 173/173 aserciones `PASS`** (`Result: PASS`).
+  - **Alcance real y limitaciones comprobadas:**
+    - `PGT-N07` validó en `pgTAP` (una sola transacción) que un evento en `processing` con `processing_expires_at > now()` no puede ser reclamado antes de expirar y sí se recupera al vencer el TTL; la contención concurrente real entre dos sesiones simultáneas (`FOR UPDATE SKIP LOCKED`) queda pendiente de prueba multi-sesión fuera de `pgTAP`.
+    - La reconciliación (`mode = 'reconcile'`) está implementada y probada a nivel SQL (`service_role`), mientras que su programación periódica (Workflow `03` / scheduler en n8n) sigue pendiente.
+    - Al ejecutar `npx supabase db reset --local`, la base local se recreó desde `001`–`010` y `seed`; los registros sintéticos temporales `T8610` quedaron limpiados con el reset local. Riesgo `B-03` (`access_token` en `sessionStorage`) sigue pendiente.
 
 ### 2026-11-20 — Cierre de pruebas de aislamiento Supabase
 
