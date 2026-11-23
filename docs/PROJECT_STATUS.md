@@ -362,6 +362,14 @@ Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo tempor
   - **Pruebas unitarias (`Node.js`):** `PASS` en B-01, B-02 y `12/12` escenarios de paginación (página 1 de 50, `offset=50`, deduplicación, fin de historial, `partial_error` + reintento, cambio de solicitud, respuesta tardía descartada, vacío), regresión y escaneo de `0` secretos en `frontend/`.
   - **Limitación conocida:** paginación validada con `fetch` simulado en `Node.js`; falta prueba en navegador con >50 eventos reales en Supabase local (el estado de Workflow `02` sigue `active: false`).
   - **Hallazgos todavía pendientes:** `B-03` (`sessionStorage`) y `M-01` (CORS y activación controlada de Workflow `02` para pruebas en vivo desde navegador).
+- **Diseño del proxy local de desarrollo (`TAREA 8.6.7`, solo diseño):**
+  - Documentado en [`docs/arquitectura/local-development-proxy-design.md`](arquitectura/local-development-proxy-design.md).
+  - Evaluadas 3 alternativas (proxy separado, CORS en n8n, servidor integrado con frontend); recomendada **Alternativa C** (servidor Python `stdlib` en `127.0.0.1:4173` sirviendo `frontend/` y exponiendo únicamente `POST /api/v1/approval` hacia el destino fijo de Workflow `02`, sin CORS cross-origin, sin `service_role` y preservando intactos JWT, `idempotency_key` y `correlation_id`).
+  - Pendiente de autorización: implementación del script local y activación controlada de Workflow `02` para pruebas `200`/`409`/`503` desde navegador.
+- **Implementación del servidor local integrado (`TAREA 8.6.8`):**
+  - Creado [`scripts/dev_panel_server.py`](../scripts/dev_panel_server.py) (Python `stdlib`, enlace exclusivo `127.0.0.1:4173`, destino local fijo `http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval`, límite `32 KiB`, timeout `8 s`, sin reintentos automáticos, sin `service_role`, sin tokens en logs ni disco) y actualizado [`frontend/js/config.js`](../frontend/js/config.js) a `/api/v1/approval`.
+  - Pruebas automatizadas en [`python/test_dev_panel_server.py`](../python/test_dev_panel_server.py): `11/11 PASS` con upstream local simulado (estáticos `frontend/`, método `405`, rutas `404`, destinos externos `400`, JWT ausente `401`, cuerpo > límite `413`, preservación de `200`/`409` y JWT/`idempotency_key`/`correlation_id`, timeout `503`, `ECONNREFUSED` `503`).
+  - Pendiente: activación temporal controlada de Workflow `02` para pruebas extremo-a-extremo desde el navegador (`200`/`409`).
 
 ### 2026-11-20 — Cierre de pruebas de aislamiento Supabase
 

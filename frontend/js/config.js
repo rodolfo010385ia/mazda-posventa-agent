@@ -3,7 +3,7 @@
 export const DEFAULT_CONFIG = {
   supabaseUrl: 'http://127.0.0.1:54321',
   supabaseAnonKey: '',
-  n8nApprovalWebhookUrl: 'http://localhost:5678/webhook/v1/mazda-posventa/approval'
+  n8nApprovalWebhookUrl: '/api/v1/approval'
 };
 
 const STORAGE_KEY = 'mazda_posventa_panel_config_v1';

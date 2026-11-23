@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feat/n8n-request-persistence`
-- **Commit:** `f3151f97353c1f5767086c3cef387494975a0db5` (`feat: agregar panel asesor v1`, TAREA 8.6.3).
-- **Estado de `HEAD`:** mejoras `B-01`, `B-02` (`TAREA 8.6.4`) y paginación real del historial de `50` eventos (`TAREA 8.6.5`) implementadas y validadas localmente en `frontend/` (`12/12` pruebas de paginación + regresión `PASS`, pendientes de commit junto con `docs/PROJECT_STATUS.md` y `docs/NEXT_TASK.md`); hallazgos aún pendientes: `B-03` (`sessionStorage`) y `M-01` (CORS/activación controlada de Workflow `02`); sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
+- **Commit:** `003c6737d3122c9c425ecfd05d4fe7d46fb355d2` (`fix: mejorar idempotencia y paginacion del historial de aprobaciones`, TAREA 8.6.6).
+- **Estado de `HEAD`:** diseño e implementación del servidor local integrado (`scripts/dev_panel_server.py`, `python/test_dev_panel_server.py` `11/11 PASS`) y ruta `/api/v1/approval` en `frontend/js/config.js` (`TAREA 8.6.7` + `8.6.8`) pendientes de commit junto con documentación; hallazgos aún pendientes: `B-03` (`sessionStorage`) y activación temporal controlada de Workflow `02` para pruebas en vivo desde navegador; sin cambios en `main`, sin `push` ni migraciones remotas ejecutadas.
 
 ## Trabajo terminado en esta unidad
 
