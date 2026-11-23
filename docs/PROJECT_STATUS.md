@@ -31,6 +31,7 @@ Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` apli
 | Aprobación humana (`n8n/workflows/02-...`) | Sí | Sí | Parcial (reglas espejo y estructura JSON) | Python local; sin ejecución en n8n |
 | `Orchestrator DEV` (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`) | Sí | Sí | Sí | Ejecución manual en n8n 2.47.5 con simuladores (sin HTTP externo) |
 | `Supabase Read Only DEV` (`n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json`) | Sí | Sí (`feat/supabase-n8n-readonly-integration`) | Sí (`RO-00`..`RO-05` en n8n 2.47.5) | Consulta HTTP GET real autenticada desde n8n local hacia Supabase remoto HTTPS (`https://kvhhrtvvtsiczdikdyqw.supabase.co/rest/v1`) y aislamiento RLS bidireccional `SYN-064` / `SYN-065` (`exec 88`–`91`); `RO-06` `BLOCKED` |
+| `Request Persistence DEV` (`n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json`) | Sí | Local (`feat/n8n-request-persistence`) | Sí (`8/8 PASS` en n8n 2.47.5 local) | Pruebas `1`–`8` aprobadas contra Supabase local (`exec 92`–`99`: `201`, `200` replay, `409` idempotencia, `409` teléfono, `422`, `404`, `400`, `503` sin PII) y exportación JSON sin secretos |
 | Fixtures y suite Python (`tests/fixtures/`, `python/`) | Sí | Sí | Sí | Python local determinista |
 
 Resultados comprobados:

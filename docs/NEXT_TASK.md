@@ -15,10 +15,10 @@
 
 ## Siguiente tarea autorizable
 
-**Conectar el RPC `public.create_service_request(p_payload jsonb)` al workflow de persistencia en n8n (en borrador inactivo `active: false`) y autorizar revisión/PR**
+**Revisar e integrar los cambios de `feat/n8n-request-persistence` (workflow `Mazda Posventa - Request Persistence DEV` validado `8/8 PASS` en local) y planear el enlace controlado desde canales / orquestador**
 
-1. **Migración `007` y RPC ya implementados localmente:** `20261122000700_create_service_request_rpc.sql` (`normalize_phone_e164` restringida a `service_role`, unicidad en `customers.phone`, `customer_phone_audit`, `update_customer_phone` y `create_service_request` con `response.status` real en PostgREST y clasificación por `CONSTRAINT_NAME`) validados en `pgTAP` local (`93/93 PASS`), Python (`26/26 PASS`) y peticiones HTTP reales contra PostgREST local (`201`, `200`, `400`, `401`, `409`, `422`).
-2. **Integración n8n (cuando se autorice):** invocar `POST /rest/v1/rpc/create_service_request` desde n8n local con credencial `service_role` fuera de Git/exportaciones, manteniendo el workflow inactivo hasta validación.
+1. **Workflow independiente validado (`ebP8p6MfX7NmVlef`, `active: false`):** `8/8` pruebas de aceptación aprobadas en n8n 2.47.5 local (`exec 92`–`99`: `400`, `503`, `201`, `200`, `409` x2, `422`, `404`) usando `Supabase Local Service Role Auth`, y exportación saneada verificada en [`n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json`](../n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json).
+2. **Siguiente paso cuando autorices:** hacer commit local de los entregables del workflow, revisar PR hacia `main` o continuar con la integración de aprobación humana / canales.
 
 ## Pendiente / Bloqueado
 
