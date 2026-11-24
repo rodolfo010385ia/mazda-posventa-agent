@@ -38,7 +38,7 @@ Resultados comprobados:
 
 - Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005`–`012` y contrato V2.7 (`013`–`016`, `approval-v2.7-baseline` `14c7883`) consolidadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
 - Suite pgTAP local consolidada: **312/312 aserciones aprobadas** en 8 archivos (`approval_confirmation_v2`, `branch_availability_model`, `create_service_request_rpc`, `notification_events_rpc`, `process_advisor_decision_rpc`, `rls_advisor_isolation`, `vehicle_customer_relationships`, `vehicle_relationships_hardening`).
-- Suite API FastAPI + Chatbot (`pytest -v tests/api/`): **20/20 PASS** sobre Supabase local V2.7 (`001`–`016`); suite `unittest` Python (`python/test_*.py`): **52/52 OK** (incluye `7/7` del orquestador CLI Codex–Antigravity); harness de concurrencia V2.7: **14/14 bloques PASS**.
+- Suite API FastAPI + Chatbot (`pytest -v tests/api/`): **20/20 PASS** sobre Supabase local V2.7 (`001`–`016`); suite `unittest` Python (`python/test_*.py`): **53/53 OK** (incluye `12/12` del proxy local y `7/7` del orquestador CLI Codex–Antigravity); harness de concurrencia V2.7: **14/14 bloques PASS**.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
 - Suite local Python (`python/test_assistant_core.py` y `python/test_vehicle_relationships.py`): **26/26 PASS** (`13/13` de `TC-01` a `TC-10` + validaciones técnicas, y `13/13` del modelo temporal persona–vehículo, endurecimiento `M-01`/`M-02`/`L-02` e historial permanente). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales en Supabase remoto. Reportes en `evidence/qa/n8n-local-test-report.md`, `evidence/qa/n8n-local-test-report.json`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-test-report.json` y `evidence/qa/vehicle-relationships-hardening-report.md`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
@@ -237,11 +237,23 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Adaptar los consumidores restantes en `feature/v27-api-chatbot-telegram` (`frontend/js/chat.js`, `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` y flujo Telegram) al nuevo contrato FastAPI V2.7 (`POST /api/v1/requests/draft`, `POST /api/v1/approvals/decision` y `POST /api/v1/appointments`), o partir con Codex en rama dedicada desde esta base para implementar el adaptador humano de Slack y el worker del outbox.
+Alinear el flujo Telegram / adaptador multicanal (`n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json` y `scripts/register_telegram_webhook.py`) con el contrato FastAPI V2.7 (`POST /api/v1/requests/draft` y `POST /api/v1/availability/holds`), mientras Codex avanza en Slack y worker outbox desde `feature/slack-outbox-v27`.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-24 — Alineación de puente n8n, proxy local y Chatbot Web con FastAPI V2.7 (`feature/v27-api-chatbot-telegram`)
+
+- **Qué cambió:**
+  - `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` (`18` nodos, `active: false`, `sanitized: true`): se agregó el flujo `Webhook Crear Draft` (`v1/mazda-posventa/request-draft` → `POST /api/v1/requests/draft` con `retryOnFail: true`, `maxTries: 2`), se hizo obligatorio `request_id` en `Validar Payload Hold` y se actualizó `Validar Payload Cita` + `Formatear Respuesta Cita` a la firma V2.7 (`request_id`, `approval_event_id`, `hold_token`, `idempotency_key`, soportando `200`/`201`).
+  - `scripts/dev_panel_server.py`: se habilitó `POST /api/v1/requests/draft` en la lista blanca local hacia `N8N_DRAFT_TARGET` (bloqueando `GET` con `405`).
+  - `frontend/js/chat.js`: se agregó `ensureDraftRequest()` automático previo al `hold` (con aviso de privacidad, teléfono E.164 y modelo de vehículo), se eliminó el envío de `confirmation_code` desde navegador y se alineó `confirmApprovedAppointment()` con `approval_event_id` + `idempotency_key`.
+  - `python/test_dev_panel_server.py` y `tests/api/test_chatbot_availability_integration.py`: cobertura para `POST /api/v1/requests/draft` vía proxy → puente n8n → FastAPI → Supabase local y verificación de no generación de `confirmation_code` en frontend.
+- **Qué se probó y resultado real:**
+  - Validación de JSON n8n sanitizado (`18` nodos, `active: false`): **PASS**.
+  - `.venv/bin/python -m pytest -v tests/api/`: **20/20 PASSED** (`15/15` + `5/5`).
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **53/53 OK**.
 
 ### 2026-11-24 — Alineación de FastAPI (`/api/v1`) y suites de integración al contrato V2.7 (`feature/v27-api-chatbot-telegram`)
 
