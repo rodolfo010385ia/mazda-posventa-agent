@@ -58,6 +58,8 @@ class TestV27AuditFixes(unittest.TestCase):
         self.assertFalse(wf.get("active", True))
         node_types = {node.get("type") for node in wf["nodes"]}
         self.assertNotIn("n8n-nodes-base.telegramTrigger", node_types)
+        tg_webhooks = [n for n in wf["nodes"] if n.get("type") == "n8n-nodes-base.webhook" and "telegram" in n.get("name", "").lower()]
+        self.assertEqual(len(tg_webhooks), 1)
 
         norm_js = _node_by_name(wf, "Normalizar Contrato Multicanal")["parameters"]["jsCode"]
         eval_js = _node_by_name(wf, "Evaluar Persistencia")["parameters"]["jsCode"]
@@ -98,14 +100,22 @@ if (unauth._telegram_authorized !== false) throw new Error('Debió rechazar head
 const authOk = runNode(authCode, { headers: { 'X-Telegram-Bot-Api-Secret-Token': 'secreto_sintetico_123456' }, body: { update_id: 1 } }, { TELEGRAM_WEBHOOK_SECRET_TOKEN: 'secreto_sintetico_123456' });
 if (authOk._telegram_authorized !== true) throw new Error('Debió aceptar secret_token válido');
 
-// 2. Flujo conversacional real en Telegram: rechazar grupo, aislar por remitente y pedir ACEPTO en privado
+// 2. Flujo conversacional real en Telegram: rechazar grupo o chat.type ausente (fail-closed), aislar por remitente y pedir ACEPTO en privado
 const tgStatic = {};
+const tgMissingType = runNode(normCode, {
+  _from_telegram_webhook: true,
+  body: { update_id: 8, message: { message_id: 8, date: 1699999980, chat: { id: 777 }, from: { id: 777, first_name: 'SinTipo' }, text: 'ACEPTO' } },
+}, {}, tgStatic);
+if (!tgMissingType.skip_orchestrator || tgMissingType.skip_response.body.outcome !== 'private_chat_required' || tgMissingType.can_persist || tgStatic.telegramSessions) {
+  throw new Error('Debió rechazar fail-closed cuando falta chat.type sin tocar telegramSessions');
+}
+
 const tgGroup = runNode(normCode, {
   _from_telegram_webhook: true,
   body: { update_id: 9, message: { message_id: 9, date: 1699999990, chat: { id: -1001, type: 'group' }, from: { id: 999, first_name: 'Ana' }, text: 'ACEPTO' } },
 }, {}, tgStatic);
-if (!tgGroup.skip_orchestrator || tgGroup.skip_response.body.outcome !== 'private_chat_required' || tgGroup.can_persist) {
-  throw new Error('Debió rechazar chats grupales en Telegram');
+if (!tgGroup.skip_orchestrator || tgGroup.skip_response.body.outcome !== 'private_chat_required' || tgGroup.can_persist || tgStatic.telegramSessions) {
+  throw new Error('Debió rechazar chats grupales en Telegram sin tocar telegramSessions');
 }
 
 const tgMsg1 = runNode(normCode, {
