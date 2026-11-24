@@ -200,6 +200,13 @@ async def create_availability_hold(
 
     enforce_dealer_isolation(actor, UUID(str(slot_rows[0]["dealer_id"])))
 
+    if body.request_id is None:
+        raise SupabaseAPIError(
+            422,
+            "VALIDATION_ERROR",
+            "request_id es obligatorio para apartar horario.",
+        )
+
     hold_id = await gateway.rpc(
         "create_slot_hold",
         payload={

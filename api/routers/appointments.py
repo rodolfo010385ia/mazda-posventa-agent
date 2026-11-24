@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
 from api.schemas import AppointmentResponse, CreateAppointmentRequest
@@ -17,33 +17,53 @@ router = APIRouter(prefix="/appointments", tags=["Citas"])
     "",
     response_model=AppointmentResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Confirmar una cita de forma atómica a partir de un horario o apartado",
+    summary="Confirmar una cita de forma atómica con aprobación humana y hold activo (V2.7)",
 )
 async def confirm_appointment(
     body: CreateAppointmentRequest,
+    response: Response,
     actor: ActorContext = Depends(require_authenticated_actor),
     gateway: SupabaseGateway = Depends(get_gateway),
 ) -> AppointmentResponse:
-    slot_rows = await gateway.rest_get(
-        "availability_slots",
-        params={"select": "id,dealer_id", "id": f"eq.{body.slot_id}", "limit": "1"},
+    hold_token = body.hold_token.strip()
+    hold_rows = await gateway.rest_get(
+        "slot_holds",
+        params={"select": "id,slot_id,dealer_id,request_id", "hold_token": f"eq.{hold_token}", "limit": "1"},
     )
-    if not slot_rows:
-        raise SupabaseAPIError(status.HTTP_404_NOT_FOUND, "SLOT_NOT_FOUND", "El horario no existe.")
+    if hold_rows:
+        hold_row = hold_rows[0]
+        enforce_dealer_isolation(actor, UUID(str(hold_row["dealer_id"])))
+        if body.slot_id is not None and str(body.slot_id) != str(hold_row["slot_id"]):
+            raise SupabaseAPIError(
+                status.HTTP_409_CONFLICT,
+                "AVAILABILITY_CONFLICT",
+                "El slot_id indicado no coincide con el apartado temporal.",
+            )
+    else:
+        sr_rows = await gateway.rest_get(
+            "service_requests",
+            params={"select": "id,dealer_id", "id": f"eq.{body.request_id}", "limit": "1"},
+        )
+        if sr_rows:
+            enforce_dealer_isolation(actor, UUID(str(sr_rows[0]["dealer_id"])))
 
-    enforce_dealer_isolation(actor, UUID(str(slot_rows[0]["dealer_id"])))
-
-    appointment_id = await gateway.rpc(
+    rpc_result = await gateway.rpc(
         "confirm_appointment_from_slot",
         payload={
             "p_request_id": str(body.request_id),
-            "p_slot_id": str(body.slot_id),
-            "p_confirmation_code": body.confirmation_code.strip(),
-            "p_service_id": str(body.service_id) if body.service_id else None,
-            "p_hold_token": body.hold_token.strip() if body.hold_token else None,
+            "p_approval_event_id": str(body.approval_event_id),
+            "p_hold_token": hold_token,
+            "p_idempotency_key": body.idempotency_key.strip(),
         },
     )
+    if not isinstance(rpc_result, dict) or not rpc_result.get("appointment_id"):
+        raise SupabaseAPIError(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "APPOINTMENT_CONFIRM_ERROR",
+            "Respuesta inesperada al confirmar la cita.",
+        )
 
+    appointment_id = rpc_result["appointment_id"]
     appt_rows = await gateway.rest_get(
         "appointments",
         params={
@@ -54,7 +74,10 @@ async def confirm_appointment(
     )
     if not appt_rows:
         raise SupabaseAPIError(status.HTTP_500_INTERNAL_SERVER_ERROR, "APPOINTMENT_FETCH_ERROR", "No se pudo recuperar la cita creada.")
-    return AppointmentResponse(**appt_rows[0])
+
+    is_replay = bool(rpc_result.get("idempotent_replay", False))
+    response.status_code = status.HTTP_200_OK if is_replay else status.HTTP_201_CREATED
+    return AppointmentResponse(**appt_rows[0], idempotent_replay=is_replay)
 
 
 @router.get(

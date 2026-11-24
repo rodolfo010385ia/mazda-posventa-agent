@@ -135,12 +135,111 @@ class ReleaseHoldResponse(BaseModel):
     status: Literal["active", "converted", "released", "expired"]
 
 
-class CreateAppointmentRequest(BaseModel):
-    request_id: UUID
-    slot_id: UUID
-    confirmation_code: str = Field(..., min_length=4, max_length=64)
+class DraftCustomerInput(BaseModel):
+    """Datos mínimos del solicitante para crear borrador V2.7."""
+
+    first_name: str = Field(..., min_length=1, max_length=120)
+    last_name: str | None = Field(default=None, max_length=120)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str = Field(..., min_length=8, max_length=32)
+
+
+class DraftVehicleInput(BaseModel):
+    """Datos mínimos del vehículo para crear borrador V2.7."""
+
+    model: str = Field(..., min_length=1, max_length=120)
+    model_year: int | None = Field(default=2024, ge=1990, le=2035)
+    odometer_km: int | None = Field(default=None, ge=0, le=2000000)
+
+
+class CreateDraftRequestPayload(BaseModel):
+    """Payload para crear una solicitud en estado draft con consentimiento de privacidad."""
+
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    correlation_id: str | None = Field(default=None, max_length=128)
+    dealer_code: str | None = Field(default=None, min_length=2, max_length=32)
+    dealer_id: UUID | None = None
+    service_code: str | None = Field(default=None, min_length=2, max_length=64)
     service_id: UUID | None = None
-    hold_token: str | None = Field(default=None, min_length=4, max_length=128)
+    service_type: Literal["preventive", "corrective"] | None = None
+    channel: Literal["web", "telegram", "api"] = "web"
+    message: str | None = Field(default=None, max_length=2000)
+    privacy_notice_accepted: bool
+    privacy_notice_version: str = Field(default="v2.5-syn", min_length=2, max_length=64)
+    customer: DraftCustomerInput
+    vehicle: DraftVehicleInput
+
+
+class DraftRequestResponse(BaseModel):
+    """Respuesta al crear o reproducir idempotentemente una solicitud draft."""
+
+    ok: bool = True
+    idempotent_replay: bool = False
+    request_id: UUID
+    request_number: str
+    status: str
+    dealer_id: UUID
+    service_id: UUID | None = None
+    privacy_notice_version: str | None = None
+    correlation_id: str | None = None
+
+
+class AdvisorDecisionRequest(BaseModel):
+    """Solicitud de decisión humana sobre una solicitud de servicio (V2.7)."""
+
+    request_id: UUID
+    action: Literal[
+        "authorize",
+        "approve",
+        "reject",
+        "parts_unavailable",
+        "mark_parts_unavailable",
+        "resume_after_info",
+    ]
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    correlation_id: str | None = Field(default=None, max_length=128)
+    expected_status: str | None = Field(default=None, max_length=64)
+    observations: str | None = Field(default=None, max_length=1000)
+    reason: str | None = Field(default=None, max_length=500)
+    actor_user_id: UUID | None = None
+
+
+class AdvisorDecisionData(BaseModel):
+    """Detalle estructurado de la transición generada por process_advisor_decision."""
+
+    request_id: UUID
+    request_number: str | None = None
+    decision_event_id: UUID
+    outbox_event_id: UUID | None = None
+    action: str
+    previous_status: str
+    internal_status: str
+    visible_status_es: str
+    valid_until: datetime | None = None
+    released_hold_id: UUID | None = None
+    appointment_confirmed: bool = False
+
+
+class AdvisorDecisionResponse(BaseModel):
+    """Respuesta estándar de aprobación o rechazo humano V2.7."""
+
+    ok: bool = True
+    http_status: int = 200
+    idempotent_replay: bool = False
+    outcome: str
+    correlation_id: str
+    idempotency_key: str
+    data: AdvisorDecisionData
+
+
+class CreateAppointmentRequest(BaseModel):
+    """Payload V2.7 para confirmar una cita tras aprobación humana y hold activo."""
+
+    request_id: UUID
+    approval_event_id: UUID
+    hold_token: str = Field(..., min_length=4, max_length=128)
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    slot_id: UUID | None = None
 
 
 class AppointmentResponse(BaseModel):
@@ -155,3 +254,4 @@ class AppointmentResponse(BaseModel):
     confirmed_at: datetime | None = None
     cancelled_at: datetime | None = None
     created_at: datetime
+    idempotent_replay: bool = False

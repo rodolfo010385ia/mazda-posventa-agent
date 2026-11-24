@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from api.config import get_settings
 from api.rate_limit import InMemoryRateLimiter, build_rate_limit_middleware
-from api.routers import appointments, availability, branches, services
+from api.routers import appointments, approvals, availability, branches, requests, services
 from api.schemas import ErrorResponse, HealthResponse
 
 
@@ -62,7 +62,9 @@ def create_app() -> FastAPI:
     api_v1_prefix = "/api/v1"
     app.include_router(branches.router, prefix=api_v1_prefix)
     app.include_router(services.router, prefix=api_v1_prefix)
+    app.include_router(requests.router, prefix=api_v1_prefix)
     app.include_router(availability.router, prefix=api_v1_prefix)
+    app.include_router(approvals.router, prefix=api_v1_prefix)
     app.include_router(appointments.router, prefix=api_v1_prefix)
 
     return app

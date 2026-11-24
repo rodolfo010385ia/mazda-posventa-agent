@@ -20,6 +20,25 @@ class SupabaseAPIError(HTTPException):
         )
 
 
+def map_rpc_error_payload(payload: Any, fallback_status: int = status.HTTP_400_BAD_REQUEST) -> SupabaseAPIError | None:
+    """Extrae un error HTTP estructurado cuando un RPC retorna {ok: false, error: {...}}."""
+    if not (isinstance(payload, dict) and payload.get("ok") is False and isinstance(payload.get("error"), dict)):
+        return None
+    err_obj = payload["error"]
+    raw_status = payload.get("http_status") or fallback_status
+    try:
+        mapped_status = int(raw_status)
+    except (TypeError, ValueError):
+        mapped_status = fallback_status
+    if mapped_status < 400 or mapped_status >= 500:
+        mapped_status = status.HTTP_400_BAD_REQUEST
+    return SupabaseAPIError(
+        mapped_status,
+        str(err_obj.get("code") or "BUSINESS_RULE_ERROR"),
+        str(err_obj.get("message_es") or err_obj.get("message") or "Error en operación de base de datos"),
+    )
+
+
 def map_postgrest_error(response: httpx.Response) -> SupabaseAPIError:
     """Traduce códigos SQLSTATE/PostgREST a errores HTTP coherentes sin filtrar secretos."""
     try:
@@ -30,6 +49,10 @@ def map_postgrest_error(response: httpx.Response) -> SupabaseAPIError:
     pg_code = str(payload.get("code") or "")
     pg_msg = str(payload.get("message") or "Error en operación de base de datos")
 
+    rpc_err = map_rpc_error_payload(payload, response.status_code)
+    if rpc_err is not None:
+        return rpc_err
+
     if pg_code == "P0002":
         return SupabaseAPIError(status.HTTP_404_NOT_FOUND, "RESOURCE_NOT_FOUND", pg_msg)
     if pg_code == "23505":
@@ -38,7 +61,25 @@ def map_postgrest_error(response: httpx.Response) -> SupabaseAPIError:
         return SupabaseAPIError(422, "VALIDATION_ERROR", pg_msg)
     if pg_code == "P0001":
         lowered = pg_msg.lower()
-        if any(word in lowered for word in ("capacidad", "expirado", "cierre", "deshabilitado", "no coincide")):
+        conflict_terms = (
+            "capacidad",
+            "expirado",
+            "cierre",
+            "deshabilitado",
+            "habilitado",
+            "no coincide",
+            "inactiv",
+            "consumida",
+            "reemplazada",
+            "cancelada",
+            "liberado",
+            "no es válido",
+            "no está en estado",
+            "pending_approval",
+            "agotada",
+            "hold_token ya fue",
+        )
+        if any(word in lowered for word in conflict_terms):
             return SupabaseAPIError(status.HTTP_409_CONFLICT, "AVAILABILITY_CONFLICT", pg_msg)
         return SupabaseAPIError(status.HTTP_400_BAD_REQUEST, "BUSINESS_RULE_ERROR", pg_msg)
     if pg_code == "42501" or response.status_code in (401, 403):
