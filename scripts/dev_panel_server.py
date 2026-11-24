@@ -28,6 +28,7 @@ FRONTEND_DIR = REPO_ROOT / "frontend"
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 4173
 ALLOWED_PROXY_PATH = "/api/v1/approval"
+ALLOWED_DECISION_PATH = "/api/v1/approvals/decision"
 ALLOWED_CHAT_PATH = "/api/v1/chat"
 ALLOWED_DRAFT_PATH = "/api/v1/requests/draft"
 ALLOWED_HOLD_PATH = "/api/v1/availability/holds"
@@ -173,6 +174,7 @@ def create_handler_class(
             parsed = urllib.parse.urlsplit(self.path)
             if parsed.path in (
                 ALLOWED_PROXY_PATH,
+                ALLOWED_DECISION_PATH,
                 ALLOWED_CHAT_PATH,
                 ALLOWED_DRAFT_PATH,
                 ALLOWED_HOLD_PATH,
@@ -286,6 +288,7 @@ def create_handler_class(
             parsed = urllib.parse.urlsplit(self.path)
             post_targets = {
                 ALLOWED_PROXY_PATH: validated_target,
+                ALLOWED_DECISION_PATH: f"{validated_api_base}{ALLOWED_DECISION_PATH}",
                 ALLOWED_CHAT_PATH: validated_chat_target,
                 ALLOWED_DRAFT_PATH: validated_draft_target,
                 ALLOWED_HOLD_PATH: validated_hold_target,
@@ -303,7 +306,7 @@ def create_handler_class(
                 )
                 return
 
-            requires_advisor_auth = parsed.path == ALLOWED_PROXY_PATH
+            requires_advisor_auth = parsed.path in (ALLOWED_PROXY_PATH, ALLOWED_DECISION_PATH)
             active_target = post_targets[parsed.path]
 
             if parsed.query:

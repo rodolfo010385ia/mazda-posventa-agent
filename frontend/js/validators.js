@@ -27,13 +27,14 @@ export const OBSERVATION_REQUIRED_ACTIONS = new Set([
 ]);
 
 export const IRREVERSIBLE_ACTIONS = new Set([
+  'authorize',
   'approve',
   'reject',
   'escalate_safety'
 ]);
 
 export const ACTION_CATALOG = [
-  { id: 'approve', label: 'Aprobar y confirmar cita', variant: 'primary' },
+  { id: 'authorize', label: 'Autorizar cita (V2.7)', variant: 'primary' },
   { id: 'mark_parts_available', label: 'Marcar refacciones disponibles', variant: 'primary' },
   { id: 'mark_parts_unavailable', label: 'Refacciones no disponibles', variant: 'warning' },
   { id: 'request_more_info', label: 'Solicitar más información', variant: 'secondary' },
@@ -123,7 +124,7 @@ export function getAllowedActionsForRequest(request, advisorRole, hasConfirmedAp
 
   if (status === 'pending_approval' || (status === 'confirmed' && !hasConfirmedAppointment)) {
     if (!isCritical || isAdmin) {
-      actions.add('approve');
+      actions.add('authorize');
     }
   }
   if (
@@ -169,8 +170,8 @@ export function validateDecisionInput({ requestId, action, observations, slotId 
   if (OBSERVATION_REQUIRED_ACTIONS.has(action) && obs.length === 0) {
     return { ok: false, message: 'Las observaciones son obligatorias para esta acción.' };
   }
-  if (action === 'approve' && !UUID_REGEX.test(String(slotId || ''))) {
-    return { ok: false, message: 'Selecciona un horario disponible válido antes de aprobar.' };
+  if (action === 'approve' && slotId && !UUID_REGEX.test(String(slotId || ''))) {
+    return { ok: false, message: 'El horario seleccionado no es válido.' };
   }
   return { ok: true, observations: obs || null };
 }

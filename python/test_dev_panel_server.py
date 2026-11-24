@@ -294,6 +294,46 @@ class DevPanelServerTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_13_forwards_advisor_decision_to_fastapi_with_jwt(self) -> None:
+        st_unauth, _ = self._req(
+            "/api/v1/approvals/decision",
+            method="POST",
+            body=b'{"request_id":"86800000-0000-4000-8000-000000000201","action":"authorize","idempotency_key":"idem_ui_01"}',
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(st_unauth, 401)
+
+        handler_cls = create_handler_class(
+            frontend_dir=REPO_ROOT / "frontend",
+            availability_api_base=f"http://127.0.0.1:{self.upstream_port}",
+            quiet_logs=True,
+        )
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+        p = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            payload = {
+                "request_id": "86800000-0000-4000-8000-000000000201",
+                "action": "authorize",
+                "idempotency_key": "idem_ui_01",
+            }
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{p}/api/v1/approvals/decision",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer synthetic_jwt_token_12345",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=2.0) as resp:
+                self.assertEqual(resp.status, 200)
+            self.assertEqual(self.state.calls[-1]["path"], "/api/v1/approvals/decision")
+            self.assertEqual(self.state.calls[-1]["authorization"], "Bearer synthetic_jwt_token_12345")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

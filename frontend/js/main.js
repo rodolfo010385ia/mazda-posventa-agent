@@ -247,16 +247,23 @@ async function executeDecision(action) {
   if (action.id === 'approve') payload.slot_id = dom.decisionSlot.value;
 
   const retryLabel = trace.isRetry ? ' (reintento con misma clave de idempotencia)' : '';
-  renderAlert(dom.decisionFeedback, `Enviando decisión al Workflow 02${retryLabel}...`, 'warning');
+  renderAlert(dom.decisionFeedback, `Enviando decisión V2.7${retryLabel}...`, 'warning');
   try {
     const accessToken = getValidAccessToken();
     const result = await sendAdvisorDecision(config, accessToken, payload);
     if (epoch !== getSessionEpoch()) return;
     retryManager.clear();
-    const data = result.response && result.response.data ? result.response.data : null;
+    const data = result.data || (result.response && result.response.data ? result.response.data : null);
 
-    if (action.id === 'approve' && result.outcome === 'confirmed' && hasVerifiedAppointment(data)) {
-      const replayNote = result.response.idempotent_replay ? ' (replay idempotente sin re-notificar)' : '';
+    if (result.outcome === 'authorized_for_booking' && data && data.decision_event_id) {
+      const replayNote = result.idempotent_replay ? ' (replay idempotente)' : '';
+      renderAlert(
+        dom.decisionFeedback,
+        `Autorización V2.7 registrada (evento ${data.decision_event_id}${replayNote}). Pendiente de confirmación final.`,
+        'success'
+      );
+    } else if (action.id === 'approve' && result.outcome === 'confirmed' && hasVerifiedAppointment(data)) {
+      const replayNote = result.response && result.response.idempotent_replay ? ' (replay idempotente sin re-notificar)' : '';
       renderAlert(
         dom.decisionFeedback,
         `Cita confirmada: código ${data.confirmation_code}${replayNote}.`,
