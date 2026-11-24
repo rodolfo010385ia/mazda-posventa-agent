@@ -2,9 +2,9 @@
 
 ## Último punto de control
 
-- **Rama:** `feat/n8n-request-persistence`
-- **Commits locales consolidados (`TAREA 8.7.32` y `TAREA 8.7.34`):** `4795959`, `52b0233`, `1eca4b6`, `20f0a05` y commit de corrección documental `CAP-27B`/`CAP-28` + auditoría readiness (`TAREA 8.7.34`).
-- **Estado actual del árbol:** completada la auditoría de readiness para GitHub (`TAREA 8.7.33`, [`docs/academic/github-readiness-audit.md`](academic/github-readiness-audit.md)) y resuelta la colisión `CAP-28` (`TAREA 8.7.34`: `cap-27b-telegram-bot-live-e2e.jpg` para Telegram en vivo y `cap-28-web-chatbot-desktop.png` para Chatbot Web escritorio); `45/45` Python PASS, `9/9` Node.js PASS, `7` workflows `active: false`; migraciones `005`–`010` únicamente locales (remoto `001`–`004`); sin cambios en `main` ni `push`.
+- **Rama:** `feature/v27-api-chatbot-telegram` (derivada de `fix/approval-confirmation-v27` `14c7883` / tag `approval-v2.7-baseline`)
+- **Últimas tareas completadas localmente:** Alineación completa de la capa web, canales y API en `feature/v27-api-chatbot-telegram` sobre el contrato V2.7 (`013`–`016`): FastAPI (`/api/v1`), puente n8n, proxy local (`scripts/dev_panel_server.py`), Chatbot Web (`frontend/js/chat.js`), Panel del Asesor (`frontend/js/`) y adaptador multicanal/Telegram (`mazda-posventa-multichannel-adapter-dev-sanitized.json`).
+- **Estado actual del árbol:** `23/23` `pytest` (`tests/api/`) PASS sobre Supabase local `001`–`016`, `54/54` `unittest` PASS, `312/312` `pgTAP` PASS, `14/14` concurrencia V2.7 PASS; sin cambios en `main`, sin cambios en `fix/approval-confirmation-v27` y sin cambios en Supabase remoto.
 
 ## Trabajo terminado en esta unidad
 

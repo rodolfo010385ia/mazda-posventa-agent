@@ -198,7 +198,7 @@ export function renderRequestDetail(elements, store, onActionClick) {
       elements.decisionSlot.appendChild(opt);
     } else {
       for (const s of slots) {
-        const avail = Number(s.capacity) - Number(s.reserved_count);
+        const avail = Math.max(0, Number(s.capacity) - Number(s.reserved_count) - Number(s.held_count || 0));
         const opt = el('option', '', `${formatDateTime(s.starts_at)} (${s.service_type}, ${avail} disp.)`);
         opt.value = s.id;
         elements.decisionSlot.appendChild(opt);

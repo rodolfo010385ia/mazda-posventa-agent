@@ -6,7 +6,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(53);
+select plan(54);
 
 create temp table pg_temp.snap_check (
   tag text primary key,
@@ -26,6 +26,8 @@ declare
   v_user_adv_065 uuid := 'bbbbbbbb-1111-4111-8111-111111111065';
   v_cust_id      uuid := 'cccccccc-1111-4111-8111-111111111064';
   v_veh_id       uuid := 'dddddddd-1111-4111-8111-111111111064';
+  v_srv_prev     uuid;
+  v_srv_corr     uuid;
 begin
   insert into public.dealers (code, name, state, city, timezone, is_active)
   values
@@ -35,6 +37,14 @@ begin
 
   select id into v_dealer_064 from public.dealers where code = 'SYN-064';
   select id into v_dealer_065 from public.dealers where code = 'SYN-065';
+  select id into v_srv_prev from public.services where service_category = 'preventive' and is_active = true order by code limit 1;
+  select id into v_srv_corr from public.services where service_category = 'corrective' and is_active = true order by code limit 1;
+
+  insert into public.dealer_services (dealer_id, service_id, is_active)
+  values
+    (v_dealer_064, v_srv_prev, true),
+    (v_dealer_064, v_srv_corr, true)
+  on conflict (dealer_id, service_id) do update set is_active = true;
 
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   values
@@ -72,28 +82,42 @@ begin
     ('eeeeeee5-1111-4111-8111-111111111065', v_dealer_065, 'preventive', '2027-01-10T15:00:00Z', '2027-01-10T16:00:00Z', 1, 0, true)
   on conflict (id) do nothing;
 
-  insert into public.service_requests (id, request_number, customer_id, vehicle_id, dealer_id, service_type, status, channel, customer_description, is_safety_critical, idempotency_key)
+  insert into public.service_requests (id, request_number, customer_id, vehicle_id, dealer_id, service_type, service_id, status, channel, customer_description, is_safety_critical, idempotency_key)
   values
-    ('f1111111-1111-4111-8111-111111111064', 'REQ-PGTAP-01', v_cust_id, v_veh_id, v_dealer_064, 'preventive', 'pending_approval', 'web', 'Preventivo para aprobar', false, 'idem_pgtap_req_01'),
-    ('f2222222-1111-4111-8111-111111111064', 'REQ-PGTAP-02', v_cust_id, v_veh_id, v_dealer_064, 'corrective', 'pending_parts_verification', 'web', 'Ruido menor', false, 'idem_pgtap_req_02'),
-    ('f3333333-1111-4111-8111-111111111064', 'REQ-PGTAP-03', v_cust_id, v_veh_id, v_dealer_064, 'corrective', 'pending_approval', 'web', 'Pedal esponjoso', true, 'idem_pgtap_req_03'),
-    ('f4444444-1111-4111-8111-111111111064', 'REQ-PGTAP-04', v_cust_id, v_veh_id, v_dealer_064, 'preventive', 'rejected', 'web', 'Rechazada', false, 'idem_pgtap_req_04'),
-    ('f5555555-1111-4111-8111-111111111064', 'REQ-PGTAP-05', v_cust_id, v_veh_id, v_dealer_064, 'preventive', 'expired', 'web', 'Expirada', false, 'idem_pgtap_req_05'),
-    ('f6666666-1111-4111-8111-111111111064', 'REQ-PGTAP-06', v_cust_id, v_veh_id, v_dealer_064, 'preventive', 'cancelled', 'web', 'Cancelada', false, 'idem_pgtap_req_06'),
-    ('f7777777-1111-4111-8111-111111111064', 'REQ-PGTAP-07', v_cust_id, v_veh_id, v_dealer_064, 'corrective', 'pending_parts_verification', 'web', 'Para rechazo/info', false, 'idem_pgtap_req_07'),
-    ('f8888888-1111-4111-8111-111111111064', 'REQ-PGTAP-08', v_cust_id, v_veh_id, v_dealer_064, 'corrective', 'pending_parts_verification', 'web', 'Para refacciones', false, 'idem_pgtap_req_08'),
-    ('f9999999-1111-4111-8111-111111111064', 'REQ-PGTAP-09', v_cust_id, v_veh_id, v_dealer_064, 'corrective', 'pending_approval', 'web', 'Crítica para admin reject', true, 'idem_pgtap_req_09'),
-    ('faaaaaaa-1111-4111-8111-111111111064', 'REQ-PGTAP-10', v_cust_id, v_veh_id, v_dealer_064, 'preventive', 'confirmed', 'web', 'Preventiva confirmed sin cita', false, 'idem_pgtap_req_10'),
-    ('fbbbbbbb-1111-4111-8111-111111111064', 'REQ-PGTAP-11', v_cust_id, v_veh_id, v_dealer_064, 'preventive', 'confirmed', 'web', 'Preventiva confirmed sin cita para reject', false, 'idem_pgtap_req_11'),
-    ('fccccccc-1111-4111-8111-111111111064', 'REQ-PGTAP-12', v_cust_id, v_veh_id, v_dealer_064, 'preventive', 'pending_approval', 'web', 'Para request_more_info y resume', false, 'idem_pgtap_req_12'),
-    ('fddddddd-1111-4111-8111-111111111064', 'REQ-PGTAP-13', v_cust_id, v_veh_id, v_dealer_064, 'corrective', 'awaiting_customer_info', 'web', 'Correctiva crítica en awaiting_customer_info', true, 'idem_pgtap_req_13')
+    ('f1111111-1111-4111-8111-111111111064', 'REQ-PGTAP-01', v_cust_id, v_veh_id, v_dealer_064, 'preventive', v_srv_prev, 'pending_approval', 'web', 'Preventivo para aprobar', false, 'idem_pgtap_req_01'),
+    ('f2222222-1111-4111-8111-111111111064', 'REQ-PGTAP-02', v_cust_id, v_veh_id, v_dealer_064, 'corrective', v_srv_corr, 'pending_parts_verification', 'web', 'Ruido menor', false, 'idem_pgtap_req_02'),
+    ('f3333333-1111-4111-8111-111111111064', 'REQ-PGTAP-03', v_cust_id, v_veh_id, v_dealer_064, 'corrective', v_srv_corr, 'pending_approval', 'web', 'Pedal esponjoso', true, 'idem_pgtap_req_03'),
+    ('f4444444-1111-4111-8111-111111111064', 'REQ-PGTAP-04', v_cust_id, v_veh_id, v_dealer_064, 'preventive', v_srv_prev, 'rejected', 'web', 'Rechazada', false, 'idem_pgtap_req_04'),
+    ('f5555555-1111-4111-8111-111111111064', 'REQ-PGTAP-05', v_cust_id, v_veh_id, v_dealer_064, 'preventive', v_srv_prev, 'expired', 'web', 'Expirada', false, 'idem_pgtap_req_05'),
+    ('f6666666-1111-4111-8111-111111111064', 'REQ-PGTAP-06', v_cust_id, v_veh_id, v_dealer_064, 'preventive', v_srv_prev, 'cancelled', 'web', 'Cancelada', false, 'idem_pgtap_req_06'),
+    ('f7777777-1111-4111-8111-111111111064', 'REQ-PGTAP-07', v_cust_id, v_veh_id, v_dealer_064, 'corrective', v_srv_corr, 'pending_parts_verification', 'web', 'Para rechazo/info', false, 'idem_pgtap_req_07'),
+    ('f8888888-1111-4111-8111-111111111064', 'REQ-PGTAP-08', v_cust_id, v_veh_id, v_dealer_064, 'corrective', v_srv_corr, 'pending_parts_verification', 'web', 'Para refacciones', false, 'idem_pgtap_req_08'),
+    ('f9999999-1111-4111-8111-111111111064', 'REQ-PGTAP-09', v_cust_id, v_veh_id, v_dealer_064, 'corrective', v_srv_corr, 'pending_approval', 'web', 'Crítica para admin reject', true, 'idem_pgtap_req_09'),
+    ('faaaaaaa-1111-4111-8111-111111111064', 'REQ-HIST-10', v_cust_id, v_veh_id, v_dealer_064, 'preventive', v_srv_prev, 'pending_approval', 'web', 'Preventiva confirmed histórica', false, 'idem_pgtap_req_10'),
+    ('fbbbbbbb-1111-4111-8111-111111111064', 'REQ-HIST-11', v_cust_id, v_veh_id, v_dealer_064, 'preventive', v_srv_prev, 'pending_approval', 'web', 'Preventiva confirmed histórica', false, 'idem_pgtap_req_11'),
+    ('fccccccc-1111-4111-8111-111111111064', 'REQ-PGTAP-12', v_cust_id, v_veh_id, v_dealer_064, 'preventive', v_srv_prev, 'pending_approval', 'web', 'Para request_more_info y resume', false, 'idem_pgtap_req_12'),
+    ('fddddddd-1111-4111-8111-111111111064', 'REQ-PGTAP-13', v_cust_id, v_veh_id, v_dealer_064, 'corrective', v_srv_corr, 'awaiting_customer_info', 'web', 'Correctiva crítica en awaiting_customer_info', true, 'idem_pgtap_req_13')
   on conflict (id) do nothing;
+
+  -- Holds activos requeridos por V2 antes de autorizar
+  perform public.create_slot_hold('eeeeeee1-1111-4111-8111-111111111064', 'web', 'HOLD-PGTAP-F111', v_srv_prev, 'f1111111-1111-4111-8111-111111111064', 15);
+  perform public.create_slot_hold('eeeeeee3-1111-4111-8111-111111111064', 'web', 'HOLD-PGTAP-F333', v_srv_corr, 'f3333333-1111-4111-8111-111111111064', 15);
+  perform public.create_slot_hold('eeeeeee4-1111-4111-8111-111111111064', 'web', 'HOLD-PGTAP-FCCC', v_srv_prev, 'fccccccc-1111-4111-8111-111111111064', 15);
+
+  insert into public.appointments (id, request_id, slot_id, status, confirmation_code, confirmed_at)
+  values
+    (gen_random_uuid(), 'faaaaaaa-1111-4111-8111-111111111064', 'eeeeeee5-1111-4111-8111-111111111065', 'confirmed', 'CONF-HIST-FAAA', now()),
+    (gen_random_uuid(), 'fbbbbbbb-1111-4111-8111-111111111064', 'eeeeeee5-1111-4111-8111-111111111065', 'confirmed', 'CONF-HIST-FBBB', now());
+
+  update public.service_requests
+  set status = 'confirmed'
+  where id in ('faaaaaaa-1111-4111-8111-111111111064', 'fbbbbbbb-1111-4111-8111-111111111064');
 end $$;
 
--- 2. Permisos de ejecución (authenticated sí, anon y service_role no).
+-- 2. Permisos de ejecución (authenticated y service_role sí, anon no).
 select ok(has_function_privilege('authenticated', 'public.process_advisor_decision(jsonb)', 'EXECUTE'), 'authenticated puede ejecutar process_advisor_decision');
 select ok(not has_function_privilege('anon', 'public.process_advisor_decision(jsonb)', 'EXECUTE'), 'anon NO puede ejecutar process_advisor_decision');
-select ok(not has_function_privilege('service_role', 'public.process_advisor_decision(jsonb)', 'EXECUTE'), 'service_role NO puede ejecutar process_advisor_decision');
+select ok(has_function_privilege('service_role', 'public.process_advisor_decision(jsonb)', 'EXECUTE'), 'service_role puede ejecutar process_advisor_decision con actor_user_id');
 
 -- 3. Llamada sin sesión JWT -> 401
 set local role authenticated;
@@ -147,16 +171,16 @@ select is(
 -- 9. Asesor sí puede documentar y escalar alerta crítica (escalate_safety) sin cerrarla ni crear cita
 select is(
   public.process_advisor_decision('{"request_id":"f2222222-1111-4111-8111-111111111064","action":"escalate_safety","observations":"Cliente reporta vibración severa en frenos","correlation_id":"pgtap_corr_07","idempotency_key":"pgtap_idem_07"}'::jsonb)->>'outcome',
-  'pending_human_review',
+  'safety_escalated',
   'escalate_safety mantiene revisión humana pendiente sin cerrar alerta'
 );
 
--- 10. Admin autorizado sí puede aprobar alerta crítica (f333...) con slot disponible -> 200 confirmed
+-- 10. Admin autorizado autoriza alerta crítica (f333...) -> 200 pending_confirmation (sin cita aún)
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-2222-4222-8222-222222222064', true);
 select is(
-  public.process_advisor_decision('{"request_id":"f3333333-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee3-1111-4111-8111-111111111064","observations":"Inspección presencial aprobada por gerente","correlation_id":"pgtap_corr_08","idempotency_key":"pgtap_idem_08"}'::jsonb)#>>'{data,appointment_confirmed}',
-  'true',
-  'Admin autorizado confirma alerta crítica y crea cita'
+  public.process_advisor_decision('{"request_id":"f3333333-1111-4111-8111-111111111064","action":"approve","observations":"Inspección presencial aprobada por gerente","correlation_id":"pgtap_corr_08","idempotency_key":"pgtap_idem_08"}'::jsonb)->>'outcome',
+  'pending_confirmation',
+  'Admin autorizado registra aprobación crítica sin confirmar cita directamente'
 );
 
 -- 11. Solicitudes rejected, expired y cancelled bloquean aprobación -> 409
@@ -177,18 +201,28 @@ select is(
   'Solicitud cancelled no puede aprobarse'
 );
 
--- 12. Horario sin capacidad (eeeeeee2 ya tiene reserved_count = 1 / capacity = 1) -> 409 SLOT_UNAVAILABLE
+-- 12. Solicitud sin hold activo (f888 en pending_parts_verification) -> 409 STATE_CONFLICT / HOLD_REQUIRED_OR_EXPIRED
 select is(
-  public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee2-1111-4111-8111-111111111064","correlation_id":"pgtap_corr_12","idempotency_key":"pgtap_idem_12"}'::jsonb)#>>'{error,code}',
-  'SLOT_UNAVAILABLE',
-  'Horario lleno devuelve 409 SLOT_UNAVAILABLE'
+  public.process_advisor_decision('{"request_id":"f8888888-1111-4111-8111-111111111064","action":"approve","correlation_id":"pgtap_corr_12","idempotency_key":"pgtap_idem_12"}'::jsonb)#>>'{error,code}',
+  'STATE_CONFLICT',
+  'Solicitud fuera de pending_approval devuelve 409 STATE_CONFLICT'
 );
 
--- 13. Reserva válida en f111... con eeeeeee1... -> 200 confirmed, 1 cita e incremento +1 en reserved_count
+-- 13. Autorización válida en f111... -> pending_confirmation + outbox (0 citas y 0 reserved_count aún); luego confirm_appointment_from_slot confirma
 select is(
-  public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee1-1111-4111-8111-111111111064","observations":"Cita confirmada","correlation_id":"pgtap_corr_13","idempotency_key":"pgtap_idem_13"}'::jsonb)#>>'{data,appointment_confirmed}',
-  'true',
-  'Asesor autorizado confirma solicitud válida'
+  public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"approve","observations":"Cita autorizada","correlation_id":"pgtap_corr_13","idempotency_key":"pgtap_idem_13"}'::jsonb)#>>'{data,appointment_confirmed}',
+  'false',
+  'Asesor autorizado registra decisión V2 sin crear cita directamente'
+);
+reset role;
+select ok(
+  (public.confirm_appointment_from_slot(
+    'f1111111-1111-4111-8111-111111111064',
+    (select id from public.approval_events where request_id = 'f1111111-1111-4111-8111-111111111064' and action = 'authorize'),
+    'HOLD-PGTAP-F111',
+    'pgtap_booking_f111'
+  )->>'status') = 'confirmed',
+  'confirm_appointment_from_slot confirma la cita autorizada'
 );
 select is(
   (select reserved_count from public.availability_slots where id = 'eeeeeee1-1111-4111-8111-111111111064'),
@@ -200,10 +234,12 @@ select is(
   1,
   'Se creó exactamente una cita en appointments'
 );
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-1111-4111-8111-111111111064', true);
 
 -- 14. Replay idempotente (misma clave y misma decisión, distinto correlation_id) -> 200 idempotent_replay=true sin duplicar
 select is(
-  public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee1-1111-4111-8111-111111111064","observations":"Cita confirmada","correlation_id":"pgtap_corr_13_replay","idempotency_key":"pgtap_idem_13"}'::jsonb)->>'idempotent_replay',
+  public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"approve","observations":"Cita autorizada","correlation_id":"pgtap_corr_13_replay","idempotency_key":"pgtap_idem_13"}'::jsonb)->>'idempotent_replay',
   'true',
   'Replay idempotente devuelve idempotent_replay=true'
 );
@@ -298,26 +334,25 @@ select is(
   'Admin puede rechazar solicitud con alerta crítica'
 );
 
--- 20. Aprobación desde confirmed sin cita (faaa...) y segundo intento -> 409 ALREADY_BOOKED
+-- 20. Solicitudes en estado terminal confirmed (faaa...) rechazan mutaciones -> 409 TERMINAL_STATE
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-1111-4111-8111-111111111064', true);
 select is(
-  public.process_advisor_decision('{"request_id":"faaaaaaa-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee4-1111-4111-8111-111111111064","observations":"Asignando slot inicial","correlation_id":"pgtap_corr_22","idempotency_key":"pgtap_idem_22"}'::jsonb)#>>'{data,appointment_confirmed}',
-  'true',
-  'approve desde confirmed sin cita crea primera cita'
+  public.process_advisor_decision('{"request_id":"faaaaaaa-1111-4111-8111-111111111064","action":"approve","observations":"Intento en terminal","correlation_id":"pgtap_corr_22","idempotency_key":"pgtap_idem_22"}'::jsonb)#>>'{error,code}',
+  'TERMINAL_STATE',
+  'approve sobre confirmed devuelve 409 TERMINAL_STATE'
 );
 select is(
-  public.process_advisor_decision('{"request_id":"faaaaaaa-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee4-1111-4111-8111-111111111064","observations":"Segundo intento","correlation_id":"pgtap_corr_23","idempotency_key":"pgtap_idem_23"}'::jsonb)#>>'{error,code}',
-  'ALREADY_BOOKED',
-  'Segundo approve sobre confirmed con cita devuelve 409 ALREADY_BOOKED'
+  public.process_advisor_decision('{"request_id":"faaaaaaa-1111-4111-8111-111111111064","action":"request_more_info","observations":"Intento degradar terminal","correlation_id":"pgtap_corr_23","idempotency_key":"pgtap_idem_23"}'::jsonb)#>>'{error,code}',
+  'TERMINAL_STATE',
+  'request_more_info sobre confirmed devuelve 409 TERMINAL_STATE'
 );
 select is(
-  (select count(*)::int from public.appointments where request_id = 'faaaaaaa-1111-4111-8111-111111111064' and status = 'confirmed')
-  + (select reserved_count from public.availability_slots where id = 'eeeeeee4-1111-4111-8111-111111111064'),
-  2,
-  'Solo 1 cita activa y reserved_count = 1 tras segundo intento'
+  (select count(*)::int from public.appointments where request_id = 'faaaaaaa-1111-4111-8111-111111111064'),
+  1,
+  'Estado terminal confirmed conserva exactamente 1 cita sin generar citas nuevas al rechazarse mutación'
 );
 
--- 21. Horario de otra concesionaria (SYN-065) -> 404 SLOT_NOT_FOUND (con verificación antes/después)
+-- 21. Solicitud en pending_approval sin hold activo (f888...) -> 409 HOLD_REQUIRED_OR_EXPIRED (con verificación antes/después)
 reset role;
 insert into pg_temp.snap_check (tag, val)
 select 'slot_not_found',
@@ -330,9 +365,9 @@ from public.service_requests sr where sr.id = 'f8888888-1111-4111-8111-111111111
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-1111-4111-8111-111111111064', true);
 select is(
-  public.process_advisor_decision('{"request_id":"f8888888-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee5-1111-4111-8111-111111111065","correlation_id":"pgtap_corr_24","idempotency_key":"pgtap_idem_24"}'::jsonb)#>>'{error,code}',
-  'SLOT_NOT_FOUND',
-  'Slot de otra concesionaria devuelve 404 SLOT_NOT_FOUND'
+  public.process_advisor_decision('{"request_id":"f8888888-1111-4111-8111-111111111064","action":"approve","correlation_id":"pgtap_corr_24","idempotency_key":"pgtap_idem_24"}'::jsonb)#>>'{error,code}',
+  'HOLD_REQUIRED_OR_EXPIRED',
+  'Autorizar sin hold vigente devuelve 409 HOLD_REQUIRED_OR_EXPIRED'
 );
 reset role;
 select is(
@@ -474,7 +509,7 @@ from public.service_requests sr where sr.id = 'f1111111-1111-4111-8111-111111111
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-5555-4555-8555-111111111064', true);
 select is(
-  public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"approve","slot_id":"eeeeeee1-1111-4111-8111-111111111064","observations":"Cita confirmada","correlation_id":"pgtap_corr_30","idempotency_key":"pgtap_idem_13"}'::jsonb)#>>'{error,code}',
+  public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"approve","observations":"Cita autorizada","correlation_id":"pgtap_corr_30","idempotency_key":"pgtap_idem_13"}'::jsonb)#>>'{error,code}',
   'IDEMPOTENCY_CONFLICT',
   'Misma clave usada por otro asesor devuelve 409 IDEMPOTENCY_CONFLICT'
 );
@@ -503,16 +538,16 @@ select is(
   'resume_after_info reanuda awaiting_customer_info hacia pending_approval sin crear cita'
 );
 
--- 25. reject desde confirmed sin cita (fbbb...) permitido; desde confirmed con cita (f111...) bloqueado -> 409 ALREADY_BOOKED
+-- 25. reject desde confirmed (fbbb... y f111...) bloqueado en V2 -> 409 TERMINAL_STATE
 select is(
-  public.process_advisor_decision('{"request_id":"fbbbbbbb-1111-4111-8111-111111111064","action":"reject","observations":"Solicitud duplicada detectada antes de asignar horario","correlation_id":"pgtap_corr_33","idempotency_key":"pgtap_idem_33"}'::jsonb)#>>'{data,internal_status}',
-  'rejected',
-  'reject desde confirmed sin cita activa permitido'
+  public.process_advisor_decision('{"request_id":"fbbbbbbb-1111-4111-8111-111111111064","action":"reject","observations":"Intento de rechazo en terminal","correlation_id":"pgtap_corr_33","idempotency_key":"pgtap_idem_33"}'::jsonb)#>>'{error,code}',
+  'TERMINAL_STATE',
+  'reject desde confirmed devuelve 409 TERMINAL_STATE'
 );
 select is(
   public.process_advisor_decision('{"request_id":"f1111111-1111-4111-8111-111111111064","action":"reject","observations":"Intento de rechazo con cita activa","correlation_id":"pgtap_corr_34","idempotency_key":"pgtap_idem_34"}'::jsonb)#>>'{error,code}',
-  'ALREADY_BOOKED',
-  'reject desde confirmed con cita activa devuelve 409 ALREADY_BOOKED'
+  'TERMINAL_STATE',
+  'reject desde confirmed con cita activa devuelve 409 TERMINAL_STATE'
 );
 
 -- 26. Verificaciones de efectos en BD tras errores restantes

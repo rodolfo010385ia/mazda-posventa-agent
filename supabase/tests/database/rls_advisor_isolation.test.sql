@@ -110,13 +110,17 @@ begin
 
   insert into public.service_requests (id, request_number, customer_id, vehicle_id, dealer_id, service_type, status, channel)
   values
-    (v_req_064, 'REQ-PGTAP-064', v_cust_064, v_veh_064, v_dealer_064, 'preventive', 'confirmed', 'web'),
+    (v_req_064, 'REQ-PGTAP-064', v_cust_064, v_veh_064, v_dealer_064, 'preventive', 'pending_approval', 'web'),
     (v_req_065, 'REQ-PGTAP-065', v_cust_065, v_veh_065, v_dealer_065, 'corrective', 'pending_approval', 'telegram');
 
   insert into public.appointments (id, request_id, slot_id, status, confirmation_code, confirmed_at)
   values
     (v_appt_064, v_req_064, v_slot_064, 'confirmed', 'CONF-PGTAP-064', now()),
     (v_appt_065, v_req_065, v_slot_065, 'confirmed', 'CONF-PGTAP-065', now());
+
+  update public.service_requests
+  set status = 'confirmed'
+  where id = v_req_064;
 
   insert into public.approval_events (request_id, actor_user_id, actor_type, action, previous_status, new_status, observations)
   values

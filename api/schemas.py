@@ -1,0 +1,257 @@
+"""Modelos Pydantic para contratos de entrada, salida y errores HTTP."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ErrorResponse(BaseModel):
+    """Estructura uniforme de error HTTP."""
+
+    error_code: str = Field(..., examples=["VALIDATION_ERROR"])
+    message: str = Field(..., examples=["Parámetros inválidos en la solicitud."])
+    detail: str | None = Field(default=None)
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    service: str = "mazda-posventa-availability-api"
+    version: str = "v1"
+
+
+class BranchSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    code: str
+    name: str
+    state: str
+    city: str
+    timezone: str
+    is_active: bool
+
+
+class BranchDetail(BranchSummary):
+    address: str | None = None
+    postal_code: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    created_at: datetime
+
+
+class ServiceCatalogItem(BaseModel):
+    id: UUID
+    code: str
+    name: str
+    service_category: Literal["preventive", "corrective"]
+    description: str | None = None
+    default_duration_minutes: int
+    requires_parts_check: bool
+    is_active: bool
+
+
+class BranchServiceItem(BaseModel):
+    dealer_id: UUID
+    service_id: UUID
+    service_code: str
+    service_name: str
+    service_category: Literal["preventive", "corrective"]
+    description: str | None = None
+    default_duration_minutes: int
+    duration_minutes_override: int | None = None
+    effective_duration_minutes: int
+    requires_parts_check: bool
+    max_concurrent_capacity: int
+    is_active: bool
+
+
+class AvailabilitySlotItem(BaseModel):
+    slot_id: UUID
+    dealer_id: UUID
+    dealer_code: str
+    dealer_name: str
+    dealer_timezone: str
+    service_type: Literal["preventive", "corrective"]
+    service_id: UUID | None = None
+    service_code: str | None = None
+    service_name: str | None = None
+    starts_at: datetime
+    ends_at: datetime
+    local_date: date
+    local_starts_at: time
+    local_ends_at: time
+    requested_timezone: str | None = None
+    requested_local_date: date | None = None
+    requested_local_starts_at: time | None = None
+    requested_local_ends_at: time | None = None
+    capacity: int
+    reserved_count: int
+    held_count: int
+    available_capacity: int
+    slot_is_active: bool
+    exception_is_closed: bool
+    exception_reason: str | None = None
+    is_bookable: bool
+
+
+class BranchAvailabilityResponse(BaseModel):
+    branch: BranchSummary
+    total_slots: int
+    slots: list[AvailabilitySlotItem]
+
+
+class CreateHoldRequest(BaseModel):
+    slot_id: UUID
+    channel: Literal["web", "telegram", "api"] = "api"
+    hold_token: str = Field(..., min_length=4, max_length=128)
+    service_id: UUID | None = None
+    request_id: UUID | None = None
+    ttl_minutes: int = Field(default=15, ge=1, le=120)
+
+
+class HoldResponse(BaseModel):
+    hold_id: UUID
+    slot_id: UUID
+    dealer_id: UUID
+    service_id: UUID | None = None
+    request_id: UUID | None = None
+    channel: Literal["web", "telegram", "api"]
+    hold_token: str
+    status: Literal["active", "converted", "released", "expired"]
+    expires_at: datetime
+    released_at: datetime | None = None
+    converted_at: datetime | None = None
+    created_at: datetime
+
+
+class ReleaseHoldResponse(BaseModel):
+    released: bool
+    hold_id: UUID
+    hold_token: str
+    status: Literal["active", "converted", "released", "expired"]
+
+
+class DraftCustomerInput(BaseModel):
+    """Datos mínimos del solicitante para crear borrador V2.7."""
+
+    first_name: str = Field(..., min_length=1, max_length=120)
+    last_name: str | None = Field(default=None, max_length=120)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str = Field(..., min_length=8, max_length=32)
+
+
+class DraftVehicleInput(BaseModel):
+    """Datos mínimos del vehículo para crear borrador V2.7."""
+
+    model: str = Field(..., min_length=1, max_length=120)
+    model_year: int | None = Field(default=2024, ge=1990, le=2035)
+    odometer_km: int | None = Field(default=None, ge=0, le=2000000)
+
+
+class CreateDraftRequestPayload(BaseModel):
+    """Payload para crear una solicitud en estado draft con consentimiento de privacidad."""
+
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    correlation_id: str | None = Field(default=None, max_length=128)
+    dealer_code: str | None = Field(default=None, min_length=2, max_length=32)
+    dealer_id: UUID | None = None
+    service_code: str | None = Field(default=None, min_length=2, max_length=64)
+    service_id: UUID | None = None
+    service_type: Literal["preventive", "corrective"] | None = None
+    channel: Literal["web", "telegram", "api"] = "web"
+    message: str | None = Field(default=None, max_length=2000)
+    privacy_notice_accepted: bool
+    privacy_notice_version: str = Field(default="v2.5-syn", min_length=2, max_length=64)
+    customer: DraftCustomerInput
+    vehicle: DraftVehicleInput
+
+
+class DraftRequestResponse(BaseModel):
+    """Respuesta al crear o reproducir idempotentemente una solicitud draft."""
+
+    ok: bool = True
+    idempotent_replay: bool = False
+    request_id: UUID
+    request_number: str
+    status: str
+    dealer_id: UUID
+    service_id: UUID | None = None
+    privacy_notice_version: str | None = None
+    correlation_id: str | None = None
+
+
+class AdvisorDecisionRequest(BaseModel):
+    """Solicitud de decisión humana sobre una solicitud de servicio (V2.7)."""
+
+    request_id: UUID
+    action: Literal[
+        "authorize",
+        "approve",
+        "reject",
+        "parts_unavailable",
+        "mark_parts_unavailable",
+        "resume_after_info",
+    ]
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    correlation_id: str | None = Field(default=None, max_length=128)
+    expected_status: str | None = Field(default=None, max_length=64)
+    observations: str | None = Field(default=None, max_length=1000)
+    reason: str | None = Field(default=None, max_length=500)
+    actor_user_id: UUID | None = None
+
+
+class AdvisorDecisionData(BaseModel):
+    """Detalle estructurado de la transición generada por process_advisor_decision."""
+
+    request_id: UUID
+    request_number: str | None = None
+    decision_event_id: UUID
+    outbox_event_id: UUID | None = None
+    action: str
+    previous_status: str
+    internal_status: str
+    visible_status_es: str
+    valid_until: datetime | None = None
+    released_hold_id: UUID | None = None
+    appointment_confirmed: bool = False
+
+
+class AdvisorDecisionResponse(BaseModel):
+    """Respuesta estándar de aprobación o rechazo humano V2.7."""
+
+    ok: bool = True
+    http_status: int = 200
+    idempotent_replay: bool = False
+    outcome: str
+    correlation_id: str
+    idempotency_key: str
+    data: AdvisorDecisionData
+
+
+class CreateAppointmentRequest(BaseModel):
+    """Payload V2.7 para confirmar una cita tras aprobación humana y hold activo."""
+
+    request_id: UUID
+    approval_event_id: UUID
+    hold_token: str = Field(..., min_length=4, max_length=128)
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    slot_id: UUID | None = None
+
+
+class AppointmentResponse(BaseModel):
+    id: UUID
+    request_id: UUID
+    slot_id: UUID
+    dealer_id: UUID | None = None
+    service_id: UUID | None = None
+    hold_id: UUID | None = None
+    status: Literal["confirmed", "cancelled", "completed"]
+    confirmation_code: str
+    confirmed_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    created_at: datetime
+    idempotent_replay: bool = False

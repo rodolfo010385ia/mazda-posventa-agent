@@ -69,11 +69,11 @@ begin
 
   insert into public.service_requests (id, request_number, customer_id, vehicle_id, dealer_id, service_type, status, channel)
   values
-    (v_sr_ok,        'REQ-PGT-N01', v_c_ok,        v_v_ok, v_d64, 'preventive', 'confirmed',        'web'),
+    (v_sr_ok,        'REQ-PGT-N01', v_c_ok,        v_v_ok, v_d64, 'preventive', 'pending_approval', 'web'),
     (v_sr_pend,      'REQ-PGT-N02', v_c_ok,        v_v_ok, v_d64, 'preventive', 'pending_approval', 'web'),
-    (v_sr_noconsent, 'REQ-PGT-N04', v_c_noconsent, v_v_ok, v_d64, 'preventive', 'confirmed',        'web'),
-    (v_sr_noemail,   'REQ-PGT-N05', v_c_noemail,   v_v_ok, v_d64, 'preventive', 'confirmed',        'web'),
-    (v_sr_rec,       'REQ-PGT-REC', v_c_ok,        v_v_ok, v_d64, 'preventive', 'confirmed',        'web')
+    (v_sr_noconsent, 'REQ-PGT-N04', v_c_noconsent, v_v_ok, v_d64, 'preventive', 'pending_approval', 'web'),
+    (v_sr_noemail,   'REQ-PGT-N05', v_c_noemail,   v_v_ok, v_d64, 'preventive', 'pending_approval', 'web'),
+    (v_sr_rec,       'REQ-PGT-REC', v_c_ok,        v_v_ok, v_d64, 'preventive', 'pending_approval', 'web')
   on conflict (id) do nothing;
 
   insert into public.appointments (id, request_id, slot_id, status, confirmation_code, confirmed_at)
@@ -83,6 +83,10 @@ begin
     (v_appt_noemail,   v_sr_noemail,   v_slot_1, 'confirmed', 'CONF-N05', now()),
     (v_appt_rec,       v_sr_rec,       v_slot_2, 'confirmed', 'CONF-REC', now())
   on conflict (id) do nothing;
+
+  update public.service_requests
+  set status = 'confirmed'
+  where id in (v_sr_ok, v_sr_noconsent, v_sr_noemail, v_sr_rec);
 end $$;
 
 -- PGT-N01: Creación válida de evento

@@ -1,0 +1,72 @@
+{
+  "name": "Mazda Posventa - Slack Human Approval DEV",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "slack-approval-trigger",
+      "name": "Entrada subworkflow Notificar Aprobacion",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json || {};\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst channel = String(p.channel_id || '');\nif (!uuid.test(String(p.request_id || '')) || !/^([CG][A-Z0-9]{8,})$/.test(channel)) throw new Error('request_id o channel_id inválido.');\nif (p.status !== 'pending_approval') throw new Error('Solo pending_approval admite estas acciones Slack.');\nconst priority = p.is_safety_critical === true || p.priority === 'critical' ? 'Prioridad crítica — requiere admin' : 'Prioridad normal';\nconst kind = p.service_type === 'preventive' ? 'Mantenimiento preventivo' : 'Solicitud correctiva';\nconst created = String(p.created_at || 'No disponible').slice(0, 40);\nconst requestNumber = String(p.request_number || p.request_id).slice(0, 64);\nconst branch = String(p.dealer_code || 'Sucursal asignada').slice(0, 40);\nconst statusEs = 'Pendiente de autorización del asesor';\nconst blocks = [\n  { type: 'header', text: { type: 'plain_text', text: 'Mazda Posventa — revisión humana' } },\n  { type: 'section', fields: [\n    { type: 'mrkdwn', text: '*Folio*\\n' + requestNumber },\n    { type: 'mrkdwn', text: '*Sucursal*\\n' + branch },\n    { type: 'mrkdwn', text: '*Solicitud*\\n' + kind },\n    { type: 'mrkdwn', text: '*Fecha*\\n' + created },\n    { type: 'mrkdwn', text: '*Prioridad*\\n' + priority },\n    { type: 'mrkdwn', text: '*Estado*\\n' + statusEs }\n  ] },\n  { type: 'context', elements: [{ type: 'mrkdwn', text: '*Acción requerida:* revisar y autorizar o rechazar. Una autorización en Slack no confirma una cita.' }] },\n  { type: 'actions', elements: [\n    { type: 'button', action_id: 'mazda_approve', style: 'primary', text: { type: 'plain_text', text: 'Aprobar' }, value: String(p.request_id) },\n    { type: 'button', action_id: 'mazda_reject', style: 'danger', text: { type: 'plain_text', text: 'Rechazar' }, value: String(p.request_id), confirm: { title: { type: 'plain_text', text: 'Registrar rechazo' }, text: { type: 'mrkdwn', text: 'Se solicitará un motivo obligatorio antes de registrar la decisión.' }, confirm: { type: 'plain_text', text: 'Continuar' }, deny: { type: 'plain_text', text: 'Cancelar' } } }\n  ] }\n];\nreturn [{ json: { channel, text: 'Solicitud requiere aprobación humana: ' + requestNumber, blocks } }];"
+      },
+      "id": "slack-approval-sanitize",
+      "name": "Validar y Sanitizar Solicitud",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json; charset=utf-8" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, text: $json.text, blocks: $json.blocks }) }}",
+        "options": {
+          "response": { "response": { "fullResponse": true, "neverError": true } },
+          "timeout": 5000
+        }
+      },
+      "id": "slack-approval-post-message",
+      "name": "Enviar Notificacion Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [540, 200],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json || {};\nconst body = r.body && typeof r.body === 'object' ? r.body : r;\nreturn [{ json: { ok: Number(r.statusCode || 200) < 400 && body.ok === true, http_status: Number(r.statusCode || 200), error_code: body.error || null, message_ts: body.ts || null, channel_id: body.channel || null, notification_sent: Number(r.statusCode || 200) < 400 && body.ok === true } }];"
+      },
+      "id": "slack-approval-result",
+      "name": "Normalizar Resultado Slack",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [800, 200]
+    }
+  ],
+  "connections": {
+    "Entrada subworkflow Notificar Aprobacion": { "main": [[{ "node": "Validar y Sanitizar Solicitud", "type": "main", "index": 0 }]] },
+    "Validar y Sanitizar Solicitud": { "main": [[{ "node": "Enviar Notificacion Slack", "type": "main", "index": 0 }]] },
+    "Enviar Notificacion Slack": { "main": [[{ "node": "Normalizar Resultado Slack", "type": "main", "index": 0 }], [{ "node": "Normalizar Resultado Slack", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveDataErrorExecution": "none", "saveDataSuccessExecution": false, "saveManualExecutions": false },
+  "meta": {
+    "sanitized_export": true,
+    "prototype_version": "slack-human-approval-dev-v1",
+    "required_manual_credential": { "node": "Enviar Notificacion Slack", "credential_type": "httpHeaderAuth", "recommended_name": "Mazda Posventa Slack Bot Token", "header_name": "Authorization", "header_value_format": "Bearer <token almacenado en credencial n8n>" },
+    "interaction_endpoint": "POST /api/v1/slack/interactions (FastAPI valida firma; no activar ni publicar en esta tarea)"
+  }
+}

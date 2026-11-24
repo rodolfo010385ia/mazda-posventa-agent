@@ -6,7 +6,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(20);
+select plan(22);
 
 do $$
 declare
@@ -21,11 +21,15 @@ begin
 end $$;
 
 -- 1. Normalización E.164 determinista
+reset role;
 select is(public.normalize_phone_e164('442 111-2233'), '+524421112233', 'Normaliza teléfono nacional 10 dígitos a +52');
+reset role;
 select is(public.normalize_phone_e164('0052 442 111 2233'), '+524421112233', 'Normaliza prefijo 00 internacional');
+reset role;
 select is(public.normalize_phone_e164('abc'), null, 'Rechaza teléfono sin dígitos válidos');
 
 -- 2. Alta con teléfono nuevo -> 201 Created
+reset role;
 select is(
   (public.create_service_request('{
     "correlation_id": "corr_rpc_0001",
@@ -39,7 +43,8 @@ select is(
       "first_name": "Roberto",
       "last_name": "Sintetico",
       "phone": "442 555 0101",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -53,6 +58,7 @@ select is(
 );
 
 -- 3. Reintento idempotente con mismo payload (NO debe disparar 409 PHONE_ALREADY_REGISTERED)
+reset role;
 select is(
   (public.create_service_request('{
     "correlation_id": "corr_rpc_0001_retry",
@@ -66,7 +72,8 @@ select is(
       "first_name": "Roberto",
       "last_name": "Sintetico",
       "phone": "442 555 0101",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -80,6 +87,7 @@ select is(
 );
 
 -- 4. Conflicto de idempotencia (misma clave, payload diferente) -> 409 IDEMPOTENCY_CONFLICT
+reset role;
 select is(
   public.create_service_request('{
     "correlation_id": "corr_rpc_0001_diff",
@@ -92,7 +100,8 @@ select is(
       "first_name": "Roberto",
       "last_name": "Sintetico",
       "phone": "442 555 0101",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -105,6 +114,7 @@ select is(
 );
 
 -- 5. Solicitud pública con teléfono ya registrado (incluso con mismo nombre y apellido) -> 409 PHONE_ALREADY_REGISTERED sin PII
+reset role;
 select is(
   public.create_service_request('{
     "correlation_id": "corr_rpc_0002",
@@ -117,7 +127,8 @@ select is(
       "first_name": "Roberto",
       "last_name": "Sintetico",
       "phone": "+524425550101",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -129,6 +140,7 @@ select is(
   'Teléfono ya registrado sin customer_id verificado devuelve 409 PHONE_ALREADY_REGISTERED aunque coincida el nombre'
 );
 
+reset role;
 select is(
   (public.create_service_request('{
     "correlation_id": "corr_rpc_0002b",
@@ -141,7 +153,8 @@ select is(
       "first_name": "Otra",
       "last_name": "Persona",
       "phone": "+524425550101",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -162,6 +175,7 @@ select throws_ok(
 );
 
 -- 7. Validación de valid_from futuro -> 422 INVALID_RELATIONSHIP_VALIDITY
+reset role;
 select is(
   public.create_service_request('{
     "correlation_id": "corr_rpc_0003",
@@ -175,7 +189,8 @@ select is(
       "first_name": "Ana",
       "last_name": "Futura",
       "phone": "442 555 0102",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -188,6 +203,7 @@ select is(
 );
 
 -- 8. Rollback atómico: si falla la inserción (ej. valid_from futuro o dealer inexistente), no crea el cliente
+reset role;
 select is(
   (select count(*)::int from public.customers where phone = '+524425550102'),
   0,
@@ -204,6 +220,7 @@ begin
   returning id into v_c1;
 end $$;
 
+reset role;
 select is(
   public.update_customer_phone(
     (select id from public.customers where phone = '+524425550199'),
@@ -214,6 +231,7 @@ select is(
   'update_customer_phone rechaza teléfono ya utilizado por otro cliente'
 );
 
+reset role;
 select is(
   (public.update_customer_phone(
     (select id from public.customers where phone = '+524425550199'),
@@ -224,6 +242,7 @@ select is(
   'update_customer_phone actualiza a teléfono nuevo disponible'
 );
 
+reset role;
 select is(
   (select count(*)::int from public.customer_phone_audit where new_phone_e164 = '+524425550188'),
   1,
@@ -231,6 +250,7 @@ select is(
 );
 
 -- 10. Solicitante distinto de quien lleva el vehículo (ambos teléfonos únicos)
+reset role;
 select is(
   (public.create_service_request('{
     "correlation_id": "corr_rpc_0004",
@@ -243,7 +263,8 @@ select is(
       "first_name": "Carlos",
       "last_name": "Solicitante",
       "phone": "442 555 0201",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -261,6 +282,7 @@ select is(
 );
 
 -- 11. Violación de otra restricción UNIQUE (uq_vcr_one_primary_contact_per_vehicle) NO debe clasificarse como PHONE_ALREADY_REGISTERED
+reset role;
 select is(
   public.create_service_request(jsonb_build_object(
     'correlation_id', 'corr_rpc_0005',
@@ -275,7 +297,8 @@ select is(
       'first_name', 'Sofia',
       'last_name', 'Segunda',
       'phone', '442 555 0203',
-      'privacy_notice_accepted', true
+      'privacy_notice_accepted', true,
+      'privacy_notice_version', 'v2.5-syn'
     ),
     'vehicle', jsonb_build_object(
       'vehicle_id', (select id from public.vehicles where model = 'Mazda3' limit 1)
@@ -296,6 +319,7 @@ create trigger trg_pgtap_force_internal_error
   before insert on public.service_requests
   for each row execute function public._pgtap_force_internal_error();
 
+reset role;
 select is(
   (public.create_service_request('{
     "correlation_id": "corr_rpc_0006",
@@ -308,7 +332,8 @@ select is(
       "first_name": "Error",
       "last_name": "Interno",
       "phone": "442 555 0204",
-      "privacy_notice_accepted": true
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.5-syn"
     },
     "vehicle": {
       "make": "Mazda",
@@ -345,6 +370,60 @@ select throws_ok(
   '42501',
   null,
   'anon no tiene permiso EXECUTE en create_service_request'
+);
+
+reset role;
+select is(
+  (public.create_service_request('{
+    "correlation_id": "corr_rpc_n05_no_ver",
+    "idempotency_key": "idem_rpc_n05_no_ver",
+    "channel": "web",
+    "dealer_code": "SYN-064",
+    "service_type": "preventive",
+    "is_primary_contact": true,
+    "message": "Sin versión de aviso",
+    "customer": {
+      "first_name": "SinVer",
+      "last_name": "Sintetico",
+      "phone": "442 555 0299",
+      "privacy_notice_accepted": true
+    },
+    "vehicle": {
+      "make": "Mazda",
+      "model": "Mazda3",
+      "model_year": 2024,
+      "odometer_km": 10000
+    }
+  }'::jsonb)->>'http_status')::int,
+  422,
+  'N-05: create_service_request (007) rechaza solicitud sin privacy_notice_version (422)'
+);
+
+select is(
+  (public.create_service_request('{
+    "correlation_id": "corr_rpc_n05_obs_ver",
+    "idempotency_key": "idem_rpc_n05_obs_ver",
+    "channel": "web",
+    "dealer_code": "SYN-064",
+    "service_type": "preventive",
+    "is_primary_contact": true,
+    "message": "Versión obsoleta",
+    "customer": {
+      "first_name": "ObsVer",
+      "last_name": "Sintetico",
+      "phone": "442 555 0298",
+      "privacy_notice_accepted": true,
+      "privacy_notice_version": "v2.4-syn"
+    },
+    "vehicle": {
+      "make": "Mazda",
+      "model": "Mazda3",
+      "model_year": 2024,
+      "odometer_km": 10000
+    }
+  }'::jsonb)->>'http_status')::int,
+  422,
+  'Obs. 3: create_service_request (007) rechaza versión obsoleta v2.4-syn (422)'
 );
 
 select * from finish();

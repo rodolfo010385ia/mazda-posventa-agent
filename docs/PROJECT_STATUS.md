@@ -10,10 +10,21 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-23.
-- Rama de trabajo actual: `feat/n8n-request-persistence`.
+- Última actualización: 2026-11-24.
+- Rama de trabajo actual: `feature/v27-api-chatbot-telegram` (derivada de `fix/approval-confirmation-v27` `14c7883` / `approval-v2.7-baseline`).
 
 ## Fase actual
+
+### Trabajo actual de Codex — Slack y worker outbox V2.7
+
+- Worktree separado: `/Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agentCODEX`, rama `feature/slack-outbox-v27`, base `2debb20ee764c5db97af74df2f71349534deb226`.
+- Implementados endpoint Slack con firma/allowlists/mapeo de asesor y worker de outbox que reclama leases y solicita confirmación a FastAPI; las migraciones congeladas `013`–`016` no se modificaron.
+- Workflow de notificación exportado sin credenciales y marcado `active: false`.
+- Verificación local real en Supabase temporal aislado CODEX (`mazda-posventa-codex-v27`, puertos `57321/57322`): reset con seed sintético, `312/312` pgTAP, `38/38` `pytest tests/api/` y harness V2.7 `14/14` concurrencia; `0` residuos del harness. Suite unittest: `52/52 OK`.
+- Pruebas Slack/worker son unitarias con mocks; no se conectó Slack, no se activó n8n y no se ejecutó la confirmación del worker como integración E2E. No hubo acceso a Supabase remoto.
+- Atención de hallazgo P1 de auditoría independiente (2026-11-24): `api/routers/slack.py` convierte errores 4xx de `process_advisor_decision` en respuestas HTTP 200 con mensaje efímero o actualización del modal, sin exponer detalles internos; mantiene 5xx como errores HTTP reintentables. La prueba unitaria cubre 409/410 lanzados por `SupabaseAPIError`, en ambos tipos de interacción. Verificación ejecutada: `.venv` del proyecto no existe en este worktree; con `/private/tmp/mazda-posventa-slack-venv/bin/python -m pytest -p no:cacheprovider -q tests/api/test_slack_human_approval.py tests/api/test_booking_outbox_worker.py`: **22 passed**, 1 advertencia de deprecación Starlette/httpx. No se probó PostgREST real ni Slack real.
+- El intento de resetear el stack compartido `mazda-posventa-agent` fue rechazado por revisión automática; no se ejecutó. Todas las pruebas transaccionales se corrieron en el stack aislado propio.
+- Siguiente paso: volver a auditar el commit de atención del P1; después, autorizar por separado cualquier configuración de Slack/n8n o integración en vivo.
 
 **Fase 4 — Orquestación e IA con n8n + Gemini (núcleo DEV probado en simulación; conectividad autenticada de solo lectura n8n local–Supabase remoto por HTTPS comprobada; modelo temporal persona–vehículo implementado y validado localmente; integraciones de escritura remotas y Gemini reales pendientes).**
 
@@ -36,8 +47,9 @@ Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` apli
 
 Resultados comprobados:
 
-- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005` (`20261122000500_vehicle_customer_relationships.sql`), `006` (`20261122000600_vehicle_relationships_hardening.sql`) y `007` (`20261122000700_create_service_request_rpc.sql`, con unicidad E.164 en `customers.phone`, `customer_phone_audit`, `update_customer_phone` y `create_service_request`) aplicadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
-- Suite pgTAP local: `rls_advisor_isolation.test.sql` (`48`), `vehicle_customer_relationships.test.sql` (`16`) y `vehicle_relationships_hardening.test.sql` (`9`) — **73/73 aserciones aprobadas**.
+- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005`–`012` y contrato V2.7 (`013`–`016`, `approval-v2.7-baseline` `14c7883`) consolidadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
+- Suite pgTAP local consolidada: **312/312 aserciones aprobadas** en 8 archivos (`approval_confirmation_v2`, `branch_availability_model`, `create_service_request_rpc`, `notification_events_rpc`, `process_advisor_decision_rpc`, `rls_advisor_isolation`, `vehicle_customer_relationships`, `vehicle_relationships_hardening`).
+- Suite API FastAPI + Chatbot + Telegram (`pytest -v tests/api/`): **23/23 PASS** sobre Supabase local V2.7 (`001`–`016`); suite `unittest` Python (`python/test_*.py`): **59/59 OK** (incluye `13/13` del proxy local, `7/7` del orquestador CLI Codex–Antigravity y `5/5` de las correcciones de auditoría V2.7 con ejecución real en Node.js de los nodos JS del adaptador multicanal); harness de concurrencia V2.7: **14/14 bloques PASS**.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
 - Suite local Python (`python/test_assistant_core.py` y `python/test_vehicle_relationships.py`): **26/26 PASS** (`13/13` de `TC-01` a `TC-10` + validaciones técnicas, y `13/13` del modelo temporal persona–vehículo, endurecimiento `M-01`/`M-02`/`L-02` e historial permanente). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales en Supabase remoto. Reportes en `evidence/qa/n8n-local-test-report.md`, `evidence/qa/n8n-local-test-report.json`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-test-report.json` y `evidence/qa/vehicle-relationships-hardening-report.md`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
@@ -236,11 +248,107 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo temporal persona–vehículo e historial permanente (migraciones `005` y `006`, contratos, suite Python `26/26 PASS` y `pgTAP` `73/73 PASS`) y, en la siguiente iteración autorizada, diseñar el RPC SQL transaccional de escritura (`SECURITY DEFINER`, `SET search_path = ''`) validando que no se programen vigencias futuras (`valid_from > now()`) mientras relación activa equivalga a `valid_until IS NULL`.
+Esperar a que Codex concluya la implementación de Slack y worker outbox en `feature/slack-outbox-v27` para integrar y probar de extremo a extremo la cadena completa (Web/Telegram → FastAPI V2.7 → Slack/Asesor → Outbox → Confirmación), manteniendo los workflows n8n importados y validados en la instancia local cuando se autorice la ejecución viva con bot de Telegram.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-24 — Alineación del Panel Web del Asesor y proxy local con FastAPI V2.7 (`feature/v27-api-chatbot-telegram`)
+
+- **Qué cambió:**
+  - `scripts/dev_panel_server.py`: se agregó `POST /api/v1/approvals/decision` en la lista blanca local reenviando `Authorization: Bearer <jwt>` hacia FastAPI (`/api/v1/approvals/decision`), conservando `/api/v1/approval` por compatibilidad.
+  - `frontend/js/config.js`, `frontend/js/api.js`, `frontend/js/validators.js`, `frontend/js/ui.js` y `frontend/js/main.js`: acción canónica `authorize` sobre el apartado activo (`authorized_for_booking`), lectura de `slot_holds` activos y `held_count` en `availability_slots`, y manejo de errores JSON de FastAPI.
+  - `python/test_dev_panel_server.py`: nueva prueba `test_13_forwards_advisor_decision_to_fastapi_with_jwt` (`401` sin JWT y reenvío con `Authorization`).
+- **Qué se probó y resultado real:**
+  - `node --check` sobre `frontend/js/*.js`: **PASS**.
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **54/54 OK**.
+  - `.venv/bin/python -m pytest -v tests/api/`: **23/23 PASSED**.
+
+### 2026-11-24 — Alineación del adaptador multicanal / Telegram con FastAPI V2.7 (`feature/v27-api-chatbot-telegram`)
+
+- **Qué cambió:**
+  - `n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json` (`active: false`, `sanitized: true`): se agregó consulta real de disponibilidad (`/disponibilidad` / `/horarios` → `GET /api/v1/branches/{dealer}/availability`), persistencia V2.7 mediante `POST /api/v1/requests/draft` (`privacy_notice_version: 'v2.5-syn'`, `retryOnFail: true`, `maxTries: 2`) y apartado opcional (`POST /api/v1/availability/holds` cuando existe `preferred_slot.slot_id`), devolviendo `request_id`, `request_number`, `hold_id`/`hold_token` y `appointment_confirmed: false` con manejo de errores `continueErrorOutput`.
+  - `tests/api/test_telegram_v27_integration.py`: validación estructural/seguridad del JSON sanitizado, flujo end-to-end Telegram (`availability` → `requests/draft` con replay idempotente → `availability/holds` con `channel: "telegram"`) sobre Supabase local `001`–`016`, y validación de variables en `scripts/register_telegram_webhook.py`.
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m pytest -v tests/api/`: **23/23 PASSED** (`15/15` API + `5/5` Chatbot E2E + `3/3` Telegram V2.7).
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **53/53 OK**.
+
+### 2026-11-24 — Alineación de puente n8n, proxy local y Chatbot Web con FastAPI V2.7 (`feature/v27-api-chatbot-telegram`)
+
+- **Qué cambió:**
+  - `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` (`18` nodos, `active: false`, `sanitized: true`): se agregó el flujo `Webhook Crear Draft` (`v1/mazda-posventa/request-draft` → `POST /api/v1/requests/draft` con `retryOnFail: true`, `maxTries: 2`), se hizo obligatorio `request_id` en `Validar Payload Hold` y se actualizó `Validar Payload Cita` + `Formatear Respuesta Cita` a la firma V2.7 (`request_id`, `approval_event_id`, `hold_token`, `idempotency_key`, soportando `200`/`201`).
+  - `scripts/dev_panel_server.py`: se habilitó `POST /api/v1/requests/draft` en la lista blanca local hacia `N8N_DRAFT_TARGET` (bloqueando `GET` con `405`).
+  - `frontend/js/chat.js`: se agregó `ensureDraftRequest()` automático previo al `hold` (con aviso de privacidad, teléfono E.164 y modelo de vehículo), se eliminó el envío de `confirmation_code` desde navegador y se alineó `confirmApprovedAppointment()` con `approval_event_id` + `idempotency_key`.
+  - `python/test_dev_panel_server.py` y `tests/api/test_chatbot_availability_integration.py`: cobertura para `POST /api/v1/requests/draft` vía proxy → puente n8n → FastAPI → Supabase local y verificación de no generación de `confirmation_code` en frontend.
+- **Qué se probó y resultado real:**
+  - Validación de JSON n8n sanitizado (`18` nodos, `active: false`): **PASS**.
+  - `.venv/bin/python -m pytest -v tests/api/`: **20/20 PASSED** (`15/15` + `5/5`).
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **53/53 OK**.
+
+### 2026-11-24 — Alineación de FastAPI (`/api/v1`) y suites de integración al contrato V2.7 (`feature/v27-api-chatbot-telegram`)
+
+- **Qué cambió:**
+  - `api/supabase_client.py`: manejo estructurado de errores JSON de `process_advisor_decision` (`map_rpc_error_payload`) y ampliación de `P0001 -> 409 AVAILABILITY_CONFLICT` para estados inválidos/consumidos/cancelados/reemplazados de V2.7.
+  - `api/schemas.py`, `api/routers/requests.py` y `api/routers/approvals.py`: alta de `POST /api/v1/requests/draft` (`create_draft_service_request`) y `POST /api/v1/approvals/decision` (`process_advisor_decision` con aislamiento de sucursal e identidad verificada).
+  - `api/routers/availability.py` y `api/routers/appointments.py`: validación obligatoria de `request_id` en `POST /api/v1/availability/holds` tras autenticar, y actualización de `POST /api/v1/appointments` a `confirm_appointment_from_slot(p_request_id, p_approval_event_id, p_hold_token, p_idempotency_key)` sin `confirmation_code` enviado por cliente y con `200 OK` en `idempotent_replay=true`.
+  - `tests/api/test_availability_api.py` y `tests/api/test_chatbot_availability_integration.py`: eliminación de `INSERT`/`PATCH`/`DELETE` directos por PostgREST (reemplazados por `POST /api/v1/requests/draft` y fixtures/limpieza locales V2.7), cubriendo el flujo `draft -> hold -> authorize -> confirm` y cancelación transaccional de outbox (`HOLD_EXPIRED`).
+- **Qué se probó y resultado real:**
+  - `node_modules/.bin/supabase db reset --local && node_modules/.bin/supabase test db --local`: **312/312 PASS** (`8/8` archivos `pgTAP`, migraciones `001`–`016`).
+  - `.venv/bin/python -m pytest -v tests/api/`: **20/20 PASSED** (`15/15` en `test_availability_api.py` + `5/5` en `test_chatbot_availability_integration.py`).
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **52/52 OK**.
+  - `.venv/bin/python supabase/tests/concurrency/test_concurrency_v27.py`: **14/14 bloques PASS** (`0 deadlocks`, limpieza `0` residuos verificada).
+  - Alcance pendiente documentado: actualizar `frontend/js/chat.js`, `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` y el flujo Telegram a la nueva firma de `/api/v1/appointments` (y `/requests/draft` + `/approvals/decision`), así como la integración de Slack y worker outbox con Codex.
+
+### 2026-11-23 — Validación operativa del workflow de disponibilidad en n8n local (`test/n8n-availability-bridge-validation`, TAREAS 8.7.48 y 8.7.48-B)
+
+- **Qué cambió:**
+  - Se importó `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` en n8n `2.47.5` (`sVZ32jQP5pCTSlSF`, **`active: false`**) con credencial `httpHeaderAuth` local (`FastAPI Availability Internal Key`, header `X-API-Key`).
+  - Se corrigieron los nodos `Formatear Respuesta Hold` y `Formatear Respuesta Cita` para propagar códigos HTTP de error desde `res.error` en `httpRequest` v4.2.
+  - Se documentaron resultados, ejecuciones (`#266`, `#267`, `#269`, `#270`) y capturas (`cap-35` a `cap-38`) en `docs/testing/n8n-availability-bridge-validation.md`.
+- **Qué se probó y resultado real:**
+  - `POST /webhook-test/v1/mazda-posventa/availability-hold`: creación real (`#266`: `HTTP 201`, `1` fila en `slot_holds`), reintento idempotente (`#267`: `HTTP 201`, mismo `hold_id`, `1` fila) y rechazo real sin capacidad (`#269`: **`HTTP 409`**, `0` filas creadas).
+  - `POST /webhook-test/v1/mazda-posventa/appointment-confirm` con hold inexistente (`#270`): **`HTTP 409`**, `0` citas creadas.
+  - **Aprobación humana integrada:** permanece **pendiente / incompatible sin ajuste** entre `process_advisor_decision` (`009`, reserva directa en `appointments` sin `held_count`/`hold_token`) y `confirm_appointment_from_slot` (`011`, conversión de hold).
+  - Regresión `npx supabase test db`: **199/199 PASS** (previo `pytest`: **20/20 PASS**, `unittest`: **45/45 OK**).
+
+### 2026-11-23 — Integración del Chatbot Web con `/api/v1` (`feature/chatbot-availability-integration`, TAREA 8.7.46)
+
+- **Qué cambió:**
+  - Se amplió `scripts/dev_panel_server.py` con lista blanca cerrada para `GET` públicos de `/api/v1/branches`, `/services`, `/availability` hacia FastAPI local y `POST` fijos `/api/v1/availability/holds` y `/api/v1/appointments` hacia n8n local.
+  - Se creó el workflow sanitizado `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` (`active: false`, credencial `X-API-Key` únicamente en n8n).
+  - Se actualizó `frontend/chat.html`, `frontend/css/chat.css` y `frontend/js/chat.js` para consultar sucursales, servicios y disponibilidad real, crear holds temporales idempotentes y distinguir apartado, pendiente de aprobación y cita confirmada.
+  - Se documentó en `docs/arquitectura/chatbot-disponibilidad-integracion.md` y se agregó la suite `tests/api/test_chatbot_availability_integration.py`.
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m pytest -v tests/api/test_chatbot_availability_integration.py tests/api/test_availability_api.py`: **20/20 PASSED**.
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **45/45 OK**.
+  - `npx supabase test db`: **199/199 PASS**.
+
+### 2026-11-23 — Consolidación local de ramas (`integration/mazda-posventa-unified`, TAREA 8.7.47)
+
+- **Qué cambió:**
+  - Se creó `integration/mazda-posventa-unified` desde `main` (`917f45c`), integrando `feat/n8n-request-persistence` (`ac68f40`) y `feature/branch-availability-model` (`0d66443`) sin modificar `main` ni las ramas originales.
+  - Se renumeraron las migraciones de disponibilidad a `20261123001100_branch_availability_model.sql` y `20261123001200_branch_availability_rls_and_grants.sql` y se ajustaron los fixtures de `branch_availability_model.test.sql` y `tests/api/test_availability_api.py` para incluir `customers.phone` E.164 (`NOT NULL` desde `007`).
+  - Se documentó la consolidación en `docs/arquitectura/integracion-ramas.md`.
+- **Qué se probó y resultado real:**
+  - `npx supabase db reset`: **PASS** (`001`–`012` + seeds `02`–`03`).
+  - `npx supabase test db`: **199/199 PASS** (`Files=7`).
+  - `.venv/bin/python -m pytest -v tests/api/test_availability_api.py`: **15/15 PASS**.
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **45/45 OK**.
+
+### 2026-11-23 — API REST `/api/v1` de disponibilidad por sucursal (`feature/branch-availability-model`, TAREA 8.7.45)
+
+- **Qué cambió:**
+  - Se implementó la API REST con FastAPI bajo `/api/v1` en `api/` (`main.py`, `config.py`, `schemas.py`, `supabase_client.py`, `auth.py`, `rate_limit.py`, `routers/` y `jobs/expire_holds.py`).
+  - Se agregaron `requirements.txt`, `.env.example`, la suite de integración `tests/api/test_availability_api.py` y la documentación `docs/arquitectura/api-disponibilidad-v1.md`.
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m pytest -v tests/api/test_availability_api.py`: **15/15 PASS** contra Supabase local real.
+  - `npx supabase test db`: **74/74 aserciones aprobadas**.
+
+### 2026-11-23 — Modelo de datos para disponibilidad por sucursal (`feature/branch-availability-model`, TAREA 8.7.44)
+
+- **Qué cambió:**
+  - Se crearon las migraciones aditivas de disponibilidad por sucursal (renumeradas en la consolidación a `20261123001100_branch_availability_model.sql` y `20261123001200_branch_availability_rls_and_grants.sql`), el seed `supabase/seed/03-servicios-excepciones-disponibilidad-sinteticos.sql`, la suite `branch_availability_model.test.sql` y `docs/arquitectura/modelo-disponibilidad-sucursal.md`.
 
 ### 2026-11-22 — Modelo temporal persona–vehículo, historial permanente y endurecimiento (`feat/n8n-request-persistence`)
 
@@ -560,3 +668,10 @@ Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo tempor
 - Diseñar pruebas controladas de escritura remota antes de habilitarlas.
 - Definir en el futuro RPC transaccional de escritura (`SECURITY DEFINER`, `SET search_path = ''`) la validación de que `valid_from` y `valid_until` no se programen en el futuro (`valid_from <= now()`) mientras la definición de relación activa sea `valid_until IS NULL`.
 - Completar la sincronización de migraciones pendientes (`004`, `005` y `006`) en Supabase remoto cuando se autorice.
+
+### 2026-11-24 — Correcciones de auditoría V2.7 en `feature/v27-api-chatbot-telegram`
+
+- **Panel asesor (`frontend/js/main.js`):** alineado el manejo de autorización con `result.outcome === 'pending_confirmation'` (RPC V2.7 `016`).
+- **Flujo Web (`frontend/js/chat.js` + adaptador n8n):** preservados `existing_request_id`, `existing_request_number` y `existing_hold` para evitar crear un segundo borrador o desincronizar `lastRequestId` y `activeHold`.
+- **Seguridad e ingreso único Telegram (`n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json` + `scripts/register_telegram_webhook.py`):** eliminado `Telegram Trigger` duplicado, agregado `secret_token` obligatorio (`TELEGRAM_WEBHOOK_SECRET_TOKEN`) validado en fail-closed (`401`), eliminado `qa_context`, eliminado `privacy_notice_accepted: true` hardcodeado y agregado flujo conversacional en sesión para capturar consentimiento explícito (`ACEPTO`), teléfono y modelo Mazda antes de persistir.
+- **Pruebas:** `python/test_v27_audit_fixes.py` validado (`5/5 OK`, incluyendo ejecución en Node.js de los nodos JS del workflow) y suite completa `python/test_*.py` (`59/59 OK`). El workflow n8n permanece inactivo (`active: false`); pruebas E2E reales contra n8n + Bot API Telegram en vivo siguen pendientes de activación manual.

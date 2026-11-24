@@ -1,0 +1,11 @@
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/approval_confirmation_v2.test.sql ......... ok
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/branch_availability_model.test.sql ........ ok
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/create_service_request_rpc.test.sql ....... ok
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/notification_events_rpc.test.sql .......... ok
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/process_advisor_decision_rpc.test.sql ..... ok
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/rls_advisor_isolation.test.sql ............ ok
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/vehicle_customer_relationships.test.sql ... ok
+/tmp/mazda-approval-v2-supabase/supabase/tests/database/vehicle_relationships_hardening.test.sql .. ok
+All tests successful.
+Files=8, Tests=312,  1 wallclock secs ( 0.15 usr  0.03 sys +  0.16 cusr  0.13 csys =  0.47 CPU)
+Result: PASS
