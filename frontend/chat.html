@@ -22,8 +22,48 @@
 
     <main class="chat-layout">
       <aside class="context-panel" aria-label="Datos de la solicitud sintética">
-        <h2>Datos de contacto y vehículo (sintéticos)</h2>
-        <p class="hint">Completa estos campos si deseas registrar una solicitud en Supabase local.</p>
+        <h2>Sucursal, servicio y datos sintéticos</h2>
+        <p class="hint">Consulta sucursales, servicios y disponibilidad real local antes de apartar tu horario.</p>
+
+        <div class="field">
+          <label for="dealer-code">Sucursal (desde /api/v1/branches)</label>
+          <select id="dealer-code">
+            <option value="">Cargando sucursales...</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="service-code">Servicio (desde /api/v1/branches/{id}/services)</label>
+          <select id="service-code">
+            <option value="">Selecciona una sucursal</option>
+          </select>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="availability-date">Fecha</label>
+            <input id="availability-date" type="date">
+          </div>
+          <div class="field">
+            <label for="availability-tz">Zona horaria</label>
+            <input id="availability-tz" type="text" readonly placeholder="America/Mexico_City">
+          </div>
+        </div>
+
+        <button type="button" id="btn-check-availability" class="btn-secondary full-width">
+          Consultar horarios disponibles
+        </button>
+
+        <div id="availability-box" class="availability-box">
+          <p class="hint" id="availability-status">Selecciona fecha y servicio para consultar horarios.</p>
+          <div id="slots-list" class="slots-list"></div>
+          <div id="hold-summary" class="hold-summary hidden"></div>
+          <button type="button" id="btn-confirm-appointment" class="btn-primary full-width hidden">
+            Confirmar cita (solicitud aprobada)
+          </button>
+        </div>
+
+        <hr class="divider">
 
         <div class="field">
           <label for="cust-first-name">Nombre</label>
@@ -36,13 +76,6 @@
         <div class="field">
           <label for="cust-phone">Teléfono (E.164)</label>
           <input id="cust-phone" type="text" maxlength="20" placeholder="+525500009901">
-        </div>
-        <div class="field">
-          <label for="dealer-code">Concesionaria sintética</label>
-          <select id="dealer-code">
-            <option value="SYN-064">SYN-064 (Ficticia Querétaro)</option>
-            <option value="SYN-065">SYN-065 (Ficticia León)</option>
-          </select>
         </div>
 
         <div class="grid-2">

@@ -2,9 +2,9 @@
 
 ## Último punto de control
 
-- **Rama:** `feat/n8n-request-persistence`
-- **Commits locales consolidados (`TAREA 8.7.32` y `TAREA 8.7.34`):** `4795959`, `52b0233`, `1eca4b6`, `20f0a05` y commit de corrección documental `CAP-27B`/`CAP-28` + auditoría readiness (`TAREA 8.7.34`).
-- **Estado actual del árbol:** completada la auditoría de readiness para GitHub (`TAREA 8.7.33`, [`docs/academic/github-readiness-audit.md`](academic/github-readiness-audit.md)) y resuelta la colisión `CAP-28` (`TAREA 8.7.34`: `cap-27b-telegram-bot-live-e2e.jpg` para Telegram en vivo y `cap-28-web-chatbot-desktop.png` para Chatbot Web escritorio); `45/45` Python PASS, `9/9` Node.js PASS, `7` workflows `active: false`; migraciones `005`–`010` únicamente locales (remoto `001`–`004`); sin cambios en `main` ni `push`.
+- **Rama:** `test/n8n-availability-bridge-validation` (basada en `feature/chatbot-availability-integration` `599fcb6`)
+- **Últimas tareas completadas localmente:** TAREAS 8.7.44, 8.7.45, 8.7.47, 8.7.46 y 8.7.48 (validación operativa real del puente n8n `sVZ32jQP5pCTSlSF` en n8n `2.47.5` `active: false` → FastAPI `0.165.0` → Supabase local).
+- **Estado actual del árbol:** `20/20` `pytest` PASS, `45/45` `unittest` PASS, `199/199` `pgTAP` PASS; workflows inactivos (`active: false`) y sanitizados; sin cambios en `main`, sin `push` y sin cambios en Supabase remoto.
 
 ## Trabajo terminado en esta unidad
 

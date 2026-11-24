@@ -11,7 +11,7 @@
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
 - Última actualización: 2026-11-23.
-- Rama de trabajo actual: `integration/mazda-posventa-unified` (consolidación local de `feat/n8n-request-persistence` y `feature/branch-availability-model`).
+- Rama de trabajo actual: `test/n8n-availability-bridge-validation` (basada en `feature/chatbot-availability-integration` `599fcb6`).
 
 ## Fase actual
 
@@ -237,11 +237,34 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Validar la rama consolidada `integration/mazda-posventa-unified` (`npx supabase db reset`, `npx supabase test db`, `pytest`, suites Python y revisión estática) y continuar con la **TAREA 8.7.46** (integración del chatbot web con la API `/api/v1`).
+Revisar e integrar la rama `feature/chatbot-availability-integration` (TAREA 8.7.46) y, cuando el usuario lo autorice, conectar el Panel Asesor a los nuevos endpoints de disponibilidad si se requiere o preparar la publicación/PR hacia `main`.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-23 — Validación operativa del workflow de disponibilidad en n8n local (`test/n8n-availability-bridge-validation`, TAREA 8.7.48)
+
+- **Qué cambió:**
+  - Se importó `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` en n8n `2.47.5` (`sVZ32jQP5pCTSlSF`, **`active: false`**) con credencial `httpHeaderAuth` local (`FastAPI Availability Internal Key`, header `X-API-Key`).
+  - Se corrigieron los nodos `Formatear Respuesta Hold` y `Formatear Respuesta Cita` en el JSON del workflow para leer códigos de error HTTP desde `res.error` en `httpRequest` v4.2 de n8n.
+  - Se documentaron resultados y capturas (`cap-35-availability-bridge-canvas.png`, `cap-36-availability-hold-201-exec.png`) en `docs/testing/n8n-availability-bridge-validation.md`.
+- **Qué se probó y resultado real:**
+  - `POST /webhook-test/v1/mazda-posventa/availability-hold` ejecutado en n8n `2.47.5` → FastAPI `0.165.0` → Supabase local: **creación real de hold (`201`, `hold_id: 5ba560d1-c76f-4bec-9010-48fa56dc0575`, `slot_holds = 1`)** y **reintento idempotente (`201`, mismo `hold_id`, `slot_holds = 1`)**.
+  - Caso `409` sin capacidad detectó el bug de lectura de `res.error` en `httpRequest` v4.2 (corregido en JSON); `uvicorn` registró `409 Conflict` real desde FastAPI. `appointment-confirm` permanece documentado con dependencia de aprobación humana real (`02-mazda-posventa-human-approval.json`), cubierto en `pytest` (`20/20`).
+  - Regresión completa: `pytest` **20/20 PASS**, `unittest` **45/45 OK**, `pgTAP` **199/199 PASS**.
+
+### 2026-11-23 — Integración del Chatbot Web con `/api/v1` (`feature/chatbot-availability-integration`, TAREA 8.7.46)
+
+- **Qué cambió:**
+  - Se amplió `scripts/dev_panel_server.py` con lista blanca cerrada para `GET` públicos de `/api/v1/branches`, `/services`, `/availability` hacia FastAPI local y `POST` fijos `/api/v1/availability/holds` y `/api/v1/appointments` hacia n8n local.
+  - Se creó el workflow sanitizado `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` (`active: false`, credencial `X-API-Key` únicamente en n8n).
+  - Se actualizó `frontend/chat.html`, `frontend/css/chat.css` y `frontend/js/chat.js` para consultar sucursales, servicios y disponibilidad real, crear holds temporales idempotentes y distinguir apartado, pendiente de aprobación y cita confirmada.
+  - Se documentó en `docs/arquitectura/chatbot-disponibilidad-integracion.md` y se agregó la suite `tests/api/test_chatbot_availability_integration.py`.
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m pytest -v tests/api/test_chatbot_availability_integration.py tests/api/test_availability_api.py`: **20/20 PASSED**.
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **45/45 OK**.
+  - `npx supabase test db`: **199/199 PASS**.
 
 ### 2026-11-23 — Consolidación local de ramas (`integration/mazda-posventa-unified`, TAREA 8.7.47)
 

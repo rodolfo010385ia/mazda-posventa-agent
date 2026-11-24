@@ -13,6 +13,7 @@ import datetime as dt
 import http.server
 import json
 import os
+import re
 import socket
 import sys
 import urllib.error
@@ -28,10 +29,23 @@ BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 4173
 ALLOWED_PROXY_PATH = "/api/v1/approval"
 ALLOWED_CHAT_PATH = "/api/v1/chat"
+ALLOWED_HOLD_PATH = "/api/v1/availability/holds"
+ALLOWED_APPOINTMENT_PATH = "/api/v1/appointments"
 DEFAULT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval"
 DEFAULT_CHAT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/chat"
+DEFAULT_HOLD_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/availability-hold"
+DEFAULT_APPOINTMENT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/appointment-confirm"
+DEFAULT_AVAILABILITY_API_BASE = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT_SEC = 8.0
 MAX_BODY_BYTES = 32 * 1024
+
+ALLOWED_PUBLIC_GET_PATTERNS = (
+    re.compile(r"^/api/v1/branches$"),
+    re.compile(r"^/api/v1/branches/[A-Za-z0-9_-]{1,64}$"),
+    re.compile(r"^/api/v1/branches/[A-Za-z0-9_-]{1,64}/services$"),
+    re.compile(r"^/api/v1/branches/[A-Za-z0-9_-]{1,64}/availability$"),
+    re.compile(r"^/api/v1/services$"),
+)
 
 FORBIDDEN_TARGET_HEADERS = (
     "x-target-url",
@@ -103,12 +117,18 @@ def create_handler_class(
     frontend_dir: Path = FRONTEND_DIR,
     target_url: str = DEFAULT_TARGET_URL,
     chat_target_url: str = DEFAULT_CHAT_TARGET_URL,
+    hold_target_url: str = DEFAULT_HOLD_TARGET_URL,
+    appointment_target_url: str = DEFAULT_APPOINTMENT_TARGET_URL,
+    availability_api_base: str = DEFAULT_AVAILABILITY_API_BASE,
     timeout_sec: float = DEFAULT_TIMEOUT_SEC,
     max_body_bytes: int = MAX_BODY_BYTES,
     quiet_logs: bool = False,
 ) -> type[http.server.SimpleHTTPRequestHandler]:
     validated_target = validate_local_target_url(target_url)
     validated_chat_target = validate_local_target_url(chat_target_url)
+    validated_hold_target = validate_local_target_url(hold_target_url)
+    validated_appointment_target = validate_local_target_url(appointment_target_url)
+    validated_api_base = validate_local_target_url(availability_api_base).rstrip("/")
 
     class DevPanelRequestHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -147,7 +167,12 @@ def create_handler_class(
 
         def _reject_method_or_path(self) -> None:
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path in (ALLOWED_PROXY_PATH, ALLOWED_CHAT_PATH):
+            if parsed.path in (
+                ALLOWED_PROXY_PATH,
+                ALLOWED_CHAT_PATH,
+                ALLOWED_HOLD_PATH,
+                ALLOWED_APPOINTMENT_PATH,
+            ):
                 self._send_json(
                     405,
                     json_error_envelope(
@@ -169,8 +194,65 @@ def create_handler_class(
                     ),
                 )
 
+        def _is_allowed_public_get(self, path: str) -> bool:
+            return any(pattern.match(path) for pattern in ALLOWED_PUBLIC_GET_PATTERNS)
+
         def do_GET(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlsplit(self.path)
+            if self._is_allowed_public_get(parsed.path):
+                for hdr in FORBIDDEN_TARGET_HEADERS:
+                    if self.headers.get(hdr):
+                        self._send_json(
+                            400,
+                            json_error_envelope(
+                                400,
+                                "VALIDATION_ERROR",
+                                "validation_error",
+                                "Encabezado de destino externo no permitido.",
+                            ),
+                        )
+                        return
+                query_params = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+                for bad_param in ("target", "target_url", "targetUrl", "webhook_url", "destination"):
+                    if bad_param in query_params:
+                        self._send_json(
+                            400,
+                            json_error_envelope(
+                                400,
+                                "VALIDATION_ERROR",
+                                "validation_error",
+                                f"Parámetro no permitido en consulta: {bad_param}.",
+                            ),
+                        )
+                        return
+                upstream_url = f"{validated_api_base}{parsed.path}"
+                if parsed.query:
+                    upstream_url = f"{upstream_url}?{parsed.query}"
+                req = urllib.request.Request(upstream_url, method="GET", headers={"Accept": "application/json"})
+                try:
+                    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                        self._send_json(resp.status, resp.read())
+                except urllib.error.HTTPError as err:
+                    err_bytes = err.read() or json_error_envelope(
+                        err.code,
+                        "UPSTREAM_HTTP_ERROR",
+                        "upstream_unavailable" if err.code >= 500 else "validation_error",
+                        f"Error HTTP {err.code} desde API de disponibilidad.",
+                    )
+                    self._send_json(err.code, err_bytes)
+                except (TimeoutError, socket.timeout, urllib.error.URLError, OSError):
+                    self._send_json(
+                        503,
+                        json_error_envelope(
+                            503,
+                            "UPSTREAM_UNAVAILABLE",
+                            "upstream_unavailable",
+                            "API de disponibilidad FastAPI no disponible en local.",
+                            retryable=True,
+                        ),
+                    )
+                return
+
             if parsed.path == ALLOWED_PROXY_PATH or parsed.path.startswith("/api/"):
                 self._reject_method_or_path()
                 return
@@ -197,7 +279,13 @@ def create_handler_class(
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlsplit(self.path)
-            if parsed.path not in (ALLOWED_PROXY_PATH, ALLOWED_CHAT_PATH):
+            post_targets = {
+                ALLOWED_PROXY_PATH: validated_target,
+                ALLOWED_CHAT_PATH: validated_chat_target,
+                ALLOWED_HOLD_PATH: validated_hold_target,
+                ALLOWED_APPOINTMENT_PATH: validated_appointment_target,
+            }
+            if parsed.path not in post_targets:
                 self._send_json(
                     404,
                     json_error_envelope(
@@ -209,8 +297,8 @@ def create_handler_class(
                 )
                 return
 
-            is_chat_route = parsed.path == ALLOWED_CHAT_PATH
-            active_target = validated_chat_target if is_chat_route else validated_target
+            requires_advisor_auth = parsed.path == ALLOWED_PROXY_PATH
+            active_target = post_targets[parsed.path]
 
             if parsed.query:
                 self._send_json(
@@ -238,7 +326,7 @@ def create_handler_class(
                     return
 
             auth_header = (self.headers.get("Authorization") or "").strip()
-            if not is_chat_route:
+            if requires_advisor_auth:
                 if not auth_header.startswith("Bearer ") or len(auth_header[7:].strip()) <= 10:
                     self._send_json(
                         401,
@@ -350,7 +438,7 @@ def create_handler_class(
             safe_corr = corr_id.strip() if isinstance(corr_id, str) and corr_id.strip() else "unknown"
 
             forward_headers = {"Content-Type": "application/json"}
-            if not is_chat_route:
+            if requires_advisor_auth:
                 forward_headers["Authorization"] = auth_header
 
             req = urllib.request.Request(
@@ -397,12 +485,18 @@ def main() -> None:
     port = int(os.environ.get("PANEL_PORT", str(DEFAULT_PORT)))
     target_url = os.environ.get("N8N_APPROVAL_TARGET", DEFAULT_TARGET_URL)
     chat_target_url = os.environ.get("N8N_CHAT_TARGET", DEFAULT_CHAT_TARGET_URL)
+    hold_target_url = os.environ.get("N8N_HOLD_TARGET", DEFAULT_HOLD_TARGET_URL)
+    appointment_target_url = os.environ.get("N8N_APPOINTMENT_TARGET", DEFAULT_APPOINTMENT_TARGET_URL)
+    availability_api_base = os.environ.get("FASTAPI_AVAILABILITY_BASE", DEFAULT_AVAILABILITY_API_BASE)
     timeout_sec = float(os.environ.get("PROXY_TIMEOUT_SEC", str(DEFAULT_TIMEOUT_SEC)))
 
     handler_cls = create_handler_class(
         frontend_dir=FRONTEND_DIR,
         target_url=target_url,
         chat_target_url=chat_target_url,
+        hold_target_url=hold_target_url,
+        appointment_target_url=appointment_target_url,
+        availability_api_base=availability_api_base,
         timeout_sec=timeout_sec,
     )
     server = http.server.ThreadingHTTPServer((BIND_HOST, port), handler_cls)
