@@ -22,6 +22,12 @@ class Settings:
     rate_limit_per_minute: int
     supabase_timeout_seconds: float
     log_level: str
+    slack_signing_secret: str = ""
+    slack_bot_token: str = ""
+    slack_team_id: str = ""
+    slack_approval_channel_id: str = ""
+    slack_advisor_mapping: str = "{}"
+    api_base_url: str = "http://127.0.0.1:8000"
 
     @property
     def rest_url(self) -> str:
@@ -51,4 +57,10 @@ def get_settings() -> Settings:
         rate_limit_per_minute=max(0, rate_limit),
         supabase_timeout_seconds=max(1.0, timeout),
         log_level=log_level,
+        slack_signing_secret=os.getenv("SLACK_SIGNING_SECRET", "").strip(),
+        slack_bot_token=os.getenv("SLACK_BOT_TOKEN", "").strip(),
+        slack_team_id=os.getenv("SLACK_TEAM_ID", "").strip(),
+        slack_approval_channel_id=os.getenv("SLACK_APPROVAL_CHANNEL_ID", "").strip(),
+        slack_advisor_mapping=os.getenv("SLACK_ADVISOR_MAPPING", "{}").strip(),
+        api_base_url=os.getenv("API_BASE_URL", "http://127.0.0.1:8000").strip().rstrip("/"),
     )

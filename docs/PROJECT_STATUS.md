@@ -15,6 +15,16 @@
 
 ## Fase actual
 
+### Trabajo actual de Codex — Slack y worker outbox V2.7
+
+- Worktree separado: `/Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agentCODEX`, rama `feature/slack-outbox-v27`, base `2debb20ee764c5db97af74df2f71349534deb226`.
+- Implementados endpoint Slack con firma/allowlists/mapeo de asesor y worker de outbox que reclama leases y solicita confirmación a FastAPI; las migraciones congeladas `013`–`016` no se modificaron.
+- Workflow de notificación exportado sin credenciales y marcado `active: false`.
+- Verificación local real en Supabase temporal aislado CODEX (`mazda-posventa-codex-v27`, puertos `57321/57322`): reset con seed sintético, `312/312` pgTAP, `38/38` `pytest tests/api/` y harness V2.7 `14/14` concurrencia; `0` residuos del harness. Suite unittest: `52/52 OK`.
+- Pruebas Slack/worker son unitarias con mocks; no se conectó Slack, no se activó n8n y no se ejecutó la confirmación del worker como integración E2E. No hubo acceso a Supabase remoto.
+- El intento de resetear el stack compartido `mazda-posventa-agent` fue rechazado por revisión automática; no se ejecutó. Todas las pruebas transaccionales se corrieron en el stack aislado propio.
+- Siguiente paso: revisión del diff, resolver observaciones y autorizar por separado cualquier configuración de Slack/n8n o integración en vivo.
+
 **Fase 4 — Orquestación e IA con n8n + Gemini (núcleo DEV probado en simulación; conectividad autenticada de solo lectura n8n local–Supabase remoto por HTTPS comprobada; modelo temporal persona–vehículo implementado y validado localmente; integraciones de escritura remotas y Gemini reales pendientes).**
 
 Estado: en progreso.

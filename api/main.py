@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from api.config import get_settings
 from api.rate_limit import InMemoryRateLimiter, build_rate_limit_middleware
-from api.routers import appointments, approvals, availability, branches, requests, services
+from api.routers import appointments, approvals, availability, branches, requests, services, slack
 from api.schemas import ErrorResponse, HealthResponse
 
 
@@ -65,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(requests.router, prefix=api_v1_prefix)
     app.include_router(availability.router, prefix=api_v1_prefix)
     app.include_router(approvals.router, prefix=api_v1_prefix)
+    app.include_router(slack.router, prefix=api_v1_prefix)
     app.include_router(appointments.router, prefix=api_v1_prefix)
 
     return app
