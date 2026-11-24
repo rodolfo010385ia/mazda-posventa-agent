@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feature/v27-api-chatbot-telegram` (derivada de `fix/approval-confirmation-v27` `14c7883` / tag `approval-v2.7-baseline`)
-- **Últimas tareas completadas localmente:** Alineación de la API REST FastAPI (`/api/v1`), puente n8n (`mazda-posventa-availability-bridge-dev-sanitized.json`), proxy local (`scripts/dev_panel_server.py`) y Chatbot Web (`frontend/js/chat.js`) con el contrato V2.7 (`013`–`016`).
-- **Estado actual del árbol:** `20/20` `pytest` (`tests/api/`) PASS sobre Supabase local `001`–`016`, `53/53` `unittest` PASS, `312/312` `pgTAP` PASS, `14/14` concurrencia V2.7 PASS; sin cambios en `main`, sin cambios en `fix/approval-confirmation-v27` y sin cambios en Supabase remoto.
+- **Últimas tareas completadas localmente:** Alineación completa de consumidores en `feature/v27-api-chatbot-telegram` sobre el contrato V2.7 (`013`–`016`): FastAPI (`/api/v1`), puente n8n (`mazda-posventa-availability-bridge-dev-sanitized.json`), proxy local (`scripts/dev_panel_server.py`), Chatbot Web (`frontend/js/chat.js`) y adaptador multicanal/Telegram (`mazda-posventa-multichannel-adapter-dev-sanitized.json`).
+- **Estado actual del árbol:** `23/23` `pytest` (`tests/api/`) PASS sobre Supabase local `001`–`016`, `53/53` `unittest` PASS, `312/312` `pgTAP` PASS, `14/14` concurrencia V2.7 PASS; sin cambios en `main`, sin cambios en `fix/approval-confirmation-v27` y sin cambios en Supabase remoto.
 
 ## Trabajo terminado en esta unidad
 
