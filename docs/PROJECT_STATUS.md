@@ -10,8 +10,8 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-23.
-- Rama de trabajo actual: `test/n8n-availability-bridge-validation` (basada en `feature/chatbot-availability-integration` `599fcb6`).
+- Última actualización: 2026-11-24.
+- Rama de trabajo actual: `feature/v27-api-chatbot-telegram` (derivada de `fix/approval-confirmation-v27` `14c7883` / `approval-v2.7-baseline`).
 
 ## Fase actual
 
@@ -36,9 +36,9 @@ Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` apli
 
 Resultados comprobados:
 
-- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005`–`010` (`20261122000500`–`20261123001000`) y `011`–`012` (`20261123001100`–`20261123001200`, disponibilidad por sucursal + seed `03`) consolidadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
-- Suite pgTAP local consolidada: **199/199 aserciones aprobadas** en 7 archivos (`branch_availability_model`, `create_service_request_rpc`, `notification_events_rpc`, `process_advisor_decision_rpc`, `rls_advisor_isolation`, `vehicle_customer_relationships`, `vehicle_relationships_hardening`).
-- Suite API FastAPI (`tests/api/test_availability_api.py`): **15/15 PASS** contra Supabase local; suite `unittest` Python (`python/test_*.py`): **45/45 OK**.
+- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005`–`012` y contrato V2.7 (`013`–`016`, `approval-v2.7-baseline` `14c7883`) consolidadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
+- Suite pgTAP local consolidada: **312/312 aserciones aprobadas** en 8 archivos (`approval_confirmation_v2`, `branch_availability_model`, `create_service_request_rpc`, `notification_events_rpc`, `process_advisor_decision_rpc`, `rls_advisor_isolation`, `vehicle_customer_relationships`, `vehicle_relationships_hardening`).
+- Suite API FastAPI + Chatbot (`pytest -v tests/api/`): **20/20 PASS** sobre Supabase local V2.7 (`001`–`016`); suite `unittest` Python (`python/test_*.py`): **52/52 OK** (incluye `7/7` del orquestador CLI Codex–Antigravity); harness de concurrencia V2.7: **14/14 bloques PASS**.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
 - Suite local Python (`python/test_assistant_core.py` y `python/test_vehicle_relationships.py`): **26/26 PASS** (`13/13` de `TC-01` a `TC-10` + validaciones técnicas, y `13/13` del modelo temporal persona–vehículo, endurecimiento `M-01`/`M-02`/`L-02` e historial permanente). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales en Supabase remoto. Reportes en `evidence/qa/n8n-local-test-report.md`, `evidence/qa/n8n-local-test-report.json`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-test-report.json` y `evidence/qa/vehicle-relationships-hardening-report.md`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
@@ -237,11 +237,25 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Revisar e integrar la rama `feature/chatbot-availability-integration` (TAREA 8.7.46) y, cuando el usuario lo autorice, conectar el Panel Asesor a los nuevos endpoints de disponibilidad si se requiere o preparar la publicación/PR hacia `main`.
+Adaptar los consumidores restantes en `feature/v27-api-chatbot-telegram` (`frontend/js/chat.js`, `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` y flujo Telegram) al nuevo contrato FastAPI V2.7 (`POST /api/v1/requests/draft`, `POST /api/v1/approvals/decision` y `POST /api/v1/appointments`), o partir con Codex en rama dedicada desde esta base para implementar el adaptador humano de Slack y el worker del outbox.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-24 — Alineación de FastAPI (`/api/v1`) y suites de integración al contrato V2.7 (`feature/v27-api-chatbot-telegram`)
+
+- **Qué cambió:**
+  - `api/supabase_client.py`: manejo estructurado de errores JSON de `process_advisor_decision` (`map_rpc_error_payload`) y ampliación de `P0001 -> 409 AVAILABILITY_CONFLICT` para estados inválidos/consumidos/cancelados/reemplazados de V2.7.
+  - `api/schemas.py`, `api/routers/requests.py` y `api/routers/approvals.py`: alta de `POST /api/v1/requests/draft` (`create_draft_service_request`) y `POST /api/v1/approvals/decision` (`process_advisor_decision` con aislamiento de sucursal e identidad verificada).
+  - `api/routers/availability.py` y `api/routers/appointments.py`: validación obligatoria de `request_id` en `POST /api/v1/availability/holds` tras autenticar, y actualización de `POST /api/v1/appointments` a `confirm_appointment_from_slot(p_request_id, p_approval_event_id, p_hold_token, p_idempotency_key)` sin `confirmation_code` enviado por cliente y con `200 OK` en `idempotent_replay=true`.
+  - `tests/api/test_availability_api.py` y `tests/api/test_chatbot_availability_integration.py`: eliminación de `INSERT`/`PATCH`/`DELETE` directos por PostgREST (reemplazados por `POST /api/v1/requests/draft` y fixtures/limpieza locales V2.7), cubriendo el flujo `draft -> hold -> authorize -> confirm` y cancelación transaccional de outbox (`HOLD_EXPIRED`).
+- **Qué se probó y resultado real:**
+  - `node_modules/.bin/supabase db reset --local && node_modules/.bin/supabase test db --local`: **312/312 PASS** (`8/8` archivos `pgTAP`, migraciones `001`–`016`).
+  - `.venv/bin/python -m pytest -v tests/api/`: **20/20 PASSED** (`15/15` en `test_availability_api.py` + `5/5` en `test_chatbot_availability_integration.py`).
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **52/52 OK**.
+  - `.venv/bin/python supabase/tests/concurrency/test_concurrency_v27.py`: **14/14 bloques PASS** (`0 deadlocks`, limpieza `0` residuos verificada).
+  - Alcance pendiente documentado: actualizar `frontend/js/chat.js`, `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` y el flujo Telegram a la nueva firma de `/api/v1/appointments` (y `/requests/draft` + `/approvals/decision`), así como la integración de Slack y worker outbox con Codex.
 
 ### 2026-11-23 — Validación operativa del workflow de disponibilidad en n8n local (`test/n8n-availability-bridge-validation`, TAREAS 8.7.48 y 8.7.48-B)
 

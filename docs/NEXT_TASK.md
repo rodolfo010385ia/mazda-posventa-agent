@@ -2,9 +2,9 @@
 
 ## Último punto de control
 
-- **Rama:** `test/n8n-availability-bridge-validation` (basada en `feature/chatbot-availability-integration` `599fcb6`)
-- **Últimas tareas completadas localmente:** TAREAS 8.7.44, 8.7.45, 8.7.47, 8.7.46, 8.7.48 y 8.7.48-B (cierre de `HTTP 409` reales en n8n `2.47.5` `#269` y `#270`; aprobación humana integrada `process_advisor_decision` ↔ `slot_holds` documentada como pendiente de alineación).
-- **Estado actual del árbol:** `20/20` `pytest` PASS, `45/45` `unittest` PASS, `199/199` `pgTAP` PASS; workflows inactivos (`active: false`) y sanitizados; sin cambios en `main`, sin `push` y sin cambios en Supabase remoto.
+- **Rama:** `feature/v27-api-chatbot-telegram` (derivada de `fix/approval-confirmation-v27` `14c7883` / tag `approval-v2.7-baseline`)
+- **Últimas tareas completadas localmente:** Alineación de la API REST FastAPI (`/api/v1`) y sus pruebas integradas con el contrato V2.7 (`013`–`016`), integrando previamente Chatbot web (`599fcb6`), validación puente n8n `8.7.48-B` y el orquestador CLI Codex ↔ Antigravity (`scripts/codex_agy_orchestrator.py`).
+- **Estado actual del árbol:** `20/20` `pytest` (`tests/api/`) PASS sobre Supabase local `001`–`016`, `52/52` `unittest` PASS, `312/312` `pgTAP` PASS, `14/14` concurrencia V2.7 PASS; sin cambios en `main`, sin cambios en `fix/approval-confirmation-v27` y sin cambios en Supabase remoto.
 
 ## Trabajo terminado en esta unidad
 
