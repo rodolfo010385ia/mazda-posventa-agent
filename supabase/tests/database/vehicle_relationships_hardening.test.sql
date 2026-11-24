@@ -102,7 +102,7 @@ begin
 
   -- Solicitud de Cliente B con el mismo vehículo en SYN-065
   insert into public.service_requests (id, request_number, customer_id, vehicle_id, dealer_id, service_type, status, channel)
-  values ('55555555-5555-4555-8555-555555553065'::uuid, 'REQ-HRD-065', '33333333-3333-4333-8333-333333333002'::uuid, '44444444-4444-4444-8444-444444443001'::uuid, v_dealer_065, 'preventive', 'confirmed', 'web');
+  values ('55555555-5555-4555-8555-555555553065'::uuid, 'REQ-HRD-065', '33333333-3333-4333-8333-333333333002'::uuid, '44444444-4444-4444-8444-444444443001'::uuid, v_dealer_065, 'preventive', 'pending_approval', 'web');
 end $$;
 
 select is(

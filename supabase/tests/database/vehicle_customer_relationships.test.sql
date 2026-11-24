@@ -76,7 +76,7 @@ begin
     (v_req_1, 'REQ-VCR-001', v_padre, v_madre, v_veh_a, v_dealer_064, 'preventive', 'completed', 'web'),
     (v_req_2, 'REQ-VCR-002', v_madre, v_madre, v_veh_a, v_dealer_064, 'preventive', 'completed', 'telegram'),
     (v_req_3, 'REQ-VCR-003', v_padre, null, v_veh_b, v_dealer_064, 'corrective', 'pending_approval', 'web'),
-    (v_req_065, 'REQ-VCR-065', v_cliente_065, null, v_veh_065, v_dealer_065, 'preventive', 'confirmed', 'web');
+    (v_req_065, 'REQ-VCR-065', v_cliente_065, null, v_veh_065, v_dealer_065, 'preventive', 'pending_approval', 'web');
 
   -- Venta de v_veh_a a v_compradora: cerrar relaciones anteriores y crear nueva relación vigente.
   update public.vehicle_customer_relationships

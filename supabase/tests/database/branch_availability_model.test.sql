@@ -154,7 +154,7 @@ select throws_ok(
       'web',
       'HOLD-CLOSED-DAY',
       (select id from public.services where code = 'PGTAP-PREV'),
-      null,
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa001',
       15
     )$$,
   'P0001',
@@ -168,7 +168,7 @@ select throws_ok(
       'web',
       'HOLD-DISABLED-SRV',
       (select id from public.services where code = 'PGTAP-ALIN'),
-      null,
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa001',
       15
     )$$,
   'P0001',
@@ -248,7 +248,7 @@ select is(
   'v_branch_availability restaura available_capacity = 1 tras liberar el hold'
 );
 
--- Nuevo hold que luego se convierte en cita confirmada
+-- Nuevo hold que luego se autoriza y convierte en cita confirmada (contrato V2)
 select ok(
   public.create_slot_hold(
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbb001',
@@ -261,14 +261,34 @@ select ok(
   'Segundo hold creado tras liberación del primero'
 );
 
-select ok(
-  public.confirm_appointment_from_slot(
+update public.service_requests
+set service_id = (select id from public.services where code = 'PGTAP-PREV')
+where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa001';
+
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+select pg_catalog.set_config(
+  'pgtap.avail_ev_id',
+  (public.process_advisor_decision(jsonb_build_object(
+    'request_id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa001',
+    'actor_user_id', '11111111-1111-4111-8111-111111111064',
+    'action', 'authorize',
+    'observations', 'Autorización V2 en branch_availability_model',
+    'idempotency_key', 'idem-branch-avail-auth-01'
+  ))->'data'->>'decision_event_id'),
+  true
+);
+select set_config('request.jwt.claim.role', '', true);
+reset role;
+
+select is(
+  (public.confirm_appointment_from_slot(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa001',
-    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbb001',
-    'CONF-AVAIL-001',
-    (select id from public.services where code = 'PGTAP-PREV'),
-    'HOLD-TOKEN-002'
-  ) is not null,
+    current_setting('pgtap.avail_ev_id')::uuid,
+    'HOLD-TOKEN-002',
+    'idem-avail-conf-01'
+  )->>'status'),
+  'confirmed',
   'confirm_appointment_from_slot convierte hold en cita confirmada'
 );
 
@@ -281,10 +301,9 @@ select is(
 select throws_ok(
   $$select public.confirm_appointment_from_slot(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa002',
-      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbb001',
-      'CONF-AVAIL-DUP-SLOT',
-      (select id from public.services where code = 'PGTAP-PREV'),
-      null
+      current_setting('pgtap.avail_ev_id')::uuid,
+      'HOLD-TOKEN-002',
+      'idem-avail-conf-dup'
     )$$,
   'P0001',
   null,
