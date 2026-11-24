@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CodexAuditReview",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "summary_es",
+    "blocking_reason_es",
+    "findings",
+    "required_checks"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["APPROVED", "NEEDS_FIX", "BLOCKED"]
+    },
+    "summary_es": {
+      "type": "string",
+      "minLength": 1
+    },
+    "blocking_reason_es": {
+      "type": ["string", "null"]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "severity",
+          "title",
+          "details",
+          "files",
+          "verification_criteria"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "severity": {
+            "type": "string",
+            "enum": ["P0", "P1", "P2", "INFO"]
+          },
+          "title": { "type": "string", "minLength": 1 },
+          "details": { "type": "string", "minLength": 1 },
+          "files": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "verification_criteria": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "required_checks": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
