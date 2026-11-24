@@ -3,7 +3,7 @@
 ## Último punto de control
 
 - **Rama:** `test/n8n-availability-bridge-validation` (basada en `feature/chatbot-availability-integration` `599fcb6`)
-- **Últimas tareas completadas localmente:** TAREAS 8.7.44, 8.7.45, 8.7.47, 8.7.46 y 8.7.48 (validación operativa real del puente n8n `sVZ32jQP5pCTSlSF` en n8n `2.47.5` `active: false` → FastAPI `0.165.0` → Supabase local).
+- **Últimas tareas completadas localmente:** TAREAS 8.7.44, 8.7.45, 8.7.47, 8.7.46, 8.7.48 y 8.7.48-B (cierre de `HTTP 409` reales en n8n `2.47.5` `#269` y `#270`; aprobación humana integrada `process_advisor_decision` ↔ `slot_holds` documentada como pendiente de alineación).
 - **Estado actual del árbol:** `20/20` `pytest` PASS, `45/45` `unittest` PASS, `199/199` `pgTAP` PASS; workflows inactivos (`active: false`) y sanitizados; sin cambios en `main`, sin `push` y sin cambios en Supabase remoto.
 
 ## Trabajo terminado en esta unidad

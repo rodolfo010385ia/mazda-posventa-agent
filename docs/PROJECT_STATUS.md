@@ -243,16 +243,17 @@ Revisar e integrar la rama `feature/chatbot-availability-integration` (TAREA 8.7
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
 
-### 2026-11-23 — Validación operativa del workflow de disponibilidad en n8n local (`test/n8n-availability-bridge-validation`, TAREA 8.7.48)
+### 2026-11-23 — Validación operativa del workflow de disponibilidad en n8n local (`test/n8n-availability-bridge-validation`, TAREAS 8.7.48 y 8.7.48-B)
 
 - **Qué cambió:**
   - Se importó `n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json` en n8n `2.47.5` (`sVZ32jQP5pCTSlSF`, **`active: false`**) con credencial `httpHeaderAuth` local (`FastAPI Availability Internal Key`, header `X-API-Key`).
-  - Se corrigieron los nodos `Formatear Respuesta Hold` y `Formatear Respuesta Cita` en el JSON del workflow para leer códigos de error HTTP desde `res.error` en `httpRequest` v4.2 de n8n.
-  - Se documentaron resultados y capturas (`cap-35-availability-bridge-canvas.png`, `cap-36-availability-hold-201-exec.png`) en `docs/testing/n8n-availability-bridge-validation.md`.
+  - Se corrigieron los nodos `Formatear Respuesta Hold` y `Formatear Respuesta Cita` para propagar códigos HTTP de error desde `res.error` en `httpRequest` v4.2.
+  - Se documentaron resultados, ejecuciones (`#266`, `#267`, `#269`, `#270`) y capturas (`cap-35` a `cap-38`) en `docs/testing/n8n-availability-bridge-validation.md`.
 - **Qué se probó y resultado real:**
-  - `POST /webhook-test/v1/mazda-posventa/availability-hold` ejecutado en n8n `2.47.5` → FastAPI `0.165.0` → Supabase local: **creación real de hold (`201`, `hold_id: 5ba560d1-c76f-4bec-9010-48fa56dc0575`, `slot_holds = 1`)** y **reintento idempotente (`201`, mismo `hold_id`, `slot_holds = 1`)**.
-  - Caso `409` sin capacidad detectó el bug de lectura de `res.error` en `httpRequest` v4.2 (corregido en JSON); `uvicorn` registró `409 Conflict` real desde FastAPI. `appointment-confirm` permanece documentado con dependencia de aprobación humana real (`02-mazda-posventa-human-approval.json`), cubierto en `pytest` (`20/20`).
-  - Regresión completa: `pytest` **20/20 PASS**, `unittest` **45/45 OK**, `pgTAP` **199/199 PASS**.
+  - `POST /webhook-test/v1/mazda-posventa/availability-hold`: creación real (`#266`: `HTTP 201`, `1` fila en `slot_holds`), reintento idempotente (`#267`: `HTTP 201`, mismo `hold_id`, `1` fila) y rechazo real sin capacidad (`#269`: **`HTTP 409`**, `0` filas creadas).
+  - `POST /webhook-test/v1/mazda-posventa/appointment-confirm` con hold inexistente (`#270`): **`HTTP 409`**, `0` citas creadas.
+  - **Aprobación humana integrada:** permanece **pendiente / incompatible sin ajuste** entre `process_advisor_decision` (`009`, reserva directa en `appointments` sin `held_count`/`hold_token`) y `confirm_appointment_from_slot` (`011`, conversión de hold).
+  - Regresión `npx supabase test db`: **199/199 PASS** (previo `pytest`: **20/20 PASS**, `unittest`: **45/45 OK**).
 
 ### 2026-11-23 — Integración del Chatbot Web con `/api/v1` (`feature/chatbot-availability-integration`, TAREA 8.7.46)
 
