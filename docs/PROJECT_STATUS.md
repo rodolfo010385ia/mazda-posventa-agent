@@ -235,11 +235,22 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Revisar la rama `feature/branch-availability-model` (TAREA 8.7.44) y, cuando el usuario lo autorice, continuar con la implementación de la futura API REST `/api/v1/` (FastAPI) sobre el modelo unificado de disponibilidad y decidir la integración o sincronización con el resto de ramas activas.
+Revisar la rama `feature/branch-availability-model` (TAREAS 8.7.44 y 8.7.45) y, cuando el usuario lo autorice, conectar los consumidores (portal web, chatbot y n8n) a la API `/api/v1` y definir la integración hacia `main`.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-23 — API REST `/api/v1` de disponibilidad por sucursal (`feature/branch-availability-model`, TAREA 8.7.45)
+
+- **Qué cambió:**
+  - Se implementó la API REST con FastAPI bajo `/api/v1` en `api/` (`main.py`, `config.py`, `schemas.py`, `supabase_client.py`, `auth.py`, `rate_limit.py`, `routers/` y `jobs/expire_holds.py`).
+  - Se agregaron `requirements.txt`, `.env.example`, la suite de integración `tests/api/test_availability_api.py` y la documentación `docs/arquitectura/api-disponibilidad-v1.md`.
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m pytest -v tests/api/test_availability_api.py`: **15/15 PASS** contra Supabase local real (sucursales, servicios, disponibilidad, excepción de calendario, holds, expiración, citas, doble confirmación, `401`, aislamiento `403`, validación `422`, idempotencia y concurrencia).
+  - `npx supabase test db`: **74/74 aserciones aprobadas** (`branch_availability_model.test.sql` + `rls_advisor_isolation.test.sql`).
+- **Pendientes:**
+  - Conexión futura de portal web, chatbot y n8n a `/api/v1`, programación periódica de `expire_holds`, push y PR (pendientes de autorización).
 
 ### 2026-11-23 — Modelo de datos para disponibilidad por sucursal (`feature/branch-availability-model`, TAREA 8.7.44)
 
