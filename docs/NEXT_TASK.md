@@ -3,8 +3,8 @@
 ## Último punto de control
 
 - **Rama:** `feature/v27-api-chatbot-telegram` (derivada de `fix/approval-confirmation-v27` `14c7883` / tag `approval-v2.7-baseline`)
-- **Últimas tareas completadas localmente:** Alineación de la API REST FastAPI (`/api/v1`) y sus pruebas integradas con el contrato V2.7 (`013`–`016`), integrando previamente Chatbot web (`599fcb6`), validación puente n8n `8.7.48-B` y el orquestador CLI Codex ↔ Antigravity (`scripts/codex_agy_orchestrator.py`).
-- **Estado actual del árbol:** `20/20` `pytest` (`tests/api/`) PASS sobre Supabase local `001`–`016`, `52/52` `unittest` PASS, `312/312` `pgTAP` PASS, `14/14` concurrencia V2.7 PASS; sin cambios en `main`, sin cambios en `fix/approval-confirmation-v27` y sin cambios en Supabase remoto.
+- **Últimas tareas completadas localmente:** Alineación completa de la capa web, canales y API en `feature/v27-api-chatbot-telegram` sobre el contrato V2.7 (`013`–`016`): FastAPI (`/api/v1`), puente n8n, proxy local (`scripts/dev_panel_server.py`), Chatbot Web (`frontend/js/chat.js`), Panel del Asesor (`frontend/js/`) y adaptador multicanal/Telegram (`mazda-posventa-multichannel-adapter-dev-sanitized.json`).
+- **Estado actual del árbol:** `23/23` `pytest` (`tests/api/`) PASS sobre Supabase local `001`–`016`, `54/54` `unittest` PASS, `312/312` `pgTAP` PASS, `14/14` concurrencia V2.7 PASS; sin cambios en `main`, sin cambios en `fix/approval-confirmation-v27` y sin cambios en Supabase remoto.
 
 ## Trabajo terminado en esta unidad
 

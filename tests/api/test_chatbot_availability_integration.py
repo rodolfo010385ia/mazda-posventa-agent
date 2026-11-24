@@ -74,7 +74,9 @@ def _start_n8n_bridge(fastapi_base: str) -> tuple[http.server.ThreadingHTTPServe
             raw = self.rfile.read(length)
             body = json.loads(raw.decode("utf-8"))
 
-            if self.path == "/webhook/v1/mazda-posventa/availability-hold":
+            if self.path == "/webhook/v1/mazda-posventa/request-draft":
+                target = f"{fastapi_base}/api/v1/requests/draft"
+            elif self.path == "/webhook/v1/mazda-posventa/availability-hold":
                 target = f"{fastapi_base}/api/v1/availability/holds"
             elif self.path == "/webhook/v1/mazda-posventa/appointment-confirm":
                 target = f"{fastapi_base}/api/v1/appointments"
@@ -160,6 +162,7 @@ def stack():
     handler_cls = create_handler_class(
         frontend_dir=REPO_ROOT / "frontend",
         availability_api_base=fastapi_base,
+        draft_target_url=f"http://127.0.0.1:{bridge_port}/webhook/v1/mazda-posventa/request-draft",
         hold_target_url=f"http://127.0.0.1:{bridge_port}/webhook/v1/mazda-posventa/availability-hold",
         appointment_target_url=f"http://127.0.0.1:{bridge_port}/webhook/v1/mazda-posventa/appointment-confirm",
         quiet_logs=True,
@@ -174,7 +177,24 @@ def stack():
     srv_prev = sb.get(f"{SUPABASE_URL}/rest/v1/services?code=eq.SRV-PREV-10K", headers=_sb_headers()).json()[0]
 
     user_064, jwt_064 = create_test_advisor(sb, d064["id"], "cht064")
-    req_id = create_draft_via_api(fastapi_base, "SYN-064", "SRV-PREV-10K", "cht-a")
+    # Crear draft real vía Proxy -> Puente n8n -> FastAPI POST /api/v1/requests/draft
+    draft_resp = httpx.post(
+        f"{proxy_base}/api/v1/requests/draft",
+        json={
+            "idempotency_key": f"idem-cht-proxy-a-{uuid.uuid4().hex[:8]}",
+            "correlation_id": "corr-cht-proxy-a",
+            "dealer_code": "SYN-064",
+            "service_code": "SRV-PREV-10K",
+            "channel": "web",
+            "privacy_notice_accepted": True,
+            "privacy_notice_version": "v2.5-syn",
+            "customer": {"first_name": "Cliente", "last_name": "ProxyWeb", "phone": f"+52442{str(uuid.uuid4().int % 10000000).zfill(7)}"},
+            "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000},
+        },
+        timeout=5.0,
+    )
+    assert draft_resp.status_code == 201
+    req_id = str(draft_resp.json()["request_id"])
     req_b_id = create_draft_via_api(fastapi_base, "SYN-064", "SRV-PREV-10K", "cht-b")
     slot_id = create_test_slot(d064["id"], srv_prev["id"], "2027-03-10T16:00:00+00:00", "2027-03-10T17:00:00+00:00")
 
@@ -397,3 +417,4 @@ def test_11_13_15_error_handling_auth_and_no_secrets_in_browser(stack):
         assert INTERNAL_TOKEN not in body_text
         assert "X-API-Key" not in body_text
         assert "SUPABASE_SERVICE_ROLE_KEY" not in body_text
+        assert "confirmation_code: `CONF-" not in body_text

@@ -52,7 +52,7 @@ async function supabaseRestGet(config, accessToken, pathAndQuery) {
 }
 
 export async function fetchAdvisorWorkspaceData(config, accessToken) {
-  const [profiles, dealers, requests, slots, appointments] = await Promise.all([
+  const [profiles, dealers, requests, slots, appointments, holds] = await Promise.all([
     supabaseRestGet(config, accessToken, 'advisor_profiles?select=user_id,dealer_id,role,display_name,is_active&limit=1'),
     supabaseRestGet(config, accessToken, 'dealers?select=id,code,name,city,state,is_active'),
     supabaseRestGet(
@@ -60,8 +60,9 @@ export async function fetchAdvisorWorkspaceData(config, accessToken) {
       accessToken,
       'service_requests?select=id,request_number,customer_id,vehicle_id,dealer_id,service_type,status,channel,customer_description,symptom_data,ai_triage,is_safety_critical,preferred_slot_start,preferred_slot_end,created_at,updated_at,customers!service_requests_customer_id_fkey(id,first_name,last_name,preferred_contact_channel),vehicles(id,make,model,model_year,odometer_km)&order=created_at.desc&limit=100'
     ),
-    supabaseRestGet(config, accessToken, 'availability_slots?select=id,dealer_id,service_type,starts_at,ends_at,capacity,reserved_count,is_active&is_active=eq.true&order=starts_at.asc'),
-    supabaseRestGet(config, accessToken, 'appointments?select=id,request_id,slot_id,status,confirmation_code,confirmed_at')
+    supabaseRestGet(config, accessToken, 'availability_slots?select=id,dealer_id,service_type,starts_at,ends_at,capacity,reserved_count,held_count,is_active&is_active=eq.true&order=starts_at.asc'),
+    supabaseRestGet(config, accessToken, 'appointments?select=id,request_id,slot_id,status,confirmation_code,confirmed_at'),
+    supabaseRestGet(config, accessToken, 'slot_holds?select=id,request_id,slot_id,status,hold_token,expires_at&status=eq.active')
   ]);
 
   const advisorProfile = Array.isArray(profiles) && profiles.length > 0 ? profiles[0] : null;
@@ -77,7 +78,8 @@ export async function fetchAdvisorWorkspaceData(config, accessToken) {
     dealers: Array.isArray(dealers) ? dealers : [],
     requests: Array.isArray(requests) ? requests : [],
     slots: Array.isArray(slots) ? slots : [],
-    appointments: Array.isArray(appointments) ? appointments : []
+    appointments: Array.isArray(appointments) ? appointments : [],
+    holds: Array.isArray(holds) ? holds : []
   };
 }
 
@@ -146,12 +148,12 @@ export async function sendAdvisorDecision(config, accessToken, payload) {
 
   if (!res.ok || !data || data.ok !== true) {
     const errCode = (data && (data.error_code || (data.error && data.error.code))) || `HTTP_${res.status}`;
-    const errMsg = (data && data.error && data.error.message_es)
-      || (res.status === 404 ? 'Webhook de Workflow 02 no disponible (verifica si Workflow 02 está activo en n8n).' : 'Error al procesar la decisión en Workflow 02.');
+    const errMsg = (data && ((data.error && data.error.message_es) || data.message))
+      || (res.status === 404 ? 'Endpoint de aprobación no disponible en local.' : 'Error al procesar la decisión del asesor.');
     throw new ApiError(errMsg, {
       status: (data && data.http_status) || res.status || 500,
       code: errCode,
-      retryable: Boolean(data && data.retryable)
+      retryable: Boolean(data && data.retryable) || res.status >= 500
     });
   }
 
