@@ -5,6 +5,88 @@
     {
       "parameters": {
         "httpMethod": "POST",
+        "path": "v1/mazda-posventa/request-draft",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-draft-01",
+      "name": "Webhook Crear Draft",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, -60]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body || $input.first().json;\nconst uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst errors = [];\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) errors.push('Payload JSON inválido.');\nif (raw && (raw.target_url || raw.targetUrl || raw.webhook_url || raw.destination)) errors.push('Destino externo no permitido.');\nif (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.trim().length < 4 || raw.idempotency_key.length > 128) errors.push('idempotency_key inválido.');\nif (!raw.dealer_code && !raw.dealer_id) errors.push('dealer_code o dealer_id obligatorio.');\nif (raw.dealer_id && !uuidRe.test(String(raw.dealer_id))) errors.push('dealer_id UUID inválido.');\nif (raw.service_id && !uuidRe.test(String(raw.service_id))) errors.push('service_id UUID inválido.');\nif (raw.privacy_notice_accepted !== true) errors.push('privacy_notice_accepted=true obligatorio.');\nconst cust = (raw.customer && typeof raw.customer === 'object') ? raw.customer : {};\nconst veh = (raw.vehicle && typeof raw.vehicle === 'object') ? raw.vehicle : {};\nif (typeof cust.first_name !== 'string' || !cust.first_name.trim()) errors.push('customer.first_name obligatorio.');\nif (typeof cust.phone !== 'string' || cust.phone.trim().length < 8) errors.push('customer.phone E.164 obligatorio.');\nif (typeof veh.model !== 'string' || !veh.model.trim()) errors.push('vehicle.model obligatorio.');\nif (errors.length > 0) {\n  return [{ json: { valid: false, http_status: 422, error_code: 'VALIDATION_ERROR', message_es: errors.join(' '), payload: null } }];\n}\nconst payload = {\n  idempotency_key: raw.idempotency_key.trim(),\n  channel: ['web', 'telegram', 'api'].includes(raw.channel) ? raw.channel : 'web',\n  privacy_notice_accepted: true,\n  privacy_notice_version: typeof raw.privacy_notice_version === 'string' && raw.privacy_notice_version.trim() ? raw.privacy_notice_version.trim() : 'v2.5-syn',\n  customer: {\n    first_name: cust.first_name.trim(),\n    phone: cust.phone.trim(),\n    ...(cust.last_name ? { last_name: String(cust.last_name).trim() } : {}),\n    ...(cust.email ? { email: String(cust.email).trim() } : {}),\n  },\n  vehicle: {\n    model: veh.model.trim(),\n    ...(veh.model_year !== undefined ? { model_year: Number(veh.model_year) } : {}),\n    ...(veh.odometer_km !== undefined ? { odometer_km: Number(veh.odometer_km) } : {}),\n  },\n};\nif (raw.correlation_id) payload.correlation_id = String(raw.correlation_id).trim();\nif (raw.dealer_id) payload.dealer_id = String(raw.dealer_id);\nif (raw.dealer_code) payload.dealer_code = String(raw.dealer_code).trim().toUpperCase();\nif (raw.service_id) payload.service_id = String(raw.service_id);\nif (raw.service_code) payload.service_code = String(raw.service_code).trim().toUpperCase();\nif (raw.service_type) payload.service_type = String(raw.service_type);\nif (raw.message) payload.message = String(raw.message).trim();\nreturn [{ json: { valid: true, payload } }];"
+      },
+      "id": "code-val-draft-02",
+      "name": "Validar Payload Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, -60]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.valid }}", "value2": true }]
+        }
+      },
+      "id": "if-draft-valid-03",
+      "name": "If Draft Valido",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, -60]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/v1/requests/draft",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "http-draft-fastapi-04",
+      "name": "Llamar FastAPI Draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, -140],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nif (res.error || (res.statusCode && res.statusCode >= 400)) {\n  const code = res.statusCode || (res.error && (res.error.status || res.error.httpCode)) || 503;\n  const errBody = res.body || (res.error && res.error.context && res.error.context.data) || {};\n  const parsedBody = typeof errBody === 'string' ? (() => { try { return JSON.parse(errBody); } catch { return {}; } })() : errBody;\n  const errCode = parsedBody.error_code || (res.error && res.error.code) || 'UPSTREAM_ERROR';\n  const msg = parsedBody.message || (res.error && res.error.message) || 'No fue posible registrar la solicitud borrador en FastAPI.';\n  return [{ json: { ok: false, http_status: Number(code), error_code: errCode, message_es: msg } }];\n}\nreturn [{ json: {\n  ok: true,\n  http_status: Number(res.statusCode || (res.idempotent_replay ? 200 : 201)),\n  idempotent_replay: Boolean(res.idempotent_replay),\n  request_id: res.request_id,\n  request_number: res.request_number,\n  status: res.status,\n  dealer_id: res.dealer_id,\n  service_id: res.service_id || null,\n  privacy_notice_version: res.privacy_notice_version || null,\n  correlation_id: res.correlation_id || null\n} }];"
+      },
+      "id": "code-fmt-draft-05",
+      "name": "Formatear Respuesta Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, -140]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 201 }}"
+        }
+      },
+      "id": "resp-draft-06",
+      "name": "Responder Draft",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1360, -60]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
         "path": "v1/mazda-posventa/availability-hold",
         "responseMode": "responseNode",
         "options": {}
@@ -17,7 +99,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.first().json.body || $input.first().json;\nconst uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst errors = [];\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) errors.push('Payload JSON inválido.');\nif (raw && (raw.target_url || raw.webhook_url || raw.destination)) errors.push('Destino externo no permitido.');\nif (!raw.slot_id || !uuidRe.test(String(raw.slot_id))) errors.push('slot_id UUID inválido.');\nif (!['web', 'telegram', 'api'].includes(raw.channel || 'web')) errors.push('channel inválido.');\nif (typeof raw.hold_token !== 'string' || raw.hold_token.trim().length < 4 || raw.hold_token.length > 128) errors.push('hold_token inválido.');\nif (raw.service_id && !uuidRe.test(String(raw.service_id))) errors.push('service_id UUID inválido.');\nif (raw.request_id && !uuidRe.test(String(raw.request_id))) errors.push('request_id UUID inválido.');\nconst ttl = raw.ttl_minutes === undefined ? 15 : Number(raw.ttl_minutes);\nif (!Number.isInteger(ttl) || ttl < 1 || ttl > 120) errors.push('ttl_minutes debe estar entre 1 y 120.');\nif (errors.length > 0) {\n  return [{ json: { valid: false, http_status: 422, error_code: 'VALIDATION_ERROR', message_es: errors.join(' '), payload: null } }];\n}\nreturn [{ json: {\n  valid: true,\n  payload: {\n    slot_id: String(raw.slot_id),\n    channel: raw.channel || 'web',\n    hold_token: raw.hold_token.trim(),\n    service_id: raw.service_id ? String(raw.service_id) : null,\n    request_id: raw.request_id ? String(raw.request_id) : null,\n    ttl_minutes: ttl\n  }\n} }];"
+        "jsCode": "const raw = $input.first().json.body || $input.first().json;\nconst uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst errors = [];\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) errors.push('Payload JSON inválido.');\nif (raw && (raw.target_url || raw.targetUrl || raw.webhook_url || raw.destination)) errors.push('Destino externo no permitido.');\nif (!raw.slot_id || !uuidRe.test(String(raw.slot_id))) errors.push('slot_id UUID inválido.');\nif (!raw.request_id || !uuidRe.test(String(raw.request_id))) errors.push('request_id UUID obligatorio en V2.7.');\nif (!['web', 'telegram', 'api'].includes(raw.channel || 'web')) errors.push('channel inválido.');\nif (typeof raw.hold_token !== 'string' || raw.hold_token.trim().length < 4 || raw.hold_token.length > 128) errors.push('hold_token inválido.');\nif (raw.service_id && !uuidRe.test(String(raw.service_id))) errors.push('service_id UUID inválido.');\nconst ttl = raw.ttl_minutes === undefined ? 15 : Number(raw.ttl_minutes);\nif (!Number.isInteger(ttl) || ttl < 1 || ttl > 120) errors.push('ttl_minutes debe estar entre 1 y 120.');\nif (errors.length > 0) {\n  return [{ json: { valid: false, http_status: 422, error_code: 'VALIDATION_ERROR', message_es: errors.join(' '), payload: null } }];\n}\nreturn [{ json: {\n  valid: true,\n  payload: {\n    slot_id: String(raw.slot_id),\n    channel: raw.channel || 'web',\n    hold_token: raw.hold_token.trim(),\n    service_id: raw.service_id ? String(raw.service_id) : null,\n    request_id: String(raw.request_id),\n    ttl_minutes: ttl\n  }\n} }];"
       },
       "id": "code-val-hold-02",
       "name": "Validar Payload Hold",
@@ -59,7 +141,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const res = $input.first().json;\nif (res.error || (res.statusCode && res.statusCode >= 400)) {\n  const code = res.statusCode || (res.error && (res.error.status || res.error.httpCode)) || 503;\n  const errBody = res.body || (res.error && res.error.context && res.error.context.data) || {};\n  const parsedBody = typeof errBody === 'string' ? (() => { try { return JSON.parse(errBody); } catch { return {}; } })() : errBody;\n  const errCode = parsedBody.error_code || (res.error && res.error.code) || 'UPSTREAM_ERROR';\n  const msg = parsedBody.message || (res.error && res.error.message) || 'No fue posible apartar el horario en FastAPI.';\n  return [{ json: { ok: false, http_status: Number(code), error_code: errCode, message_es: msg, appointment_confirmed: false } }];\n}\nreturn [{ json: {\n  ok: true,\n  http_status: 201,\n  hold_id: res.hold_id,\n  slot_id: res.slot_id,\n  dealer_id: res.dealer_id,\n  hold_token: res.hold_token,\n  status: res.status,\n  expires_at: res.expires_at,\n  appointment_confirmed: false,\n  message_es: 'Apartado temporal registrado (aún no es cita confirmada).'\n} }];"
+        "jsCode": "const res = $input.first().json;\nif (res.error || (res.statusCode && res.statusCode >= 400)) {\n  const code = res.statusCode || (res.error && (res.error.status || res.error.httpCode)) || 503;\n  const errBody = res.body || (res.error && res.error.context && res.error.context.data) || {};\n  const parsedBody = typeof errBody === 'string' ? (() => { try { return JSON.parse(errBody); } catch { return {}; } })() : errBody;\n  const errCode = parsedBody.error_code || (res.error && res.error.code) || 'UPSTREAM_ERROR';\n  const msg = parsedBody.message || (res.error && res.error.message) || 'No fue posible apartar el horario en FastAPI.';\n  return [{ json: { ok: false, http_status: Number(code), error_code: errCode, message_es: msg, appointment_confirmed: false } }];\n}\nreturn [{ json: {\n  ok: true,\n  http_status: 201,\n  hold_id: res.hold_id,\n  slot_id: res.slot_id,\n  dealer_id: res.dealer_id,\n  request_id: res.request_id,\n  hold_token: res.hold_token,\n  status: res.status,\n  expires_at: res.expires_at,\n  appointment_confirmed: false,\n  message_es: 'Apartado temporal registrado (aún no es cita confirmada).'\n} }];"
       },
       "id": "code-fmt-hold-05",
       "name": "Formatear Respuesta Hold",
@@ -96,7 +178,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.first().json.body || $input.first().json;\nconst uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst errors = [];\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) errors.push('Payload JSON inválido.');\nif (raw && (raw.target_url || raw.webhook_url || raw.destination)) errors.push('Destino externo no permitido.');\nif (!raw.request_id || !uuidRe.test(String(raw.request_id))) errors.push('request_id UUID inválido.');\nif (!raw.slot_id || !uuidRe.test(String(raw.slot_id))) errors.push('slot_id UUID inválido.');\nif (typeof raw.confirmation_code !== 'string' || raw.confirmation_code.trim().length < 4) errors.push('confirmation_code inválido.');\nif (raw.hold_token && typeof raw.hold_token !== 'string') errors.push('hold_token inválido.');\nif (errors.length > 0) {\n  return [{ json: { valid: false, http_status: 422, error_code: 'VALIDATION_ERROR', message_es: errors.join(' '), payload: null } }];\n}\nreturn [{ json: {\n  valid: true,\n  payload: {\n    request_id: String(raw.request_id),\n    slot_id: String(raw.slot_id),\n    confirmation_code: raw.confirmation_code.trim(),\n    service_id: raw.service_id ? String(raw.service_id) : null,\n    hold_token: raw.hold_token ? String(raw.hold_token).trim() : null\n  }\n} }];"
+        "jsCode": "const raw = $input.first().json.body || $input.first().json;\nconst uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst errors = [];\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) errors.push('Payload JSON inválido.');\nif (raw && (raw.target_url || raw.targetUrl || raw.webhook_url || raw.destination)) errors.push('Destino externo no permitido.');\nif (!raw.request_id || !uuidRe.test(String(raw.request_id))) errors.push('request_id UUID inválido.');\nif (!raw.approval_event_id || !uuidRe.test(String(raw.approval_event_id))) errors.push('approval_event_id UUID obligatorio en V2.7.');\nif (typeof raw.hold_token !== 'string' || raw.hold_token.trim().length < 4 || raw.hold_token.length > 128) errors.push('hold_token obligatorio.');\nif (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.trim().length < 4 || raw.idempotency_key.length > 128) errors.push('idempotency_key obligatorio.');\nif (raw.slot_id && !uuidRe.test(String(raw.slot_id))) errors.push('slot_id UUID inválido.');\nif (errors.length > 0) {\n  return [{ json: { valid: false, http_status: 422, error_code: 'VALIDATION_ERROR', message_es: errors.join(' '), payload: null } }];\n}\nreturn [{ json: {\n  valid: true,\n  payload: {\n    request_id: String(raw.request_id),\n    approval_event_id: String(raw.approval_event_id),\n    hold_token: raw.hold_token.trim(),\n    idempotency_key: raw.idempotency_key.trim(),\n    ...(raw.slot_id ? { slot_id: String(raw.slot_id) } : {})\n  }\n} }];"
       },
       "id": "code-val-appt-08",
       "name": "Validar Payload Cita",
@@ -138,7 +220,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const res = $input.first().json;\nif (res.error || (res.statusCode && res.statusCode >= 400)) {\n  const code = res.statusCode || (res.error && (res.error.status || res.error.httpCode)) || 503;\n  const errBody = res.body || (res.error && res.error.context && res.error.context.data) || {};\n  const parsedBody = typeof errBody === 'string' ? (() => { try { return JSON.parse(errBody); } catch { return {}; } })() : errBody;\n  const errCode = parsedBody.error_code || (res.error && res.error.code) || 'UPSTREAM_ERROR';\n  const msg = parsedBody.message || (res.error && res.error.message) || 'No fue posible confirmar la cita en FastAPI.';\n  return [{ json: { ok: false, http_status: Number(code), error_code: errCode, message_es: msg, appointment_confirmed: false } }];\n}\nreturn [{ json: {\n  ok: true,\n  http_status: 201,\n  id: res.id,\n  request_id: res.request_id,\n  slot_id: res.slot_id,\n  status: res.status,\n  confirmation_code: res.confirmation_code,\n  confirmed_at: res.confirmed_at,\n  appointment_confirmed: res.status === 'confirmed',\n  message_es: 'Cita confirmada correctamente.'\n} }];"
+        "jsCode": "const res = $input.first().json;\nif (res.error || (res.statusCode && res.statusCode >= 400)) {\n  const code = res.statusCode || (res.error && (res.error.status || res.error.httpCode)) || 503;\n  const errBody = res.body || (res.error && res.error.context && res.error.context.data) || {};\n  const parsedBody = typeof errBody === 'string' ? (() => { try { return JSON.parse(errBody); } catch { return {}; } })() : errBody;\n  const errCode = parsedBody.error_code || (res.error && res.error.code) || 'UPSTREAM_ERROR';\n  const msg = parsedBody.message || (res.error && res.error.message) || 'No fue posible confirmar la cita en FastAPI.';\n  return [{ json: { ok: false, http_status: Number(code), error_code: errCode, message_es: msg, appointment_confirmed: false } }];\n}\nconst httpStatus = Number(res.statusCode || (res.idempotent_replay ? 200 : 201));\nreturn [{ json: {\n  ok: true,\n  http_status: httpStatus,\n  id: res.id,\n  request_id: res.request_id,\n  slot_id: res.slot_id,\n  status: res.status,\n  confirmation_code: res.confirmation_code,\n  confirmed_at: res.confirmed_at,\n  idempotent_replay: Boolean(res.idempotent_replay),\n  appointment_confirmed: res.status === 'confirmed',\n  message_es: res.idempotent_replay ? 'Cita ya confirmada previamente (replay idempotente).' : 'Cita confirmada correctamente.'\n} }];"
       },
       "id": "code-fmt-appt-11",
       "name": "Formatear Respuesta Cita",
@@ -162,6 +244,21 @@
     }
   ],
   "connections": {
+    "Webhook Crear Draft": { "main": [[{ "node": "Validar Payload Draft", "type": "main", "index": 0 }]] },
+    "Validar Payload Draft": { "main": [[{ "node": "If Draft Valido", "type": "main", "index": 0 }]] },
+    "If Draft Valido": {
+      "main": [
+        [{ "node": "Llamar FastAPI Draft", "type": "main", "index": 0 }],
+        [{ "node": "Responder Draft", "type": "main", "index": 0 }]
+      ]
+    },
+    "Llamar FastAPI Draft": {
+      "main": [
+        [{ "node": "Formatear Respuesta Draft", "type": "main", "index": 0 }],
+        [{ "node": "Formatear Respuesta Draft", "type": "main", "index": 0 }]
+      ]
+    },
+    "Formatear Respuesta Draft": { "main": [[{ "node": "Responder Draft", "type": "main", "index": 0 }]] },
     "Webhook Crear Hold": { "main": [[{ "node": "Validar Payload Hold", "type": "main", "index": 0 }]] },
     "Validar Payload Hold": { "main": [[{ "node": "If Hold Valido", "type": "main", "index": 0 }]] },
     "If Hold Valido": {
@@ -197,6 +294,6 @@
   "meta": {
     "templateCredsSetupCompleted": false,
     "sanitized": true,
-    "note": "Requiere configurar credencial httpHeaderAuth en n8n con header X-API-Key apuntando a API_INTERNAL_TOKEN."
+    "note": "Contrato V2.7: requiere configurar credencial httpHeaderAuth en n8n con header X-API-Key apuntando a API_INTERNAL_TOKEN."
   }
 }

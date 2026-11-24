@@ -29,10 +29,12 @@ BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 4173
 ALLOWED_PROXY_PATH = "/api/v1/approval"
 ALLOWED_CHAT_PATH = "/api/v1/chat"
+ALLOWED_DRAFT_PATH = "/api/v1/requests/draft"
 ALLOWED_HOLD_PATH = "/api/v1/availability/holds"
 ALLOWED_APPOINTMENT_PATH = "/api/v1/appointments"
 DEFAULT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval"
 DEFAULT_CHAT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/chat"
+DEFAULT_DRAFT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/request-draft"
 DEFAULT_HOLD_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/availability-hold"
 DEFAULT_APPOINTMENT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/appointment-confirm"
 DEFAULT_AVAILABILITY_API_BASE = "http://127.0.0.1:8000"
@@ -117,6 +119,7 @@ def create_handler_class(
     frontend_dir: Path = FRONTEND_DIR,
     target_url: str = DEFAULT_TARGET_URL,
     chat_target_url: str = DEFAULT_CHAT_TARGET_URL,
+    draft_target_url: str = DEFAULT_DRAFT_TARGET_URL,
     hold_target_url: str = DEFAULT_HOLD_TARGET_URL,
     appointment_target_url: str = DEFAULT_APPOINTMENT_TARGET_URL,
     availability_api_base: str = DEFAULT_AVAILABILITY_API_BASE,
@@ -126,6 +129,7 @@ def create_handler_class(
 ) -> type[http.server.SimpleHTTPRequestHandler]:
     validated_target = validate_local_target_url(target_url)
     validated_chat_target = validate_local_target_url(chat_target_url)
+    validated_draft_target = validate_local_target_url(draft_target_url)
     validated_hold_target = validate_local_target_url(hold_target_url)
     validated_appointment_target = validate_local_target_url(appointment_target_url)
     validated_api_base = validate_local_target_url(availability_api_base).rstrip("/")
@@ -170,6 +174,7 @@ def create_handler_class(
             if parsed.path in (
                 ALLOWED_PROXY_PATH,
                 ALLOWED_CHAT_PATH,
+                ALLOWED_DRAFT_PATH,
                 ALLOWED_HOLD_PATH,
                 ALLOWED_APPOINTMENT_PATH,
             ):
@@ -282,6 +287,7 @@ def create_handler_class(
             post_targets = {
                 ALLOWED_PROXY_PATH: validated_target,
                 ALLOWED_CHAT_PATH: validated_chat_target,
+                ALLOWED_DRAFT_PATH: validated_draft_target,
                 ALLOWED_HOLD_PATH: validated_hold_target,
                 ALLOWED_APPOINTMENT_PATH: validated_appointment_target,
             }
@@ -485,6 +491,7 @@ def main() -> None:
     port = int(os.environ.get("PANEL_PORT", str(DEFAULT_PORT)))
     target_url = os.environ.get("N8N_APPROVAL_TARGET", DEFAULT_TARGET_URL)
     chat_target_url = os.environ.get("N8N_CHAT_TARGET", DEFAULT_CHAT_TARGET_URL)
+    draft_target_url = os.environ.get("N8N_DRAFT_TARGET", DEFAULT_DRAFT_TARGET_URL)
     hold_target_url = os.environ.get("N8N_HOLD_TARGET", DEFAULT_HOLD_TARGET_URL)
     appointment_target_url = os.environ.get("N8N_APPOINTMENT_TARGET", DEFAULT_APPOINTMENT_TARGET_URL)
     availability_api_base = os.environ.get("FASTAPI_AVAILABILITY_BASE", DEFAULT_AVAILABILITY_API_BASE)
@@ -494,6 +501,7 @@ def main() -> None:
         frontend_dir=FRONTEND_DIR,
         target_url=target_url,
         chat_target_url=chat_target_url,
+        draft_target_url=draft_target_url,
         hold_target_url=hold_target_url,
         appointment_target_url=appointment_target_url,
         availability_api_base=availability_api_base,

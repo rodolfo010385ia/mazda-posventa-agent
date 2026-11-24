@@ -3,6 +3,7 @@
 // y apartados/citas/chat mediante el proxy local -> n8n. No almacena secretos ni usa innerHTML/eval.
 
 const CHAT_ENDPOINT = '/api/v1/chat';
+const DRAFT_ENDPOINT = '/api/v1/requests/draft';
 const BRANCHES_ENDPOINT = '/api/v1/branches';
 const HOLDS_ENDPOINT = '/api/v1/availability/holds';
 const APPOINTMENTS_ENDPOINT = '/api/v1/appointments';
@@ -24,9 +25,12 @@ const state = {
   selectedSlot: null,
   activeHold: null,
   pendingHoldTokenBySlot: {},
+  pendingDraftIdemKey: null,
+  pendingConfirmIdemKey: null,
   lastRequestId: null,
   lastRequestNumber: null,
   lastRequestStatus: null,
+  approvalEventId: null,
   confirmedAppointment: null,
 };
 
@@ -247,6 +251,70 @@ async function checkAvailability() {
   }
 }
 
+async function ensureDraftRequest() {
+  if (state.lastRequestId) return state.lastRequestId;
+
+  const firstName = (els.firstName.value || '').trim() || 'Cliente Web';
+  const lastName = (els.lastName.value || '').trim();
+  const phone = (els.phone.value || '').trim();
+  const model = (els.vehModel.value || '').trim();
+  const yearNum = Number.parseInt(els.vehYear.value, 10);
+  const kmNum = Number.parseInt(els.vehKm.value, 10);
+  const privacyAccepted = Boolean(els.privacyAccepted.checked);
+
+  if (!privacyAccepted || phone.length < 8 || !model) {
+    showError(
+      'Para apartar un horario en V2.7 indica teléfono E.164, modelo Mazda y acepta el aviso de privacidad.',
+      false
+    );
+    return null;
+  }
+
+  if (!state.pendingDraftIdemKey) {
+    state.pendingDraftIdemKey = `draft_${state.sessionId}`;
+  }
+
+  const draftPayload = {
+    idempotency_key: state.pendingDraftIdemKey,
+    correlation_id: `corr_${state.sessionId}`.slice(0, 64),
+    dealer_code: els.dealerCode.value || 'SYN-064',
+    service_code: els.serviceCode.value || null,
+    channel: 'web',
+    privacy_notice_accepted: true,
+    privacy_notice_version: 'v2.5-syn',
+    customer: {
+      first_name: firstName,
+      phone,
+      ...(lastName ? { last_name: lastName } : {}),
+    },
+    vehicle: {
+      model,
+      ...(!Number.isNaN(yearNum) ? { model_year: yearNum } : {}),
+      ...(!Number.isNaN(kmNum) ? { odometer_km: kmNum } : {}),
+    },
+  };
+
+  try {
+    const res = await fetch(DRAFT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draftPayload),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body || body.ok === false || !body.request_id) {
+      showError(translateApiError(res.status, body, 'No fue posible crear la solicitud borrador.'), res.status >= 500);
+      return null;
+    }
+    state.lastRequestId = body.request_id;
+    state.lastRequestNumber = body.request_number || null;
+    state.lastRequestStatus = body.status || 'draft';
+    return state.lastRequestId;
+  } catch {
+    showError('Error de comunicación al registrar la solicitud borrador vía n8n.', true);
+    return null;
+  }
+}
+
 async function requestHoldForSlot(slot, btnEl) {
   clearError();
   for (const node of els.slotsList.querySelectorAll('.slot-btn')) {
@@ -254,6 +322,9 @@ async function requestHoldForSlot(slot, btnEl) {
   }
   btnEl.classList.add('selected');
   state.selectedSlot = slot;
+
+  const reqId = await ensureDraftRequest();
+  if (!reqId) return;
 
   // Clave idempotente estable por sesión + slot para reintentos seguros
   if (!state.pendingHoldTokenBySlot[slot.slot_id]) {
@@ -266,7 +337,7 @@ async function requestHoldForSlot(slot, btnEl) {
     channel: 'web',
     hold_token: holdToken,
     service_id: state.selectedService ? state.selectedService.service_id : null,
-    request_id: state.lastRequestId || null,
+    request_id: reqId,
     ttl_minutes: 15,
   };
 
@@ -306,21 +377,26 @@ function updateConfirmButtonVisibility() {
     state.activeHold &&
     state.activeHold.status === 'active' &&
     state.lastRequestId &&
-    state.lastRequestStatus === 'approved'
+    state.approvalEventId &&
+    state.lastRequestStatus !== 'confirmed'
   );
   els.btnConfirmAppt.classList.toggle('hidden', !canConfirm);
 }
 
 async function confirmApprovedAppointment() {
-  if (!state.activeHold || !state.selectedSlot || !state.lastRequestId) return;
+  if (!state.activeHold || !state.selectedSlot || !state.lastRequestId || !state.approvalEventId) return;
   clearError();
+
+  if (!state.pendingConfirmIdemKey) {
+    state.pendingConfirmIdemKey = `conf_${state.sessionId}_${state.activeHold.hold_token}`.slice(0, 128);
+  }
 
   const payload = {
     request_id: state.lastRequestId,
-    slot_id: state.selectedSlot.slot_id,
-    confirmation_code: `CONF-WEB-${state.sessionId.slice(-6).toUpperCase()}`,
-    service_id: state.selectedService ? state.selectedService.service_id : null,
+    approval_event_id: state.approvalEventId,
     hold_token: state.activeHold.hold_token,
+    idempotency_key: state.pendingConfirmIdemKey,
+    slot_id: state.selectedSlot.slot_id,
   };
 
   try {
@@ -337,6 +413,7 @@ async function confirmApprovedAppointment() {
     }
 
     state.confirmedAppointment = body;
+    state.lastRequestStatus = 'confirmed';
     els.holdSummary.classList.remove('hidden');
     els.holdSummary.classList.add('confirmed');
     const summaryText =
@@ -438,6 +515,9 @@ async function sendChatPayload(payload, isRetry = false) {
 
     if (body.request_id) state.lastRequestId = body.request_id;
     if (body.request_number) state.lastRequestNumber = body.request_number;
+    if (body.decision_event_id || body.approval_event_id) {
+      state.approvalEventId = body.decision_event_id || body.approval_event_id;
+    }
     state.lastRequestStatus = body.internal_status || body.status || body.outcome || null;
     updateConfirmButtonVisibility();
 
@@ -464,9 +544,12 @@ function resetSession() {
   state.selectedSlot = null;
   state.activeHold = null;
   state.pendingHoldTokenBySlot = {};
+  state.pendingDraftIdemKey = null;
+  state.pendingConfirmIdemKey = null;
   state.lastRequestId = null;
   state.lastRequestNumber = null;
   state.lastRequestStatus = null;
+  state.approvalEventId = null;
   state.confirmedAppointment = null;
   els.sessionIdLabel.textContent = state.sessionId;
   els.messages.textContent = '';
