@@ -6,7 +6,10 @@ limpieza automática al finalizar.
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
+import shutil
 import subprocess
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -17,17 +20,75 @@ import pytest
 from fastapi.testclient import TestClient
 
 # Configurar entorno antes de importar api.main
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321")
-# Claves estándar locales de `supabase start` (no son credenciales productivas)
-LOCAL_ANON_KEY = os.environ.get(
-    "SUPABASE_ANON_KEY",
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0",
-)
-LOCAL_SERVICE_ROLE_KEY = os.environ.get(
-    "SUPABASE_SERVICE_ROLE_KEY",
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU",
-)
-INTERNAL_TOKEN = "test-internal-token-synthetic-8745"
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321").strip()
+
+
+def _resolve_supabase_bin() -> str | None:
+    explicit = os.environ.get("SUPABASE_BIN", "").strip()
+    if explicit and Path(explicit).is_file():
+        return explicit
+    found = shutil.which("supabase")
+    if found:
+        return found
+    repo_root = Path(__file__).resolve().parents[2]
+    local_cli = repo_root / "node_modules" / ".bin" / "supabase"
+    if local_cli.is_file():
+        return str(local_cli)
+    try:
+        common_git = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        main_cli = Path(common_git).resolve().parent / "node_modules" / ".bin" / "supabase"
+        if main_cli.is_file():
+            return str(main_cli)
+    except Exception:
+        pass
+    return None
+
+
+def _resolve_local_supabase_keys() -> tuple[str, str]:
+    """Obtiene ANON_KEY y SERVICE_ROLE_KEY desde entorno o `supabase status` sin credenciales en Git."""
+    anon = os.environ.get("SUPABASE_ANON_KEY", "").strip()
+    service = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if anon and service:
+        return anon, service
+
+    supa_bin = _resolve_supabase_bin()
+    workdir = os.environ.get("SUPABASE_WORKDIR", "").strip()
+    candidate_dirs = [Path(workdir)] if workdir else [Path(__file__).resolve().parents[2], Path("/tmp/mazda-approval-v2-supabase")]
+    if supa_bin:
+        for wdir in candidate_dirs:
+            if not (wdir / "supabase" / "config.toml").is_file():
+                continue
+            proc = subprocess.run(
+                [supa_bin, "--workdir", str(wdir), "status", "-o", "json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0:
+                raw = proc.stdout
+                start = raw.find("{")
+                end = raw.rfind("}")
+                if start != -1 and end > start:
+                    parsed = json.loads(raw[start : end + 1])
+                    if parsed.get("API_URL") == SUPABASE_URL:
+                        anon = anon or str(parsed.get("ANON_KEY", "")).strip()
+                        service = service or str(parsed.get("SERVICE_ROLE_KEY", "")).strip()
+                        if anon and service:
+                            return anon, service
+
+    raise RuntimeError(
+        "Faltan SUPABASE_ANON_KEY y/o SUPABASE_SERVICE_ROLE_KEY. Configúralas en variables de entorno "
+        "o inicia el stack local de Supabase (`supabase status`)."
+    )
+
+
+LOCAL_ANON_KEY, LOCAL_SERVICE_ROLE_KEY = _resolve_local_supabase_keys()
+INTERNAL_TOKEN = os.environ.get("API_INTERNAL_TOKEN", "test-internal-token-synthetic-8745")
 
 os.environ["SUPABASE_URL"] = SUPABASE_URL
 os.environ["SUPABASE_ANON_KEY"] = LOCAL_ANON_KEY
