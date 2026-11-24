@@ -1,0 +1,54 @@
+"""Configuración tipada de la API REST cargada desde variables de entorno."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+
+from dotenv import load_dotenv
+
+load_dotenv(override=False)
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Parámetros de ejecución de la API sin secretos embebidos."""
+
+    supabase_url: str
+    supabase_anon_key: str
+    supabase_service_role_key: str
+    api_internal_token: str
+    rate_limit_per_minute: int
+    supabase_timeout_seconds: float
+    log_level: str
+
+    @property
+    def rest_url(self) -> str:
+        return f"{self.supabase_url.rstrip('/')}/rest/v1"
+
+    @property
+    def auth_url(self) -> str:
+        return f"{self.supabase_url.rstrip('/')}/auth/v1"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Construye y cachea la configuración a partir del entorno actual."""
+    supabase_url = os.getenv("SUPABASE_URL", "http://127.0.0.1:54321").strip()
+    anon_key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    internal_token = os.getenv("API_INTERNAL_TOKEN", "").strip()
+    rate_limit = int(os.getenv("API_RATE_LIMIT_PER_MINUTE", "120"))
+    timeout = float(os.getenv("SUPABASE_TIMEOUT_SECONDS", "10.0"))
+    log_level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+
+    return Settings(
+        supabase_url=supabase_url,
+        supabase_anon_key=anon_key,
+        supabase_service_role_key=service_role_key,
+        api_internal_token=internal_token,
+        rate_limit_per_minute=max(0, rate_limit),
+        supabase_timeout_seconds=max(1.0, timeout),
+        log_level=log_level,
+    )

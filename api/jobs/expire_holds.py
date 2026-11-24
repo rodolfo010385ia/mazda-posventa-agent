@@ -1,0 +1,40 @@
+"""Comando ejecutable para expirar apartados temporales vencidos vía expire_stale_slot_holds()."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import sys
+
+from api.config import get_settings
+from api.supabase_client import SupabaseAPIError, SupabaseGateway
+
+logger = logging.getLogger("api.jobs.expire_holds")
+
+
+async def run_expire_holds() -> int:
+    settings = get_settings()
+    gateway = SupabaseGateway(settings)
+    expired_count = await gateway.rpc("expire_stale_slot_holds", payload={})
+    return int(expired_count or 0)
+
+
+def main() -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    try:
+        expired = asyncio.run(run_expire_holds())
+    except (RuntimeError, SupabaseAPIError) as exc:
+        logger.error("Error al expirar holds vencidos: %s", getattr(exc, "detail", str(exc)))
+        return 1
+
+    logger.info("Limpieza de holds completada: expired_count=%d", expired)
+    print(json.dumps({"status": "ok", "expired_holds": expired}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

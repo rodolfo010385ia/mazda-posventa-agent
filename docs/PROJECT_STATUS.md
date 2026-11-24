@@ -11,7 +11,7 @@
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
 - Última actualización: 2026-11-23.
-- Rama de trabajo actual: `feat/n8n-request-persistence`.
+- Rama de trabajo actual: `integration/mazda-posventa-unified` (consolidación local de `feat/n8n-request-persistence` y `feature/branch-availability-model`).
 
 ## Fase actual
 
@@ -36,8 +36,9 @@ Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` apli
 
 Resultados comprobados:
 
-- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005` (`20261122000500_vehicle_customer_relationships.sql`), `006` (`20261122000600_vehicle_relationships_hardening.sql`) y `007` (`20261122000700_create_service_request_rpc.sql`, con unicidad E.164 en `customers.phone`, `customer_phone_audit`, `update_customer_phone` y `create_service_request`) aplicadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
-- Suite pgTAP local: `rls_advisor_isolation.test.sql` (`48`), `vehicle_customer_relationships.test.sql` (`16`) y `vehicle_relationships_hardening.test.sql` (`9`) — **73/73 aserciones aprobadas**.
+- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005`–`010` (`20261122000500`–`20261123001000`) y `011`–`012` (`20261123001100`–`20261123001200`, disponibilidad por sucursal + seed `03`) consolidadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
+- Suite pgTAP local consolidada: **199/199 aserciones aprobadas** en 7 archivos (`branch_availability_model`, `create_service_request_rpc`, `notification_events_rpc`, `process_advisor_decision_rpc`, `rls_advisor_isolation`, `vehicle_customer_relationships`, `vehicle_relationships_hardening`).
+- Suite API FastAPI (`tests/api/test_availability_api.py`): **15/15 PASS** contra Supabase local; suite `unittest` Python (`python/test_*.py`): **45/45 OK**.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
 - Suite local Python (`python/test_assistant_core.py` y `python/test_vehicle_relationships.py`): **26/26 PASS** (`13/13` de `TC-01` a `TC-10` + validaciones técnicas, y `13/13` del modelo temporal persona–vehículo, endurecimiento `M-01`/`M-02`/`L-02` e historial permanente). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales en Supabase remoto. Reportes en `evidence/qa/n8n-local-test-report.md`, `evidence/qa/n8n-local-test-report.json`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-test-report.json` y `evidence/qa/vehicle-relationships-hardening-report.md`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
@@ -236,11 +237,37 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Revisar e integrar en `feat/n8n-request-persistence` la unidad del modelo temporal persona–vehículo e historial permanente (migraciones `005` y `006`, contratos, suite Python `26/26 PASS` y `pgTAP` `73/73 PASS`) y, en la siguiente iteración autorizada, diseñar el RPC SQL transaccional de escritura (`SECURITY DEFINER`, `SET search_path = ''`) validando que no se programen vigencias futuras (`valid_from > now()`) mientras relación activa equivalga a `valid_until IS NULL`.
+Validar la rama consolidada `integration/mazda-posventa-unified` (`npx supabase db reset`, `npx supabase test db`, `pytest`, suites Python y revisión estática) y continuar con la **TAREA 8.7.46** (integración del chatbot web con la API `/api/v1`).
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-23 — Consolidación local de ramas (`integration/mazda-posventa-unified`, TAREA 8.7.47)
+
+- **Qué cambió:**
+  - Se creó `integration/mazda-posventa-unified` desde `main` (`917f45c`), integrando `feat/n8n-request-persistence` (`ac68f40`) y `feature/branch-availability-model` (`0d66443`) sin modificar `main` ni las ramas originales.
+  - Se renumeraron las migraciones de disponibilidad a `20261123001100_branch_availability_model.sql` y `20261123001200_branch_availability_rls_and_grants.sql` y se ajustaron los fixtures de `branch_availability_model.test.sql` y `tests/api/test_availability_api.py` para incluir `customers.phone` E.164 (`NOT NULL` desde `007`).
+  - Se documentó la consolidación en `docs/arquitectura/integracion-ramas.md`.
+- **Qué se probó y resultado real:**
+  - `npx supabase db reset`: **PASS** (`001`–`012` + seeds `02`–`03`).
+  - `npx supabase test db`: **199/199 PASS** (`Files=7`).
+  - `.venv/bin/python -m pytest -v tests/api/test_availability_api.py`: **15/15 PASS**.
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **45/45 OK**.
+
+### 2026-11-23 — API REST `/api/v1` de disponibilidad por sucursal (`feature/branch-availability-model`, TAREA 8.7.45)
+
+- **Qué cambió:**
+  - Se implementó la API REST con FastAPI bajo `/api/v1` en `api/` (`main.py`, `config.py`, `schemas.py`, `supabase_client.py`, `auth.py`, `rate_limit.py`, `routers/` y `jobs/expire_holds.py`).
+  - Se agregaron `requirements.txt`, `.env.example`, la suite de integración `tests/api/test_availability_api.py` y la documentación `docs/arquitectura/api-disponibilidad-v1.md`.
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m pytest -v tests/api/test_availability_api.py`: **15/15 PASS** contra Supabase local real.
+  - `npx supabase test db`: **74/74 aserciones aprobadas**.
+
+### 2026-11-23 — Modelo de datos para disponibilidad por sucursal (`feature/branch-availability-model`, TAREA 8.7.44)
+
+- **Qué cambió:**
+  - Se crearon las migraciones aditivas de disponibilidad por sucursal (renumeradas en la consolidación a `20261123001100_branch_availability_model.sql` y `20261123001200_branch_availability_rls_and_grants.sql`), el seed `supabase/seed/03-servicios-excepciones-disponibilidad-sinteticos.sql`, la suite `branch_availability_model.test.sql` y `docs/arquitectura/modelo-disponibilidad-sucursal.md`.
 
 ### 2026-11-22 — Modelo temporal persona–vehículo, historial permanente y endurecimiento (`feat/n8n-request-persistence`)
 
