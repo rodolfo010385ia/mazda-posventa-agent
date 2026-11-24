@@ -1,0 +1,82 @@
+"""Pruebas deterministas para scripts/e2e_infra.py (sin modificar el entorno real)."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.e2e_infra import (
+    is_placeholder,
+    parse_env_file,
+    render_env_from_template,
+    validate_preflight_env,
+)
+
+
+class TestE2EInfra(unittest.TestCase):
+    def test_render_env_from_template_replaces_placeholders_and_preserves_custom_values(self) -> None:
+        template = (
+            "# Demo\n"
+            "SUPABASE_URL=http://127.0.0.1:54321\n"
+            "SUPABASE_ANON_KEY=REEMPLAZAR_CON_ANON_KEY_LOCAL\n"
+            "API_INTERNAL_TOKEN=REEMPLAZAR_CON_TOKEN_INTERNO_ALEATORIO\n"
+            "SLACK_TEAM_ID=T00000000\n"
+        )
+        existing = {
+            "SUPABASE_ANON_KEY": "REEMPLAZAR_CON_ANON_KEY_LOCAL",
+            "API_INTERNAL_TOKEN": "mi-token-ya-configurado-123456",
+        }
+        rendered = render_env_from_template(
+            template,
+            existing,
+            {
+                "SUPABASE_ANON_KEY": "anon-real-local",
+                "API_INTERNAL_TOKEN": "otro-token-que-no-debe-sobrescribir",
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(rendered, encoding="utf-8")
+            parsed = parse_env_file(env_file)
+
+        self.assertEqual(parsed["SUPABASE_ANON_KEY"], "anon-real-local")
+        self.assertEqual(parsed["API_INTERNAL_TOKEN"], "mi-token-ya-configurado-123456")
+        self.assertTrue(is_placeholder(parsed["SLACK_TEAM_ID"]))
+
+    def test_validate_preflight_env_enforces_https_in_prod_and_rejects_placeholders(self) -> None:
+        bad_prod = {
+            "SUPABASE_URL": "http://127.0.0.1:54321",
+            "SUPABASE_ANON_KEY": "anon-ok",
+            "SUPABASE_SERVICE_ROLE_KEY": "REEMPLAZAR_SECRET",
+            "API_INTERNAL_TOKEN": "token-ok-1234567890",
+            "API_BASE_URL": "https://api.internal",
+        }
+        errors = validate_preflight_env(bad_prod, "prod")
+        self.assertTrue(any("SUPABASE_SERVICE_ROLE_KEY" in e for e in errors))
+        self.assertTrue(any("https://" in e for e in errors))
+
+    def test_validate_preflight_env_accepts_valid_local_and_channels(self) -> None:
+        valid = {
+            "SUPABASE_URL": "http://127.0.0.1:54321",
+            "SUPABASE_ANON_KEY": "anon-local",
+            "SUPABASE_SERVICE_ROLE_KEY": "srv-local",
+            "API_INTERNAL_TOKEN": "internal-local-123456",
+            "API_BASE_URL": "http://127.0.0.1:8000",
+            "SLACK_SIGNING_SECRET": "signing-local",
+            "SLACK_BOT_TOKEN": "bot-local",
+            "SLACK_TEAM_ID": "T12345678",
+            "SLACK_APPROVAL_CHANNEL_ID": "C12345678",
+            "SLACK_ADVISOR_MAPPING": '{"U123":"00000000-0000-4000-8000-000000000001"}',
+            "TELEGRAM_BOT_TOKEN": "tg-token-local",
+            "N8N_PUBLIC_WEBHOOK_BASE": "https://tunnel.example.com",
+            "TELEGRAM_WEBHOOK_SECRET_TOKEN": "secreto_sintetico_123456",
+        }
+        self.assertEqual(
+            validate_preflight_env(valid, "local", require_slack=True, require_telegram=True),
+            [],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
