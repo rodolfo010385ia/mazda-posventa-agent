@@ -10,6 +10,7 @@
 - Pruebas automatizadas locales: Python con biblioteca estándar (`unittest`) sin dependencias externas para garantizar reproducibilidad en macOS Intel.
 - **Estrategia de mejora V1 → V2:** el diseño/versionado de V2 incorpora guardia previa anti-prompt-injection, detección determinista de datos faltantes de vehículo, delimitadores `<user_input>`, reintentos HTTP (`maxTries: 2`) y registro sanitizado previsto en `error_logs`. Estas capacidades no equivalen a una ejecución real de V2: los reintentos HTTP, la conexión a Gemini/Supabase y la escritura de registros aún no se han probado de extremo a extremo en n8n.
 - Repositorio y control de versiones: GitHub (`feat/n8n-assistant-core`, sin commits directos a `main`).
+- **Modelo unificado de disponibilidad por sucursal (`docs/arquitectura/modelo-disponibilidad-sucursal.md`):** se extiende el esquema inicial (`001`–`004`) de forma aditiva con `services`, `dealer_services`, `dealer_calendar_exceptions`, `slot_holds`, la vista `v_branch_availability` (`security_invoker = true`) y funciones transaccionales (`create_slot_hold`, `release_slot_hold`, `expire_stale_slot_holds`, `confirm_appointment_from_slot`) con bloqueo `FOR UPDATE` y restricción `(reserved_count + held_count) <= capacity`, para que portal web, Telegram y la futura API REST `/api/v1/` compartan una única fuente de verdad. Validado localmente con `pgTAP` (`74/74`); sin cambios en Supabase remoto.
 
 ## Criterios
 - El agente no puede aprobar sus propias acciones ni modificar estados críticos sin autorización humana verificada.

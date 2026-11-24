@@ -10,8 +10,8 @@
 - Entorno del usuario: macOS Intel (x86_64).
 - IDE/agente de desarrollo: Google Antigravity.
 - Tutoría y revisión: ChatGPT.
-- Última actualización: 2026-11-22.
-- Rama de trabajo actual: `feat/supabase-n8n-readonly-integration`.
+- Última actualización: 2026-11-23.
+- Rama de trabajo actual: `feature/branch-availability-model` (basada en `main`).
 
 ## Fase actual
 
@@ -35,8 +35,8 @@ Se cuenta con diseño funcional, modelo de datos, migraciones `001`–`004` apli
 
 Resultados comprobados:
 
-- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto (sin modificaciones remotas en esta iteración).
-- Suite pgTAP local: 48/48 aserciones aprobadas.
+- Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto (sin modificaciones remotas en esta iteración). Migraciones aditivas `20261123000500_branch_availability_model.sql` y `20261123000600_branch_availability_rls_and_grants.sql` + seed `supabase/seed/03-servicios-excepciones-disponibilidad-sinteticos.sql` implementados y validados **únicamente en Supabase local** (TAREA 8.7.44).
+- Suite pgTAP local: **74/74 aserciones aprobadas** (`rls_advisor_isolation.test.sql`: 48/48; `branch_availability_model.test.sql`: 26/26).
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
 - Suite local Python (`python/test_assistant_core.py`): **13/13 PASS** (`TC-01` a `TC-10` + 3 validaciones técnicas de workflows, contratos, prompts y ausencia de secretos). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales. Reportes en `evidence/qa/n8n-local-test-report.md` y `evidence/qa/n8n-local-test-report.json`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
@@ -235,11 +235,26 @@ La lista de migraciones de Supabase confirmó la sincronía de las migraciones `
 
 ## Siguiente tarea
 
-Revisar la incorporación de `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` en `feat/n8n-assistant-core`, autorizar publicación remota/PR si corresponde y, en una fase posterior autorizada, sustituir los simuladores DEV por integración real con Supabase (idempotencia, catálogo, disponibilidad y `error_logs`), Gemini (con credenciales manuales y reintentos HTTP reales) y notificación real a asesores.
+Revisar la rama `feature/branch-availability-model` (TAREA 8.7.44) y, cuando el usuario lo autorice, continuar con la implementación de la futura API REST `/api/v1/` (FastAPI) sobre el modelo unificado de disponibilidad y decidir la integración o sincronización con el resto de ramas activas.
 
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-23 — Modelo de datos para disponibilidad por sucursal (`feature/branch-availability-model`, TAREA 8.7.44)
+
+- **Qué cambió:**
+  - Se crearon las migraciones aditivas `supabase/migrations/20261123000500_branch_availability_model.sql` y `supabase/migrations/20261123000600_branch_availability_rls_and_grants.sql` (sin modificar `001`–`004` ni ejecutar migraciones en Supabase remoto).
+  - Se amplió `dealers` (ubicación/contacto sintético opcional), `availability_slots` (`service_id`, `held_count`, `chk_availability_slots_capacity_total`, índice único `(id, dealer_id)`) y `appointments` (`dealer_id`, `service_id`, `hold_id`, FK compuesta e índice único `uq_appointments_one_per_hold`).
+  - Se agregaron las tablas `services`, `dealer_services`, `dealer_calendar_exceptions`, `slot_holds`, la vista unificada `v_branch_availability` (`security_invoker = true`) y las funciones transaccionales `create_slot_hold`, `release_slot_hold`, `expire_stale_slot_holds` y `confirm_appointment_from_slot` (`SECURITY DEFINER`, `SET search_path = ''`, ejecución limitada a `service_role`).
+  - Se agregó el dataset sintético `supabase/seed/03-servicios-excepciones-disponibilidad-sinteticos.sql`.
+  - Se documentó el modelo, diagrama ER y consumo previsto por `/api/v1/` en `docs/arquitectura/modelo-disponibilidad-sucursal.md`.
+- **Qué se probó y resultado real:**
+  - `npx supabase db reset` en entorno local: migraciones `001`–`006` y seeds `02`–`03` aplicados sin errores.
+  - `npx supabase test db` en entorno local: **74/74 aserciones aprobadas** (`branch_availability_model.test.sql`: 26/26; `rls_advisor_isolation.test.sql`: 48/48).
+- **Pendientes:**
+  - Implementación de la API REST `/api/v1/` (FastAPI) fuera del alcance de esta tarea.
+  - Aplicación remota, push y PR quedan pendientes de autorización explícita del usuario.
 
 ### 2026-11-21 — Incorporación de `Mazda Posventa Agent - Orchestrator DEV` saneado y pruebas controladas en n8n 2.47.5
 
