@@ -22,8 +22,9 @@
 - Workflow de notificación exportado sin credenciales y marcado `active: false`.
 - Verificación local real en Supabase temporal aislado CODEX (`mazda-posventa-codex-v27`, puertos `57321/57322`): reset con seed sintético, `312/312` pgTAP, `38/38` `pytest tests/api/` y harness V2.7 `14/14` concurrencia; `0` residuos del harness. Suite unittest: `52/52 OK`.
 - Pruebas Slack/worker son unitarias con mocks; no se conectó Slack, no se activó n8n y no se ejecutó la confirmación del worker como integración E2E. No hubo acceso a Supabase remoto.
+- Atención de hallazgo P1 de auditoría independiente (2026-11-24): `api/routers/slack.py` convierte errores 4xx de `process_advisor_decision` en respuestas HTTP 200 con mensaje efímero o actualización del modal, sin exponer detalles internos; mantiene 5xx como errores HTTP reintentables. La prueba unitaria cubre 409/410 lanzados por `SupabaseAPIError`, en ambos tipos de interacción. Verificación ejecutada: `.venv` del proyecto no existe en este worktree; con `/private/tmp/mazda-posventa-slack-venv/bin/python -m pytest -p no:cacheprovider -q tests/api/test_slack_human_approval.py tests/api/test_booking_outbox_worker.py`: **22 passed**, 1 advertencia de deprecación Starlette/httpx. No se probó PostgREST real ni Slack real.
 - El intento de resetear el stack compartido `mazda-posventa-agent` fue rechazado por revisión automática; no se ejecutó. Todas las pruebas transaccionales se corrieron en el stack aislado propio.
-- Siguiente paso: revisión del diff, resolver observaciones y autorizar por separado cualquier configuración de Slack/n8n o integración en vivo.
+- Siguiente paso: volver a auditar el commit de atención del P1; después, autorizar por separado cualquier configuración de Slack/n8n o integración en vivo.
 
 **Fase 4 — Orquestación e IA con n8n + Gemini (núcleo DEV probado en simulación; conectividad autenticada de solo lectura n8n local–Supabase remoto por HTTPS comprobada; modelo temporal persona–vehículo implementado y validado localmente; integraciones de escritura remotas y Gemini reales pendientes).**
 

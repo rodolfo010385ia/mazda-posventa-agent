@@ -188,7 +188,50 @@ def test_expired_request_is_rejected_by_database_result(monkeypatch):
     gateway = FakeGateway(result={"ok": False, "http_status": 410, "outcome": "expired"})
     client = _client(monkeypatch, gateway=gateway)
     try:
-        assert _post(client, _action_payload()).status_code == 410
+        response = _post(client, _action_payload())
+        assert response.status_code == 200
+        assert response.json()["response_type"] == "ephemeral"
+        assert "venció" in response.json()["text"]
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    "error,expected_text",
+    [
+        (SupabaseAPIError(409, "STATE_CONFLICT", "detalle interno"), "ya fue procesada"),
+        (SupabaseAPIError(410, "APPROVAL_EXPIRED", "detalle interno"), "venció"),
+    ],
+)
+def test_database_decision_errors_are_acknowledged_as_slack_ephemeral_responses(monkeypatch, error, expected_text):
+    gateway = FakeGateway(error=error)
+    client = _client(monkeypatch, gateway=gateway)
+    try:
+        response = _post(client, _action_payload())
+        assert response.status_code == 200
+        assert response.json()["response_type"] == "ephemeral"
+        assert expected_text in response.json()["text"]
+        assert "detalle interno" not in response.text
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    "error,expected_text",
+    [
+        (SupabaseAPIError(409, "STATE_CONFLICT", "detalle interno"), "ya fue procesada"),
+        (SupabaseAPIError(410, "APPROVAL_EXPIRED", "detalle interno"), "venció"),
+    ],
+)
+def test_database_decision_errors_update_rejection_modal_without_http_error(monkeypatch, error, expected_text):
+    gateway = FakeGateway(error=error)
+    client = _client(monkeypatch, gateway=gateway)
+    try:
+        response = _post(client, _modal_payload())
+        assert response.status_code == 200
+        assert response.json()["response_action"] == "update"
+        assert expected_text in response.json()["view"]["blocks"][0]["text"]["text"]
+        assert "detalle interno" not in response.text
     finally:
         client.close()
 

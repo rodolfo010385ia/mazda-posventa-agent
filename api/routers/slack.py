@@ -136,12 +136,42 @@ async def _process_decision(
     }
     if observations:
         payload["observations"] = observations
-    result = await gateway.rpc("process_advisor_decision", {"p_payload": payload})
+    try:
+        result = await gateway.rpc("process_advisor_decision", {"p_payload": payload})
+    except SupabaseAPIError as exc:
+        if exc.status_code >= 500:
+            raise
+        return _decision_error_result(exc)
     if not isinstance(result, dict):
         raise SupabaseAPIError(502, "APPROVAL_BAD_RESPONSE", "La autorización devolvió una respuesta no válida.")
     if result.get("outcome") == "expired":
-        raise SupabaseAPIError(410, "APPROVAL_EXPIRED", "La solicitud superó la vigencia de aprobación de 30 minutos.")
+        return _decision_error_result(
+            SupabaseAPIError(410, "APPROVAL_EXPIRED", "La solicitud superó la vigencia de aprobación de 30 minutos.")
+        )
     return result
+
+
+def _decision_error_result(exc: SupabaseAPIError) -> dict[str, Any]:
+    """Convierte errores de negocio 4xx en resultados que Slack pueda confirmar con HTTP 200."""
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    error_code = str(detail.get("error_code") or "DECISION_REJECTED")
+    if exc.status_code == 410 or error_code in {"APPROVAL_EXPIRED", "REQUEST_EXPIRED"}:
+        message = "La solicitud venció y ya no puede aprobarse ni rechazarse."
+        outcome = "expired"
+    elif exc.status_code == 409:
+        message = "La solicitud ya fue procesada o cambió de estado. Actualiza la solicitud antes de volver a intentarlo."
+        outcome = "conflict"
+    elif exc.status_code == 404:
+        message = "La solicitud ya no está disponible para tomar una decisión."
+        outcome = "not_found"
+    else:
+        message = "No fue posible registrar la decisión porque la solicitud o la autorización no son válidas."
+        outcome = "rejected"
+    return {
+        "ok": False,
+        "outcome": outcome,
+        "error": {"code": error_code, "message_es": message},
+    }
 
 
 @router.post("/interactions", include_in_schema=False)
