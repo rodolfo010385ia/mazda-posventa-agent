@@ -38,7 +38,7 @@ Resultados comprobados:
 
 - Migraciones `001`–`004` sincronizadas entre el repositorio y Supabase remoto; migraciones aditivas `005`–`012` y contrato V2.7 (`013`–`016`, `approval-v2.7-baseline` `14c7883`) consolidadas y validadas **únicamente en Supabase local** (sin cambios en Supabase remoto).
 - Suite pgTAP local consolidada: **312/312 aserciones aprobadas** en 8 archivos (`approval_confirmation_v2`, `branch_availability_model`, `create_service_request_rpc`, `notification_events_rpc`, `process_advisor_decision_rpc`, `rls_advisor_isolation`, `vehicle_customer_relationships`, `vehicle_relationships_hardening`).
-- Suite API FastAPI + Chatbot + Telegram (`pytest -v tests/api/`): **23/23 PASS** sobre Supabase local V2.7 (`001`–`016`); suite `unittest` Python (`python/test_*.py`): **53/53 OK** (incluye `12/12` del proxy local y `7/7` del orquestador CLI Codex–Antigravity); harness de concurrencia V2.7: **14/14 bloques PASS**.
+- Suite API FastAPI + Chatbot + Telegram (`pytest -v tests/api/`): **23/23 PASS** sobre Supabase local V2.7 (`001`–`016`); suite `unittest` Python (`python/test_*.py`): **54/54 OK** (incluye `13/13` del proxy local y `7/7` del orquestador CLI Codex–Antigravity); harness de concurrencia V2.7: **14/14 bloques PASS**.
 - Suite QA remota: 15 PASS, 0 FAIL y 3 BLOCKED.
 - Suite local Python (`python/test_assistant_core.py` y `python/test_vehicle_relationships.py`): **26/26 PASS** (`13/13` de `TC-01` a `TC-10` + validaciones técnicas, y `13/13` del modelo temporal persona–vehículo, endurecimiento `M-01`/`M-02`/`L-02` e historial permanente). Son pruebas deterministas en memoria; no representan escrituras ni reservas reales en Supabase remoto. Reportes en `evidence/qa/n8n-local-test-report.md`, `evidence/qa/n8n-local-test-report.json`, `evidence/qa/vehicle-relationships-test-report.md`, `evidence/qa/vehicle-relationships-test-report.json` y `evidence/qa/vehicle-relationships-hardening-report.md`.
 - Pruebas controladas en simulación DEV dentro de n8n 2.47.5 (`n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json`, borrador inactivo `active: false`): **13/13 corridas PASS en modo `manual`** (`executionId` `61`–`73`, cubriendo `TC-01` a `TC-08b`, `TC-07a` repetido y `TC-07c` *"El vehículo tarda en frenar"*), con 0 llamadas HTTP externas y 0 credenciales.
@@ -242,6 +242,17 @@ Esperar a que Codex concluya la implementación de Slack y worker outbox en `fea
 ## Registro de actividad
 
 > Las entradas históricas conservan el estado reportado en el momento de cada actividad. Si alguna afirmación histórica difiere del estado actual, prevalece la información de las secciones superiores.
+
+### 2026-11-24 — Alineación del Panel Web del Asesor y proxy local con FastAPI V2.7 (`feature/v27-api-chatbot-telegram`)
+
+- **Qué cambió:**
+  - `scripts/dev_panel_server.py`: se agregó `POST /api/v1/approvals/decision` en la lista blanca local reenviando `Authorization: Bearer <jwt>` hacia FastAPI (`/api/v1/approvals/decision`), conservando `/api/v1/approval` por compatibilidad.
+  - `frontend/js/config.js`, `frontend/js/api.js`, `frontend/js/validators.js`, `frontend/js/ui.js` y `frontend/js/main.js`: acción canónica `authorize` sobre el apartado activo (`authorized_for_booking`), lectura de `slot_holds` activos y `held_count` en `availability_slots`, y manejo de errores JSON de FastAPI.
+  - `python/test_dev_panel_server.py`: nueva prueba `test_13_forwards_advisor_decision_to_fastapi_with_jwt` (`401` sin JWT y reenvío con `Authorization`).
+- **Qué se probó y resultado real:**
+  - `node --check` sobre `frontend/js/*.js`: **PASS**.
+  - `.venv/bin/python -m unittest discover -s python -p "test_*.py" -v`: **54/54 OK**.
+  - `.venv/bin/python -m pytest -v tests/api/`: **23/23 PASSED**.
 
 ### 2026-11-24 — Alineación del adaptador multicanal / Telegram con FastAPI V2.7 (`feature/v27-api-chatbot-telegram`)
 
