@@ -50,9 +50,11 @@ def test_01_multichannel_adapter_json_v27_sanitized_and_wired():
 
     nodes_by_name = {n["name"]: n for n in data["nodes"]}
     assert "credentials" not in json.dumps(data)
+    assert "Telegram Trigger" not in nodes_by_name
     for required in (
         "Webhook Telegram Adapter DEV",
-        "Telegram Trigger",
+        "Validar Secret Token Telegram",
+        "If Telegram Autenticado",
         "Consultar Disponibilidad FastAPI",
         "Llamar FastAPI Draft V2.7",
         "Llamar FastAPI Hold V2.7",

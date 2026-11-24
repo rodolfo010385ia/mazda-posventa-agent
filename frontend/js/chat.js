@@ -467,6 +467,7 @@ function buildPayload(messageText, existingMessageId = null) {
     payload.existing_hold = {
       hold_id: state.activeHold.hold_id,
       hold_token: state.activeHold.hold_token,
+      request_id: state.activeHold.request_id || state.lastRequestId || null,
       slot_id: state.activeHold.slot_id || (state.selectedSlot ? state.selectedSlot.slot_id : null),
       expires_at: state.activeHold.expires_at || null,
     };

@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
 
 DEFAULT_ADAPTER_PATH = "/webhook/v1/mazda-posventa/telegram-adapter"
+SECRET_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,256}$")
 
 
 def build_webhook_params(base_url: str, path: str, secret_token: str) -> dict[str, str]:
@@ -23,8 +25,8 @@ def build_webhook_params(base_url: str, path: str, secret_token: str) -> dict[st
     clean_secret = secret_token.strip()
     if not clean_base.startswith("https://"):
         raise ValueError("N8N_PUBLIC_WEBHOOK_BASE debe iniciar con https://.")
-    if len(clean_secret) < 16:
-        raise ValueError("TELEGRAM_WEBHOOK_SECRET_TOKEN debe tener al menos 16 caracteres.")
+    if not SECRET_TOKEN_PATTERN.fullmatch(clean_secret):
+        raise ValueError("TELEGRAM_WEBHOOK_SECRET_TOKEN debe tener entre 16 y 256 caracteres [A-Za-z0-9_-].")
     return {
         "url": f"{clean_base}{clean_path}",
         "secret_token": clean_secret,

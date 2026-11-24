@@ -33,6 +33,10 @@ class TestV27AuditFixes(unittest.TestCase):
             build_webhook_params("http://inseguro.local", "/webhook/tg", "token_muy_largo_123456")
         with self.assertRaises(ValueError):
             build_webhook_params("https://demo.example", "/webhook/tg", "corto")
+        with self.assertRaises(ValueError):
+            build_webhook_params("https://demo.example", "/webhook/tg", "token con espacios no valido!")
+        with self.assertRaises(ValueError):
+            build_webhook_params("https://demo.example", "/webhook/tg", "a" * 257)
 
         params = build_webhook_params("https://demo.example/", "/webhook/v1/mazda-posventa/telegram-adapter", "secreto_sintetico_123456")
         self.assertEqual(params["url"], "https://demo.example/webhook/v1/mazda-posventa/telegram-adapter")
@@ -94,11 +98,19 @@ if (unauth._telegram_authorized !== false) throw new Error('Debió rechazar head
 const authOk = runNode(authCode, { headers: { 'X-Telegram-Bot-Api-Secret-Token': 'secreto_sintetico_123456' }, body: { update_id: 1 } }, { TELEGRAM_WEBHOOK_SECRET_TOKEN: 'secreto_sintetico_123456' });
 if (authOk._telegram_authorized !== true) throw new Error('Debió aceptar secret_token válido');
 
-// 2. Flujo conversacional real en Telegram: sin consentimiento -> ACEPTO -> datos completos
+// 2. Flujo conversacional real en Telegram: rechazar grupo, aislar por remitente y pedir ACEPTO en privado
 const tgStatic = {};
+const tgGroup = runNode(normCode, {
+  _from_telegram_webhook: true,
+  body: { update_id: 9, message: { message_id: 9, date: 1699999990, chat: { id: -1001, type: 'group' }, from: { id: 999, first_name: 'Ana' }, text: 'ACEPTO' } },
+}, {}, tgStatic);
+if (!tgGroup.skip_orchestrator || tgGroup.skip_response.body.outcome !== 'private_chat_required' || tgGroup.can_persist) {
+  throw new Error('Debió rechazar chats grupales en Telegram');
+}
+
 const tgMsg1 = runNode(normCode, {
   _from_telegram_webhook: true,
-  body: { update_id: 10, message: { message_id: 10, date: 1700000000, chat: { id: 999 }, from: { id: 999, first_name: 'Ana' }, text: 'Hola quiero cita' } },
+  body: { update_id: 10, message: { message_id: 10, date: 1700000000, chat: { id: 999, type: 'private' }, from: { id: 999, first_name: 'Ana' }, text: 'Hola quiero cita' } },
 }, {}, tgStatic);
 if (!tgMsg1.skip_orchestrator || tgMsg1.skip_response.body.outcome !== 'privacy_consent_required' || tgMsg1.can_persist) {
   throw new Error('Debió pedir consentimiento explícito');
@@ -106,21 +118,43 @@ if (!tgMsg1.skip_orchestrator || tgMsg1.skip_response.body.outcome !== 'privacy_
 
 const tgMsg2 = runNode(normCode, {
   _from_telegram_webhook: true,
-  body: { update_id: 11, message: { message_id: 11, date: 1700000010, chat: { id: 999 }, from: { id: 999, first_name: 'Ana' }, text: 'ACEPTO' } },
+  body: { update_id: 11, message: { message_id: 11, date: 1700000010, chat: { id: 999, type: 'private' }, from: { id: 999, first_name: 'Ana' }, text: 'ACEPTO' } },
 }, {}, tgStatic);
 if (!tgMsg2.skip_orchestrator || tgMsg2.can_persist || !tgMsg2.customer_obj.privacy_notice_accepted) {
   throw new Error('Debió registrar consentimiento y pedir teléfono/vehículo');
 }
 
+const tgOtherUser = runNode(normCode, {
+  _from_telegram_webhook: true,
+  body: { update_id: 110, message: { message_id: 110, date: 1700000015, chat: { id: 999, type: 'private' }, from: { id: 888, first_name: 'Beto' }, text: 'Mi teléfono es 5599998888 Mazda 3' } },
+}, {}, tgStatic);
+if (!tgOtherUser.skip_orchestrator || tgOtherUser.skip_response.body.outcome !== 'privacy_consent_required' || tgOtherUser.can_persist) {
+  throw new Error('El consentimiento no debe compartirse entre remitentes distintos');
+}
+
 const tgMsg3 = runNode(normCode, {
   _from_telegram_webhook: true,
-  body: { update_id: 12, message: { message_id: 12, date: 1700000020, chat: { id: 999 }, from: { id: 999, first_name: 'Ana' }, text: 'Mi teléfono es 5512345678 y tengo un Mazda 3 2022 con ruido al frenar' } },
+  body: { update_id: 12, message: { message_id: 12, date: 1700000020, chat: { id: 999, type: 'private' }, from: { id: 999, first_name: 'Ana' }, text: 'Mi teléfono es 5512345678 y tengo un Mazda 3 2022 con ruido al frenar' } },
 }, {}, tgStatic);
 if (tgMsg3.skip_orchestrator || !tgMsg3.can_persist || tgMsg3.customer_obj.phone !== '+525512345678' || tgMsg3.vehicle_obj.model !== 'MAZDA 3') {
   throw new Error('Debió habilitar persistencia con datos capturados en Telegram');
 }
 
-// 3. Flujo Web con existing_request_id y existing_hold no duplica borrador ni hold
+// 3. Flujo Web con existing_request_id y existing_hold no duplica borrador ni hold, y descarta holds de otra solicitud
+const webMismatchedHold = runNode(normCode, {
+  body: {
+    session_id: 'web_1',
+    message_id: 'm_0',
+    message_text: 'Consulta',
+    dealer_code: 'SYN-064',
+    existing_request_id: '11111111-1111-4111-8111-111111111111',
+    existing_hold: { hold_id: '22222222-2222-4222-8222-222222222222', hold_token: 'hold_otro', request_id: '99999999-9999-4999-8999-999999999999' },
+    customer: { first_name: 'Luis', phone: '+525511112222', privacy_notice_accepted: true },
+    vehicle: { model: 'CX-5' },
+  },
+}, {}, {});
+if (webMismatchedHold.existing_hold !== null) throw new Error('Debió descartar existing_hold que no corresponde a existing_request_id');
+
 const webNorm = runNode(normCode, {
   body: {
     session_id: 'web_1',
@@ -129,7 +163,7 @@ const webNorm = runNode(normCode, {
     dealer_code: 'SYN-064',
     existing_request_id: '11111111-1111-4111-8111-111111111111',
     existing_request_number: 'REQ-SYN-001',
-    existing_hold: { hold_id: '22222222-2222-4222-8222-222222222222', hold_token: 'hold_web_1', expires_at: '2026-11-24T19:00:00Z' },
+    existing_hold: { hold_id: '22222222-2222-4222-8222-222222222222', hold_token: 'hold_web_1', request_id: '11111111-1111-4111-8111-111111111111', expires_at: '2026-11-24T19:00:00Z' },
     customer: { first_name: 'Luis', phone: '+525511112222', privacy_notice_accepted: true },
     vehicle: { model: 'CX-5' },
   },
