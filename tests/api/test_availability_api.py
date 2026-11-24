@@ -720,3 +720,35 @@ def test_15_concurrency_last_available_slot(env_ctx):
         assert sorted(statuses) == [201, 409]
     finally:
         cleanup_v27_test_entities(env_ctx["sb"], [req_c1, req_c2], [])
+
+
+def test_16_rejects_service_api_key_advisor_impersonation(env_ctx):
+    client = env_ctx["client"]
+    spoofed_actor_id = str(uuid.uuid4())
+    r_service = client.post(
+        "/api/v1/approvals/decision",
+        headers={"X-API-Key": INTERNAL_TOKEN},
+        json={
+            "request_id": env_ctx["req_064_a"],
+            "action": "authorize",
+            "idempotency_key": f"idem-impersonate-{uuid.uuid4().hex[:8]}",
+            "actor_user_id": spoofed_actor_id,
+            "observations": "Intento de suplantación mediante X-API-Key",
+        },
+    )
+    assert r_service.status_code == 403
+    assert r_service.json()["error_code"] == "ADVISOR_AUTH_REQUIRED"
+
+    r_mismatch = client.post(
+        "/api/v1/approvals/decision",
+        headers={"Authorization": f"Bearer {env_ctx['jwt_064']}"},
+        json={
+            "request_id": env_ctx["req_064_a"],
+            "action": "authorize",
+            "idempotency_key": f"idem-mismatch-{uuid.uuid4().hex[:8]}",
+            "actor_user_id": spoofed_actor_id,
+            "observations": "Intento de suplantación con JWT de otro asesor",
+        },
+    )
+    assert r_mismatch.status_code == 403
+    assert r_mismatch.json()["error_code"] == "ACTOR_MISMATCH"

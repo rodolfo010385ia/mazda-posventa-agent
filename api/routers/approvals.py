@@ -31,24 +31,22 @@ async def submit_advisor_decision(
     if not sr_rows:
         raise SupabaseAPIError(status.HTTP_404_NOT_FOUND, "RESOURCE_NOT_FOUND", "La solicitud de servicio no existe.")
 
+    if actor.actor_type != "advisor" or actor.user_id is None:
+        raise SupabaseAPIError(
+            status.HTTP_403_FORBIDDEN,
+            "ADVISOR_AUTH_REQUIRED",
+            "Las decisiones humanas requieren sesión autenticada de asesor (JWT) o canal Slack verificado; X-API-Key no puede actuar en nombre de un asesor.",
+        )
+
     enforce_dealer_isolation(actor, UUID(str(sr_rows[0]["dealer_id"])))
 
-    if actor.actor_type == "advisor":
-        if body.actor_user_id is not None and body.actor_user_id != actor.user_id:
-            raise SupabaseAPIError(
-                status.HTTP_403_FORBIDDEN,
-                "ACTOR_MISMATCH",
-                "No puede suplantar el actor_user_id de otro asesor.",
-            )
-        effective_actor_id = str(actor.user_id)
-    else:
-        if body.actor_user_id is None:
-            raise SupabaseAPIError(
-                422,
-                "VALIDATION_ERROR",
-                "actor_user_id es obligatorio cuando se registra una decisión mediante X-API-Key.",
-            )
-        effective_actor_id = str(body.actor_user_id)
+    if body.actor_user_id is not None and body.actor_user_id != actor.user_id:
+        raise SupabaseAPIError(
+            status.HTTP_403_FORBIDDEN,
+            "ACTOR_MISMATCH",
+            "No puede suplantar el actor_user_id de otro asesor.",
+        )
+    effective_actor_id = str(actor.user_id)
 
     rpc_payload: dict[str, Any] = {
         "request_id": str(body.request_id),
