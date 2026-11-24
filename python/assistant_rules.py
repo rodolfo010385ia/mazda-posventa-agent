@@ -11,6 +11,9 @@ import re
 from typing import Any
 
 ALLOWED_CHANNELS = {"web", "telegram"}
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PHONE_RE = re.compile(r"^[0-9+\-\s]{7,20}$")
 ALLOWED_INTENTS = {
     "preventive_maintenance",
     "corrective_triage",
@@ -98,12 +101,23 @@ def validate_assistant_request(payload: Any) -> list[str]:
     customer = payload.get("customer")
     if not isinstance(customer, dict) or not isinstance(customer.get("first_name"), str) or not customer["first_name"].strip():
         errors.append("customer.first_name obligatorio.")
+    else:
+        if "email" in customer and customer["email"] is not None:
+            if not isinstance(customer["email"], str) or len(customer["email"]) > 120 or not EMAIL_RE.match(customer["email"]):
+                errors.append("customer.email inválido.")
+        if "phone" in customer and customer["phone"] is not None:
+            if not isinstance(customer["phone"], str) or not PHONE_RE.match(customer["phone"]):
+                errors.append("customer.phone inválido.")
 
     vehicle = payload.get("vehicle")
     if vehicle is not None:
         if not isinstance(vehicle, dict):
             errors.append("vehicle debe ser un objeto.")
         else:
+            if "vehicle_id" in vehicle and (
+                not isinstance(vehicle["vehicle_id"], str) or not UUID_RE.match(vehicle["vehicle_id"].strip())
+            ):
+                errors.append("vehicle.vehicle_id debe ser un UUID válido.")
             if "make" in vehicle and vehicle["make"] != "Mazda":
                 errors.append("vehicle.make debe ser Mazda.")
             if "model_year" in vehicle and (
@@ -118,6 +132,34 @@ def validate_assistant_request(payload: Any) -> list[str]:
                 or vehicle["odometer_km"] < 0
             ):
                 errors.append("vehicle.odometer_km debe ser entero >= 0.")
+
+    brought_by = payload.get("vehicle_brought_by")
+    if brought_by is not None:
+        if not isinstance(brought_by, dict):
+            errors.append("vehicle_brought_by debe ser un objeto.")
+        else:
+            allowed_keys = {"same_as_customer", "customer_id", "first_name", "last_name", "email", "phone"}
+            extra = set(brought_by.keys()) - allowed_keys
+            if extra:
+                errors.append(f"vehicle_brought_by contiene campos no permitidos: {', '.join(sorted(extra))}.")
+            same_as = brought_by.get("same_as_customer", False)
+            if not isinstance(same_as, bool):
+                errors.append("vehicle_brought_by.same_as_customer debe ser booleano.")
+            cid_val = brought_by.get("customer_id")
+            if cid_val is not None and (not isinstance(cid_val, str) or not UUID_RE.match(cid_val.strip())):
+                errors.append("vehicle_brought_by.customer_id debe ser un UUID válido.")
+            email_val = brought_by.get("email")
+            if email_val is not None and (
+                not isinstance(email_val, str) or len(email_val) > 120 or not EMAIL_RE.match(email_val)
+            ):
+                errors.append("vehicle_brought_by.email inválido.")
+            phone_val = brought_by.get("phone")
+            if phone_val is not None and (not isinstance(phone_val, str) or not PHONE_RE.match(phone_val)):
+                errors.append("vehicle_brought_by.phone inválido.")
+            has_cid = isinstance(cid_val, str) and bool(UUID_RE.match(cid_val.strip()))
+            has_name = isinstance(brought_by.get("first_name"), str) and bool(brought_by["first_name"].strip())
+            if not same_as and not has_cid and not has_name:
+                errors.append("vehicle_brought_by requiere same_as_customer=true, customer_id o first_name.")
 
     return errors
 

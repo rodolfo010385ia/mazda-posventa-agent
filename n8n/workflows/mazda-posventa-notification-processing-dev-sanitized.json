@@ -1,0 +1,542 @@
+{
+  "name": "Mazda Posventa - Notification Processing DEV",
+  "active": false,
+  "nodes": [
+    {
+      "id": "72ebeeb9-a065-461b-a8c2-00f037a1a11a",
+      "name": "Manual Trigger DEV",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        480
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c05bc247-6c22-43ec-b181-487c8940b839",
+      "name": "Set Run Parameters",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        480
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json || {};\nconst mode = raw.mode === 'reconcile' ? 'reconcile' : 'process';\nconst rawLimit = Number(raw.batch_limit ?? 10);\nconst batch_limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 20) : 10;\nconst rawTtl = Number(raw.ttl_seconds ?? 120);\nconst ttl_seconds = Number.isFinite(rawTtl) ? Math.min(Math.max(Math.trunc(rawTtl), 10), 900) : 120;\nconst notification_id = (typeof raw.notification_id === 'string' && raw.notification_id.trim().length > 0) ? raw.notification_id.trim() : null;\nconst template_version = (typeof raw.template_version === 'string' && raw.template_version.trim().length > 0) ? raw.template_version.trim() : 'confirm_v1';\nconst run_correlation_id = (typeof raw.run_correlation_id === 'string' && raw.run_correlation_id.trim().length >= 8) ? raw.run_correlation_id.trim() : ('notif_run_' + Date.now());\nreturn [{ json: { mode, batch_limit, ttl_seconds, notification_id, template_version, run_correlation_id } }];"
+      }
+    },
+    {
+      "id": "2ff035e2-fa4c-4111-9af6-db0c3de9e56d",
+      "name": "IF Reconcile Mode",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "reconcile",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "53be58f0-0675-4a29-9b12-3f988bf97d68",
+      "name": "RPC Reconcile Confirmed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supabase_kong_mazda-posventa-agent:8000/rest/v1/rpc/enqueue_confirmation_notification",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_payload: { mode: \"reconcile\", limit: 50, template_version: $json.template_version } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "9c153afd-488a-4d64-87e0-d87648e59077",
+      "name": "Build Batch Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const params = $('Set Run Parameters').first().json;\nif (params.mode === 'reconcile') {\n  return [];\n}\nconst count = params.notification_id ? 1 : params.batch_limit;\nconst items = [];\nfor (let i = 0; i < count; i++) {\n  items.push({\n    json: {\n      slot_index: i + 1,\n      ttl_seconds: params.ttl_seconds,\n      notification_id: params.notification_id,\n      run_correlation_id: params.run_correlation_id\n    }\n  });\n}\nreturn items;"
+      }
+    },
+    {
+      "id": "3c7a7f87-14af-4bc6-9ebe-a2da00eba419",
+      "name": "Build Sanitized Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "jsCode": "const params = $('Set Run Parameters').first().json;\nlet claimed = 0;\nlet sent = 0;\nlet retry_pending = 0;\nlet failed = 0;\nlet cancelled = 0;\nlet reconcile = null;\nconst outcomes = [];\n\nif (params.mode === 'reconcile') {\n  try {\n    const rec = $('RPC Reconcile Confirmed').first().json;\n    const rb = (rec && rec.body) ? rec.body : {};\n    reconcile = {\n      ok: Boolean(rb.ok),\n      reconciled_count: Number(rb.reconciled_count || 0),\n      skipped_count: Number(rb.skipped_count || 0)\n    };\n  } catch (_e) {\n    reconcile = { ok: false, error_code: 'RECONCILE_NOT_EXECUTED' };\n  }\n}\n\nlet recordItems = [];\ntry {\n  recordItems = $('RPC Record Result').all();\n} catch (_e) {\n  recordItems = [];\n}\n\nfor (const it of recordItems) {\n  const b = (it.json && it.json.body) ? it.json.body : {};\n  if (b.ok) {\n    claimed++;\n    if (b.status === 'sent') sent++;\n    else if (b.status === 'retry_pending') retry_pending++;\n    else if (b.status === 'failed') failed++;\n    else if (b.status === 'cancelled') cancelled++;\n    outcomes.push({\n      notification_id: b.notification_id,\n      status: b.status,\n      attempt_count: b.attempt_count\n    });\n  } else {\n    outcomes.push({\n      ok: false,\n      error_code: (b.error && b.error.code) || 'RECORD_RESULT_ERROR'\n    });\n  }\n}\n\nreturn [{\n  json: {\n    ok: true,\n    component: 'n8n_notification_processing_dev',\n    mode: params.mode,\n    run_correlation_id: params.run_correlation_id,\n    reconcile,\n    processed_count: outcomes.length,\n    sent,\n    retry_pending,\n    failed,\n    cancelled,\n    outcomes\n  }\n}];"
+      }
+    },
+    {
+      "id": "6122e5bf-4a99-48c4-ad9b-848480a19d1e",
+      "name": "RPC Claim Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        384
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supabase_kong_mazda-posventa-agent:8000/rest/v1/rpc/claim_notification_for_processing",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_payload: $json.notification_id ? { notification_id: $json.notification_id, ttl_seconds: $json.ttl_seconds } : { ttl_seconds: $json.ttl_seconds } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d93ae741-2ba0-4002-906e-dd62f3438fad",
+      "name": "IF Claimed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        384
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Boolean($json.body && $json.body.claimed === true) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "6d3d6208-e810-41f9-867a-b30a95b22f44",
+      "name": "Fetch Recipient In Memory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        384
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"http://supabase_kong_mazda-posventa-agent:8000/rest/v1/customers?id=eq.\" + String(($json.body.notification.recipient_reference || \"\").replace(\"cust_ref:\", \"\")) + \"&select=id,email,preferred_contact_channel,privacy_notice_accepted_at\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "0715df7e-29e1-4ff1-99db-2833447b16ea",
+      "name": "Validate & Render Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        384
+      ],
+      "parameters": {
+        "jsCode": "const claim = $('RPC Claim Notification').first().json.body.notification;\nconst rawCust = $input.first().json || {};\nconst rows = Array.isArray(rawCust.body) ? rawCust.body : [];\nconst cust = rows[0] || null;\nconst summary = claim.payload_summary || {};\n\nlet valid = true;\nlet cancel_code = null;\nlet cancel_message = null;\n\nif (!cust) {\n  valid = false;\n  cancel_code = 'CUSTOMER_NOT_FOUND';\n  cancel_message = 'Destinatario no encontrado.';\n} else if (!cust.privacy_notice_accepted_at) {\n  valid = false;\n  cancel_code = 'CONSENT_REQUIRED';\n  cancel_message = 'Consentimiento de privacidad ausente.';\n} else if (claim.channel !== 'email') {\n  valid = false;\n  cancel_code = 'INVALID_CHANNEL';\n  cancel_message = 'Canal no soportado en Workflow 03 v1.';\n} else if (cust.preferred_contact_channel && cust.preferred_contact_channel !== 'email') {\n  valid = false;\n  cancel_code = 'CHANNEL_NOT_AUTHORIZED';\n  cancel_message = 'Canal no coincide con preferencia del cliente.';\n} else if (typeof cust.email !== 'string' || !cust.email.trim()) {\n  valid = false;\n  cancel_code = 'INVALID_RECIPIENT';\n  cancel_message = 'Correo del destinatario vacío.';\n}\n\nconst subject = 'Confirmación de cita Mazda - ' + (summary.confirmation_code || claim.request_id);\nconst text = [\n  'Tu cita de servicio Mazda ha sido confirmada.',\n  'Solicitud: ' + (summary.request_number || 'N/D'),\n  'Código de confirmación: ' + (summary.confirmation_code || 'N/D'),\n  'Sucursal: ' + (summary.dealer_name || 'N/D'),\n  'Inicio: ' + (summary.slot_starts_at || 'N/D'),\n  'Fin: ' + (summary.slot_ends_at || 'N/D')\n].join('\\n');\n\nreturn [{\n  json: {\n    valid,\n    notification_id: claim.notification_id,\n    attempt_number: claim.attempt_number,\n    correlation_id: claim.correlation_id,\n    toEmail: valid ? cust.email.trim() : null,\n    subject,\n    text,\n    cancel_code,\n    cancel_message\n  }\n}];"
+      }
+    },
+    {
+      "id": "4a782af3-a598-4126-959a-a27e114f2f94",
+      "name": "IF Valid To Send",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        384
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "667ecabb-9841-4800-bc39-4957cb1a7e70",
+      "name": "Send Email via Mailpit",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2016,
+        176
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "citas-posventa@mazda-demo.invalid",
+        "toEmail": "={{ $json.toEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "23392ca6-46df-4ff1-bd64-dfe967b03948",
+      "name": "Classify Delivery Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        384
+      ],
+      "parameters": {
+        "jsCode": "const meta = $('Validate & Render Email').first().json;\nconst res = $input.first().json || {};\n\nif (!meta.valid) {\n  return [{\n    json: {\n      rpc_payload: {\n        notification_id: meta.notification_id,\n        target_status: 'cancelled',\n        attempt_number: meta.attempt_number,\n        error_code: meta.cancel_code || 'VALIDATION_ERROR',\n        error_message_sanitized: meta.cancel_message || 'Validación previa fallida.'\n      }\n    }\n  }];\n}\n\nif (res.error) {\n  const errObj = res.error;\n  const rawMsg = typeof errObj === 'string' ? errObj : String((errObj && (errObj.message || errObj.description)) || 'Error SMTP desconocido');\n  const lower = rawMsg.toLowerCase();\n  const isAmbiguous = lower.includes('timed out') || lower.includes('timeout') || lower.includes('etimedout') || lower.includes('socket hang up');\n  const isUnavailable = lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('ehostunreach');\n  const code = isAmbiguous ? 'AMBIGUOUS_PROVIDER_RESPONSE' : (isUnavailable ? 'UPSTREAM_UNAVAILABLE' : 'SMTP_DELIVERY_ERROR');\n  const sanitized = rawMsg.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g, '[redacted-email]').slice(0, 240);\n\n  return [{\n    json: {\n      rpc_payload: {\n        notification_id: meta.notification_id,\n        target_status: 'retry_pending',\n        attempt_number: meta.attempt_number,\n        error_code: code,\n        error_message_sanitized: sanitized,\n        retry_delay_seconds: 60\n      }\n    }\n  }];\n}\n\nconst msgId = (typeof res.messageId === 'string' && res.messageId.trim()) ? res.messageId.trim() : ('mailpit_' + meta.notification_id);\nreturn [{\n  json: {\n    rpc_payload: {\n      notification_id: meta.notification_id,\n      target_status: 'sent',\n      attempt_number: meta.attempt_number,\n      provider_message_id: msgId\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "085b56a3-063e-43e3-80ca-4300601864fb",
+      "name": "RPC Record Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        368
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://supabase_kong_mazda-posventa-agent:8000/rest/v1/rpc/record_notification_result",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_payload: $json.rpc_payload }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a62d51ef-35cb-40ab-9d7b-0bd042a47a7e",
+      "name": "Loop Over Batch",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        672,
+        480
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "exec-wf-trigger-notif03",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -240,
+        120
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger DEV": {
+      "main": [
+        [
+          {
+            "node": "Set Run Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Run Parameters": {
+      "main": [
+        [
+          {
+            "node": "IF Reconcile Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Reconcile Mode": {
+      "main": [
+        [
+          {
+            "node": "RPC Reconcile Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Batch Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RPC Reconcile Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Build Batch Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RPC Claim Notification": {
+      "main": [
+        [
+          {
+            "node": "IF Claimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Claimed": {
+      "main": [
+        [
+          {
+            "node": "Fetch Recipient In Memory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Recipient In Memory": {
+      "main": [
+        [
+          {
+            "node": "Validate & Render Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Render Email": {
+      "main": [
+        [
+          {
+            "node": "IF Valid To Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Valid To Send": {
+      "main": [
+        [
+          {
+            "node": "Send Email via Mailpit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify Delivery Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email via Mailpit": {
+      "main": [
+        [
+          {
+            "node": "Classify Delivery Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RPC Record Result": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Batch": {
+      "main": [
+        [
+          {
+            "node": "Build Sanitized Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "RPC Claim Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Batch Slots": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Delivery Result": {
+      "main": [
+        [
+          {
+            "node": "RPC Record Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Run Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "sanitized": true,
+    "notes": "Credenciales sanitizadas sin secretos ni IDs reales."
+  }
+}

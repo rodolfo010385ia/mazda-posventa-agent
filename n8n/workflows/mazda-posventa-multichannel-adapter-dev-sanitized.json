@@ -1,0 +1,498 @@
+{
+  "name": "Mazda Posventa - Multichannel Adapter DEV",
+  "nodes": [
+    {
+      "id": "4fbe7e92-58f4-47f5-b509-f65b11ebddc0",
+      "name": "Webhook Chat Web",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        144
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/mazda-posventa/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "d14ee927-73e5-4ef4-835d-737957cc6b34",
+      "name": "Normalizar Contrato Multicanal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const incoming = $input.first().json || {};\nconst isWebhookWrapped = Boolean(incoming.body && typeof incoming.body === 'object' && !Array.isArray(incoming.body));\nconst raw = isWebhookWrapped ? incoming.body : incoming;\n\nconst isTelegramUpdate = raw.update_id !== undefined || (raw.message && typeof raw.message === 'object' && raw.message.chat);\nconst isLiveTelegram = Boolean(isTelegramUpdate && !isWebhookWrapped);\n\nlet channel = 'web';\nlet channelUserId = '';\nlet sessionId = '';\nlet chatId = null;\nlet messageId = '';\nlet messageText = '';\nlet receivedAt = new Date().toISOString();\nlet dealerCode = 'SYN-064';\nlet customerObj = { first_name: 'Cliente', preferred_contact_channel: 'web', privacy_notice_accepted: false };\nlet vehicleObj = null;\n\nif (isTelegramUpdate) {\n  channel = 'telegram';\n  const msg = raw.message || {};\n  const chat = msg.chat || {};\n  const from = msg.from || {};\n  chatId = chat.id !== undefined ? String(chat.id) : '0';\n  channelUserId = from.id !== undefined ? String(from.id) : chatId;\n  sessionId = 'tg_' + chatId.replace(/[^a-zA-Z0-9_-]/g, '_');\n  messageId = String(msg.message_id !== undefined ? msg.message_id : (raw.update_id || Date.now()));\n  messageText = typeof msg.text === 'string' ? msg.text.trim() : '';\n  if (typeof msg.date === 'number') {\n    receivedAt = new Date(msg.date * 1000).toISOString();\n  }\n  const tgMeta = (raw.qa_context && typeof raw.qa_context === 'object') ? raw.qa_context : {};\n  dealerCode = typeof tgMeta.dealer_code === 'string' ? tgMeta.dealer_code : 'SYN-064';\n  customerObj = {\n    first_name: (from.first_name ? String(from.first_name).trim() : 'Cliente Telegram').slice(0, 80),\n    preferred_contact_channel: 'telegram',\n    privacy_notice_accepted: Boolean(tgMeta.privacy_notice_accepted),\n  };\n  if (typeof tgMeta.phone === 'string' && tgMeta.phone.trim()) {\n    customerObj.phone = tgMeta.phone.trim();\n  }\n  if (tgMeta.vehicle && typeof tgMeta.vehicle === 'object') {\n    vehicleObj = tgMeta.vehicle;\n  }\n} else {\n  channel = raw.channel === 'telegram' ? 'telegram' : 'web';\n  sessionId = String(raw.session_id || 'web_sess_default').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);\n  channelUserId = String(raw.channel_user_id || sessionId).slice(0, 64);\n  messageId = String(raw.message_id || ('msg_' + Date.now())).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);\n  messageText = typeof raw.message_text === 'string' ? raw.message_text.trim() : (typeof raw.message === 'string' ? raw.message.trim() : '');\n  receivedAt = typeof raw.received_at === 'string' ? raw.received_at : new Date().toISOString();\n  dealerCode = typeof raw.dealer_code === 'string' && /^SYN-[0-9]{3}$/.test(raw.dealer_code) ? raw.dealer_code : 'SYN-064';\n  const rc = (raw.customer && typeof raw.customer === 'object') ? raw.customer : {};\n  customerObj = {\n    first_name: (typeof rc.first_name === 'string' && rc.first_name.trim()) ? rc.first_name.trim().slice(0, 80) : 'Cliente Web',\n    preferred_contact_channel: channel,\n    privacy_notice_accepted: Boolean(rc.privacy_notice_accepted),\n  };\n  if (typeof rc.last_name === 'string' && rc.last_name.trim()) customerObj.last_name = rc.last_name.trim().slice(0, 80);\n  if (typeof rc.phone === 'string' && rc.phone.trim()) customerObj.phone = rc.phone.trim();\n  if (typeof rc.email === 'string' && rc.email.trim()) customerObj.email = rc.email.trim();\n  if (raw.vehicle && typeof raw.vehicle === 'object') {\n    vehicleObj = raw.vehicle;\n  }\n}\n\nconst cleanIdem = (channel + ':' + sessionId + ':' + messageId).replace(/[^a-zA-Z0-9_:-]/g, '_').slice(0, 128);\nconst rawCorr = (typeof raw.correlation_id === 'string' && raw.correlation_id.trim()) ? raw.correlation_id.trim() : ('corr_' + sessionId + '_' + messageId);\nconst cleanCorr = rawCorr.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64).padEnd(8, '0');\n\nlet skipOrchestrator = false;\nlet skipHttpStatus = 200;\nlet skipOutcome = 'clarification_required';\nlet skipMessageEs = '';\n\nif (!messageText) {\n  skipOrchestrator = true;\n  skipHttpStatus = 400;\n  skipOutcome = 'validation_error';\n  skipMessageEs = 'El mensaje está vacío. Por favor escribe tu consulta de posventa Mazda.';\n} else if (messageText === '/start' || messageText === '/ayuda') {\n  skipOrchestrator = true;\n  skipHttpStatus = 200;\n  skipOutcome = 'clarification_required';\n  skipMessageEs = 'Hola, soy el asistente de posventa Mazda (prototipo académico). Indica modelo, año, kilometraje y si necesitas mantenimiento preventivo o revisión de un síntoma.';\n} else if (messageText.startsWith('/')) {\n  skipOrchestrator = true;\n  skipHttpStatus = 400;\n  skipOutcome = 'unknown_command';\n  skipMessageEs = 'Comando no reconocido. Escribe tu consulta en lenguaje natural o usa /ayuda.';\n}\n\nconst orchestratorPayload = {\n  correlation_id: cleanCorr,\n  idempotency_key: cleanIdem,\n  channel,\n  message: messageText || 'vacio',\n  dealer_code: dealerCode,\n  customer: customerObj,\n};\nif (vehicleObj && typeof vehicleObj === 'object') {\n  orchestratorPayload.vehicle = vehicleObj;\n}\n\nconst canPersist = Boolean(\n  !skipOrchestrator &&\n  customerObj.phone &&\n  customerObj.privacy_notice_accepted === true &&\n  dealerCode &&\n  vehicleObj &&\n  vehicleObj.model\n);\n\nreturn [{\n  json: {\n    is_live_telegram: isLiveTelegram,\n    normalized: {\n      channel,\n      channel_user_id: channelUserId,\n      session_id: sessionId,\n      chat_id: chatId,\n      message_id: messageId,\n      message_text: messageText,\n      received_at: receivedAt,\n      correlation_id: cleanCorr,\n      idempotency_key: cleanIdem,\n    },\n    skip_orchestrator: skipOrchestrator,\n    skip_response: {\n      http_status: skipHttpStatus,\n      body: {\n        ok: skipHttpStatus < 400,\n        channel,\n        session_id: sessionId,\n        chat_id: chatId,\n        message_id: messageId,\n        correlation_id: cleanCorr,\n        idempotency_key: cleanIdem,\n        outcome: skipOutcome,\n        intent: 'ambiguous',\n        internal_status: 'draft',\n        visible_status_es: 'En captura',\n        requires_human_approval: false,\n        safety_alert: false,\n        request_number: null,\n        idempotent_replay: false,\n        message_es: skipMessageEs,\n      },\n    },\n    orchestrator_payload: orchestratorPayload,\n    can_persist: canPersist,\n    dealer_code: dealerCode,\n    customer_obj: customerObj,\n    vehicle_obj: vehicleObj,\n  },\n}];"
+      }
+    },
+    {
+      "id": "300e0235-82d7-4973-a32b-ad4bb2a2f2c1",
+      "name": "Webhook Telegram Adapter DEV",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        336
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/mazda-posventa/telegram-adapter",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "5c75e043-83b5-452a-b8b6-7c529f39ee00",
+      "name": "If Comando o Vacio",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-skip",
+              "leftValue": "={{ $json.skip_orchestrator }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "139e9abb-88e5-4623-8451-49a5c1e4bf55",
+      "name": "Preparar Respuesta Rapida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $input.first().json.skip_response }];"
+      }
+    },
+    {
+      "id": "64fb1a47-527d-4d3c-9b6e-3650292af1e8",
+      "name": "Responder Canal Origen",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        240
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "325ad483-ce45-4008-aec7-84dae9dd98ca",
+      "name": "Llamar Orquestador Central",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        336
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.orchestrator_payload) }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "3d91e4ac-594f-4673-8922-13af81db4a4c",
+      "name": "Evaluar Persistencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const normItem = $('Normalizar Contrato Multicanal').first().json;\nconst norm = normItem.normalized;\nconst orch = $input.first().json || {};\n\nconst blockedOutcomes = new Set(['security_blocked', 'out_of_scope_blocked', 'error_handled', 'clarification_required']);\nconst shouldPersist = Boolean(\n  normItem.can_persist &&\n  orch &&\n  !orch.error &&\n  !blockedOutcomes.has(orch.outcome)\n);\n\nconst serviceType = (orch.safety_alert || orch.intent === 'corrective_triage') ? 'corrective' : 'preventive';\nconst persistencePayload = shouldPersist ? {\n  contract_version: '1.0',\n  operation: 'persist_service_request',\n  correlation_id: norm.correlation_id,\n  idempotency_key: norm.idempotency_key,\n  payload: {\n    correlation_id: norm.correlation_id,\n    idempotency_key: norm.idempotency_key,\n    channel: norm.channel,\n    dealer_code: normItem.dealer_code,\n    service_type: serviceType,\n    is_safety_critical: Boolean(orch.safety_alert),\n    message: norm.message_text,\n    customer: normItem.customer_obj,\n    vehicle: normItem.vehicle_obj,\n    ai_triage: {\n      intent: orch.intent,\n      safety_alert: Boolean(orch.safety_alert),\n      channel_origin: norm.channel,\n    },\n  },\n} : null;\n\nreturn [{\n  json: {\n    should_persist: shouldPersist,\n    orch,\n    persistence_payload: persistencePayload,\n  },\n}];"
+      }
+    },
+    {
+      "id": "495badb7-27c5-4983-b62b-e1b4f5032a69",
+      "name": "If Debe Persistir Solicitud",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-persist",
+              "leftValue": "={{ $json.should_persist }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4f84f6aa-d58d-4bd5-8e8b-b1c642ae6dbc",
+      "name": "Formatear Error Orquestador",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        464
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const norm = $('Normalizar Contrato Multicanal').first().json.normalized;\nconst rawErr = $input.first().json || {};\nconst errObj = rawErr.error || {};\nlet status = 503;\nif (rawErr.statusCode && Number.isInteger(rawErr.statusCode)) status = rawErr.statusCode;\nelse if (errObj.status && Number.isInteger(errObj.status)) status = errObj.status;\nelse if (String(errObj.message || '').includes('403')) status = 403;\nelse if (String(errObj.message || '').includes('400')) status = 400;\n\nconst msgEs = status === 403\n  ? 'No puedo procesar instrucciones que intenten modificar las reglas del asistente o acceder a información interna.'\n  : (status === 400\n    ? 'La solicitud contiene datos inválidos. Verifica los campos enviados.'\n    : 'El servicio de orquestación no está disponible temporalmente. Puedes reintentar con el mismo mensaje.');\n\nreturn [{\n  json: {\n    http_status: status,\n    body: {\n      ok: false,\n      channel: norm.channel,\n      session_id: norm.session_id,\n      chat_id: norm.chat_id,\n      message_id: norm.message_id,\n      correlation_id: norm.correlation_id,\n      idempotency_key: norm.idempotency_key,\n      outcome: status === 403 ? 'security_blocked' : 'error_handled',\n      intent: status === 403 ? 'prompt_injection' : 'error_fallback',\n      internal_status: 'draft',\n      visible_status_es: 'En captura',\n      requires_human_approval: false,\n      safety_alert: false,\n      request_number: null,\n      idempotent_replay: false,\n      message_es: msgEs,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "3a8d1a29-b94b-4d59-9511-0878b74e92d9",
+      "name": "Llamar Persistencia DEV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        176
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/mazda-posventa-request-persistence-dev",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.persistence_payload) }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "2ba4cd11-075a-4fb3-98c0-4161f61d1520",
+      "name": "Formatear Respuesta Canal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const norm = $('Normalizar Contrato Multicanal').first().json.normalized;\nconst evalData = $('Evaluar Persistencia').first().json;\nconst orch = evalData.orch || {};\nconst current = $input.first().json || {};\n\nconst hasPersist = evalData.should_persist === true && current.request_number !== undefined;\nconst reqNum = hasPersist ? current.request_number : null;\nconst idemReplay = hasPersist ? Boolean(current.idempotent_replay) : false;\n\nlet messageEs = String(orch.message_es || 'Solicitud procesada.');\nlet internalStatus = String(orch.internal_status || 'draft');\nlet visibleStatus = String(orch.visible_status_es || 'En captura');\nlet requiresApproval = Boolean(orch.requires_human_approval);\n\nif (hasPersist && reqNum) {\n  internalStatus = (orch.safety_alert || orch.intent === 'corrective_triage') ? 'pending_parts_verification' : 'pending_approval';\n  visibleStatus = orch.safety_alert ? 'Escalamiento prioritario registrado' : 'Pendiente de revisión del asesor';\n  requiresApproval = true;\n  messageEs = 'Solicitud registrada con folio ' + reqNum + '. Un asesor humano revisará tu solicitud en el Panel Asesor antes de confirmar cualquier cita.';\n} else if (evalData.should_persist === true && current.error) {\n  const errCode = current.error.code || 'PERSISTENCE_ERROR';\n  messageEs = 'Orientación completada, pero no se pudo guardar la solicitud (' + errCode + '). Un asesor puede apoyarte.';\n}\n\nreturn [{\n  json: {\n    http_status: 200,\n    body: {\n      ok: true,\n      channel: norm.channel,\n      session_id: norm.session_id,\n      chat_id: norm.chat_id,\n      message_id: norm.message_id,\n      correlation_id: norm.correlation_id,\n      idempotency_key: norm.idempotency_key,\n      outcome: orch.outcome || 'ok',\n      intent: orch.intent || 'ambiguous',\n      internal_status: internalStatus,\n      visible_status_es: visibleStatus,\n      requires_human_approval: requiresApproval,\n      safety_alert: Boolean(orch.safety_alert),\n      request_number: reqNum,\n      idempotent_replay: idemReplay,\n      message_es: messageEs,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "31565564-e442-4945-b91e-17ceb9269696",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        580
+      ],
+      "parameters": {
+        "additionalFields": {},
+        "updates": [
+          "message"
+        ]
+      }
+    },
+    {
+      "id": "16c8e1de-f59d-4412-b6fe-ef3dcb985559",
+      "name": "Enviar Respuesta Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2020,
+        500
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "chatId": "={{ $json.body.chat_id }}",
+        "text": "={{ $json.body.message_es }}"
+      }
+    },
+    {
+      "id": "b81f11fc-265b-495a-aeae-1ac75c190c89",
+      "name": "If Origen Telegram Bot",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-tg-bot",
+              "leftValue": "={{ $json.body.channel }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "telegram"
+            },
+            {
+              "id": "cond-tg-live",
+              "leftValue": "={{ $('Normalizar Contrato Multicanal').first().json.is_live_telegram === true }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 2,
+  "active": false,
+  "connections": {
+    "Webhook Chat Web": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Contrato Multicanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Contrato Multicanal": {
+      "main": [
+        [
+          {
+            "node": "If Comando o Vacio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Telegram Adapter DEV": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Contrato Multicanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Comando o Vacio": {
+      "main": [
+        [
+          {
+            "node": "Preparar Respuesta Rapida",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Llamar Orquestador Central",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar Orquestador Central": {
+      "main": [
+        [
+          {
+            "node": "Evaluar Persistencia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Error Orquestador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar Persistencia": {
+      "main": [
+        [
+          {
+            "node": "If Debe Persistir Solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Debe Persistir Solicitud": {
+      "main": [
+        [
+          {
+            "node": "Llamar Persistencia DEV",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Respuesta Canal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar Persistencia DEV": {
+      "main": [
+        [
+          {
+            "node": "Formatear Respuesta Canal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Respuesta Canal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Contrato Multicanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Respuesta Rapida": {
+      "main": [
+        [
+          {
+            "node": "If Origen Telegram Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Error Orquestador": {
+      "main": [
+        [
+          {
+            "node": "If Origen Telegram Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Respuesta Canal": {
+      "main": [
+        [
+          {
+            "node": "If Origen Telegram Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Origen Telegram Bot": {
+      "main": [
+        [
+          {
+            "node": "Enviar Respuesta Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Canal Origen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

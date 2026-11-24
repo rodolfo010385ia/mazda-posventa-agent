@@ -79,7 +79,10 @@
       "type": "string",
       "enum": ["simulated", "supabase_catalog", "deterministic_guard", "fallback"]
     },
-    "data": { "type": "object" },
+    "data": {
+      "type": "object",
+      "description": "Datos operativos sanitizados (puede incluir vehicle_id, customer_id y vehicle_brought_by_customer_id sin exponer PII de terceros)."
+    },
     "error": {
       "type": ["object", "null"],
       "properties": {

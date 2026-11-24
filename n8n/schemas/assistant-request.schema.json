@@ -40,6 +40,7 @@
     },
     "customer": {
       "type": "object",
+      "description": "Persona que realiza o representa la solicitud (mapea a service_requests.customer_id).",
       "additionalProperties": false,
       "required": ["first_name"],
       "properties": {
@@ -56,10 +57,38 @@
         "marketing_opt_in": { "type": "boolean", "default": false }
       }
     },
+    "vehicle_brought_by": {
+      "type": "object",
+      "description": "Persona opcional que lleva físicamente el vehículo (mapea a service_requests.vehicle_brought_by_customer_id). Puede omitirse si aún se desconoce.",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["same_as_customer"], "properties": { "same_as_customer": { "const": true } } },
+        { "required": ["customer_id"] },
+        { "required": ["first_name"] }
+      ],
+      "properties": {
+        "same_as_customer": { "type": "boolean", "default": false },
+        "customer_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "first_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "last_name": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "phone": { "type": "string", "pattern": "^[0-9+\\-\\s]{7,20}$" }
+      }
+    },
     "vehicle": {
       "type": "object",
+      "description": "Vehículo al que corresponde el servicio (identidad permanente mediante vehicles.id).",
       "additionalProperties": false,
       "properties": {
+        "vehicle_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
         "make": { "type": "string", "const": "Mazda" },
         "model": { "type": "string", "minLength": 1, "maxLength": 60 },
         "model_year": { "type": "integer", "minimum": 1980, "maximum": 2100 },

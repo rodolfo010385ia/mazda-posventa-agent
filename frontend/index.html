@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mazda Posventa — Panel del Asesor</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <div>
+        <h1>Mazda Posventa — Panel del Asesor</h1>
+        <p class="topbar-subtitle">Prototipo académico · Revisión humana y gestión de citas</p>
+      </div>
+    </div>
+    <div id="session-bar" class="topbar-session hidden">
+      <div class="session-meta">
+        <span id="advisor-name" class="session-name"></span>
+        <span id="advisor-role-dealer" class="session-badge"></span>
+      </div>
+      <button id="btn-refresh" type="button" class="btn btn-secondary">Actualizar</button>
+      <button id="btn-logout" type="button" class="btn btn-outline">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="global-alert" class="alert hidden" role="alert"></div>
+
+    <!-- Vista de Acceso -->
+    <section id="login-view" class="card login-card" aria-labelledby="login-title">
+      <h2 id="login-title">Acceso del asesor</h2>
+      <p class="muted">Inicia sesión con tu cuenta sintética de Supabase Auth para consultar y decidir solicitudes de tu agencia.</p>
+
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="login-email">Correo electrónico</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" required placeholder="asesor@ejemplo.test" />
+        </div>
+
+        <div class="field">
+          <label for="login-password">Contraseña</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" />
+        </div>
+
+        <details class="config-details">
+          <summary>Configuración local de entorno (Supabase Auth / n8n)</summary>
+          <div class="field">
+            <label for="cfg-supabase-url">URL Supabase local</label>
+            <input id="cfg-supabase-url" type="url" />
+          </div>
+          <div class="field">
+            <label for="cfg-anon-key">ANON_KEY pública local (sin service_role)</label>
+            <input id="cfg-anon-key" type="password" autocomplete="off" placeholder="Pega la ANON_KEY local de desarrollo" />
+          </div>
+          <div class="field">
+            <label for="cfg-webhook-url">Webhook Workflow 02 (n8n)</label>
+            <input id="cfg-webhook-url" type="url" />
+          </div>
+        </details>
+
+        <div id="login-error" class="alert alert-error hidden" role="alert"></div>
+        <button id="btn-login" type="submit" class="btn btn-primary btn-full">Iniciar sesión</button>
+      </form>
+    </section>
+
+    <!-- Vista Principal del Panel -->
+    <section id="panel-view" class="panel-layout hidden" aria-label="Bandeja y detalle de solicitudes">
+      <!-- Columna izquierda: Filtros y Bandeja -->
+      <aside class="card inbox-pane" aria-labelledby="inbox-title">
+        <div class="pane-header">
+          <h2 id="inbox-title">Bandeja de solicitudes</h2>
+          <span id="inbox-count" class="count-pill">0</span>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="filter-folio">Buscar por folio</label>
+            <input id="filter-folio" type="search" placeholder="Ej. REQ-2026-..." />
+          </div>
+
+          <div class="field">
+            <label for="filter-status">Estado</label>
+            <select id="filter-status">
+              <option value="">Todos los estados</option>
+              <option value="pending_parts_verification">Verificación de refacciones</option>
+              <option value="parts_unavailable">Refacciones no disponibles</option>
+              <option value="pending_approval">Pendiente de aprobación</option>
+              <option value="awaiting_customer_info">Esperando información</option>
+              <option value="confirmed">Confirmada</option>
+              <option value="rejected">Rechazada</option>
+              <option value="cancelled">Cancelada</option>
+              <option value="completed">Completada</option>
+              <option value="expired">Expirada</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filter-priority">Prioridad</label>
+            <select id="filter-priority">
+              <option value="">Todas</option>
+              <option value="critical">Crítica de seguridad</option>
+              <option value="normal">Estándar</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filter-date">Fecha</label>
+            <input id="filter-date" type="date" />
+          </div>
+
+          <div id="filter-dealer-wrap" class="field hidden">
+            <label for="filter-dealer">Agencia</label>
+            <select id="filter-dealer">
+              <option value="">Todas las autorizadas</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="inbox-state" class="state-box hidden" aria-live="polite"></div>
+        <ul id="inbox-list" class="inbox-list" role="listbox" aria-label="Solicitudes de servicio"></ul>
+      </aside>
+
+      <!-- Columna derecha: Detalle y Acciones -->
+      <section class="card detail-pane" aria-labelledby="detail-title">
+        <div id="detail-empty" class="empty-detail">
+          <h2 id="detail-title">Detalle de solicitud</h2>
+          <p class="muted">Selecciona una solicitud de la bandeja para revisar su información, disponibilidad e historial.</p>
+        </div>
+
+        <div id="detail-content" class="hidden">
+          <div class="detail-header">
+            <div>
+              <span id="detail-folio" class="folio-code"></span>
+              <h2 id="detail-heading"></h2>
+            </div>
+            <div class="detail-badges">
+              <span id="detail-priority-badge" class="badge"></span>
+              <span id="detail-status-badge" class="badge"></span>
+            </div>
+          </div>
+
+          <div id="detail-safety-banner" class="alert alert-warning hidden" role="status">
+            <strong>Alerta crítica de seguridad:</strong> requiere revisión prioritaria; solo el rol <code>admin</code> puede aprobar o rechazar esta solicitud.
+          </div>
+
+          <div class="detail-grid">
+            <div class="info-block">
+              <h3>Solicitud y agencia</h3>
+              <dl id="detail-meta" class="kv-list"></dl>
+            </div>
+            <div class="info-block">
+              <h3>Cliente y vehículo</h3>
+              <dl id="detail-customer-vehicle" class="kv-list"></dl>
+            </div>
+          </div>
+
+          <div class="info-block">
+            <h3>Síntomas y motivo de servicio</h3>
+            <p id="detail-symptoms" class="symptom-box"></p>
+          </div>
+
+          <div id="detail-appointment-box" class="info-block hidden">
+            <h3>Cita confirmada</h3>
+            <dl id="detail-appointment" class="kv-list"></dl>
+          </div>
+
+          <div class="info-block">
+            <h3>Decisión humana (Workflow 02)</h3>
+            <form id="decision-form" novalidate>
+              <div id="slot-select-wrap" class="field hidden">
+                <label for="decision-slot">Horario disponible de la agencia (requerido para aprobar)</label>
+                <select id="decision-slot"></select>
+              </div>
+
+              <div class="field">
+                <label for="decision-observations">Observaciones / motivo <span id="obs-required-hint" class="muted">(obligatorio según acción)</span></label>
+                <textarea id="decision-observations" rows="3" maxlength="500" placeholder="Registra observaciones claras de la revisión..."></textarea>
+              </div>
+
+              <div id="decision-feedback" class="alert hidden" role="alert"></div>
+
+              <div id="action-buttons" class="actions-bar"></div>
+            </form>
+          </div>
+
+          <div class="info-block">
+            <h3>Historial de decisiones y eventos</h3>
+            <div id="detail-history-state" class="state-box hidden" aria-live="polite"></div>
+            <div id="detail-history-empty" class="muted hidden">Sin eventos de aprobación registrados.</div>
+            <ul id="detail-history" class="history-list"></ul>
+            <div id="detail-history-footer" class="history-footer hidden">
+              <span id="detail-history-meta" class="muted"></span>
+              <button id="btn-history-load-more" type="button" class="btn btn-secondary hidden">Cargar más</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- Modal de Confirmación para Acciones Irreversibles -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card">
+      <h3 id="confirm-title">Confirmar acción</h3>
+      <p id="confirm-message"></p>
+      <div class="modal-actions">
+        <button id="btn-confirm-cancel" type="button" class="btn btn-secondary">Cancelar</button>
+        <button id="btn-confirm-proceed" type="button" class="btn btn-danger">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

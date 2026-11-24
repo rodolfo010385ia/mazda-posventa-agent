@@ -13,6 +13,7 @@ Prototipo académico para demostrar recepción de solicitudes de posventa, recop
 - **Persistencia:** Supabase.
 - **Apoyo:** Python y Google Apps Script cuando aporten una función concreta.
 - **Versionamiento:** Git y GitHub desde el inicio.
+- **Identidad de vehículos:** cada automóvil conserva un ID permanente; las relaciones con personas son múltiples y temporales.
 
 ## Principios de seguridad y alcance
 
@@ -22,6 +23,7 @@ Prototipo académico para demostrar recepción de solicitudes de posventa, recop
 4. Toda confirmación de cita o acción sensible espera aprobación humana.
 5. No guardar secretos, tokens, llaves API ni datos personales reales en Git.
 6. Los puntajes de confianza del LLM son señales orientativas, no probabilidades calibradas.
+7. El historial técnico permanece asociado al vehículo aunque cambie de propietario; los datos personales del cliente anterior no se transfieren automáticamente.
 
 ## Estructura
 
@@ -37,6 +39,8 @@ Prototipo académico para demostrar recepción de solicitudes de posventa, recop
 ## Estado
 
 Consulta `docs/ROADMAP.md` para la hoja de ruta y `docs/DECISIONES_TECNICAS.md` para las decisiones acordadas.
+
+La decisión detallada de identidad permanente e historial de vehículos está en `docs/DECISION-MODELO-PERSONA-VEHICULO-HISTORIAL.md`. Las instrucciones de implementación para Antigravity están en `docs/PROMPT-ANTIGRAVITY-MODELO-PERSONA-VEHICULO.md`.
 
 ## Inicio local
 
