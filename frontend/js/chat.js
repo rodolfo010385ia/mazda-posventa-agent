@@ -458,6 +458,20 @@ function buildPayload(messageText, existingMessageId = null) {
     customer,
   };
 
+  if (state.lastRequestId) {
+    payload.existing_request_id = state.lastRequestId;
+    if (state.lastRequestNumber) payload.existing_request_number = state.lastRequestNumber;
+  }
+
+  if (state.activeHold && state.activeHold.hold_id && state.activeHold.hold_token) {
+    payload.existing_hold = {
+      hold_id: state.activeHold.hold_id,
+      hold_token: state.activeHold.hold_token,
+      slot_id: state.activeHold.slot_id || (state.selectedSlot ? state.selectedSlot.slot_id : null),
+      expires_at: state.activeHold.expires_at || null,
+    };
+  }
+
   if (state.selectedSlot) {
     payload.preferred_slot = {
       slot_id: state.selectedSlot.slot_id,
@@ -513,8 +527,28 @@ async function sendChatPayload(payload, isRetry = false) {
       return;
     }
 
-    if (body.request_id) state.lastRequestId = body.request_id;
-    if (body.request_number) state.lastRequestNumber = body.request_number;
+    const hasExistingHold = Boolean(state.activeHold && state.activeHold.hold_id && state.lastRequestId);
+    if (body.request_id && (!hasExistingHold || body.request_id === state.lastRequestId || (body.hold_id && body.hold_token))) {
+      state.lastRequestId = body.request_id;
+      if (body.request_number) state.lastRequestNumber = body.request_number;
+    } else if (body.request_number && (!hasExistingHold || body.request_id === state.lastRequestId)) {
+      state.lastRequestNumber = body.request_number;
+    }
+    if (body.hold_id && body.hold_token) {
+      state.activeHold = {
+        hold_id: body.hold_id,
+        hold_token: body.hold_token,
+        slot_id: (state.selectedSlot && state.selectedSlot.slot_id) || null,
+        expires_at: body.expires_at || null,
+        request_id: state.lastRequestId || body.request_id || null,
+      };
+      if (els.holdSummary) {
+        els.holdSummary.classList.remove('hidden', 'confirmed');
+        els.holdSummary.textContent =
+          `Apartado temporal activo (NO es cita confirmada). Token: ${body.hold_token}. ` +
+          `Expira: ${formatDateTime(body.expires_at)}.`;
+      }
+    }
     if (body.decision_event_id || body.approval_event_id) {
       state.approvalEventId = body.decision_event_id || body.approval_event_id;
     }

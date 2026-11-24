@@ -255,7 +255,7 @@ async function executeDecision(action) {
     retryManager.clear();
     const data = result.data || (result.response && result.response.data ? result.response.data : null);
 
-    if (result.outcome === 'authorized_for_booking' && data && data.decision_event_id) {
+    if (result.outcome === 'pending_confirmation' && data && data.decision_event_id) {
       const replayNote = result.idempotent_replay ? ' (replay idempotente)' : '';
       renderAlert(
         dom.decisionFeedback,

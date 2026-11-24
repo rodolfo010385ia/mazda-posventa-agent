@@ -16,26 +16,43 @@ import urllib.request
 DEFAULT_ADAPTER_PATH = "/webhook/v1/mazda-posventa/telegram-adapter"
 
 
+def build_webhook_params(base_url: str, path: str, secret_token: str) -> dict[str, str]:
+    """Construye los parámetros seguros para setWebhook incluyendo secret_token."""
+    clean_base = base_url.strip().rstrip("/")
+    clean_path = path.strip() or DEFAULT_ADAPTER_PATH
+    clean_secret = secret_token.strip()
+    if not clean_base.startswith("https://"):
+        raise ValueError("N8N_PUBLIC_WEBHOOK_BASE debe iniciar con https://.")
+    if len(clean_secret) < 16:
+        raise ValueError("TELEGRAM_WEBHOOK_SECRET_TOKEN debe tener al menos 16 caracteres.")
+    return {
+        "url": f"{clean_base}{clean_path}",
+        "secret_token": clean_secret,
+    }
+
+
 def main() -> int:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     base_url = os.environ.get("N8N_PUBLIC_WEBHOOK_BASE", "").strip().rstrip("/")
     path = os.environ.get("TELEGRAM_WEBHOOK_PATH", DEFAULT_ADAPTER_PATH).strip()
+    secret_token = os.environ.get("TELEGRAM_WEBHOOK_SECRET_TOKEN", "").strip()
 
     if not token:
         sys.stderr.write("Error: define TELEGRAM_BOT_TOKEN en tu entorno antes de ejecutar.\n")
         return 1
-    if not base_url.startswith("https://"):
-        sys.stderr.write("Error: N8N_PUBLIC_WEBHOOK_BASE debe iniciar con https://.\n")
+    try:
+        webhook_params = build_webhook_params(base_url, path, secret_token)
+    except ValueError as exc:
+        sys.stderr.write(f"Error: {exc}\n")
         return 1
 
-    target_webhook = f"{base_url}{path}"
     api_url = f"https://api.telegram.org/bot{token}/setWebhook"
-    data = urllib.parse.urlencode({"url": target_webhook}).encode("utf-8")
+    data = urllib.parse.urlencode(webhook_params).encode("utf-8")
     req = urllib.request.Request(api_url, data=data, method="POST")
 
     with urllib.request.urlopen(req, timeout=10) as resp:
         result = json.loads(resp.read().decode("utf-8"))
-    print(json.dumps({"ok": result.get("ok"), "description": result.get("description"), "webhook_path": path}, ensure_ascii=False))
+    print(json.dumps({"ok": result.get("ok"), "description": result.get("description"), "webhook_path": path, "secret_token_configured": True}, ensure_ascii=False))
     return 0 if result.get("ok") else 2
 
 
