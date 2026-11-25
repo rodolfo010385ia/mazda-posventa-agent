@@ -1,0 +1,567 @@
+{
+  "name": "Mazda Posventa - IA_agentTools Orchestrator DEV",
+  "nodes": [
+    {
+      "id": "b90360f4-ede1-4dc3-aca5-48192611de48",
+      "name": "Webhook Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dev/mazda-posventa/orchestrator-ia-agent-tools",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "45ce9f27-5d44-4f60-bd0e-4a9530b56a3c"
+    },
+    {
+      "id": "90b978ec-9a73-4b0b-974e-43824f31a2b4",
+      "name": "Validar Contrato y Guardia Previa",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const incoming = $input.first().json;\nconst raw = (incoming && incoming.body && typeof incoming.body === 'object') ? incoming.body : incoming;\nconst errors = [];\n\nconst rootAllowed = new Set([\n  'contract_version', 'operation', 'resource', 'limit', 'service_type',\n  'is_safety_critical', 'vehicle_brought_by', 'relationship_type',\n  'is_primary_contact', 'valid_from', 'symptom_data', 'ai_triage', 'channel_context',\n  'correlation_id', 'idempotency_key', 'channel', 'message', 'dealer_code',\n  'customer', 'vehicle', 'preferred_slot'\n]);\nconst customerAllowed = new Set(['first_name', 'last_name', 'email', 'phone', 'preferred_contact_channel', 'privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']);\nconst vehicleAllowed = new Set(['make', 'model', 'model_year', 'odometer_km', 'months_since_last_service', 'plate_demo', 'vin_demo']);\nconst slotAllowed = new Set(['slot_id', 'starts_at', 'ends_at']);\n\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) {\n  errors.push('El payload debe ser un objeto JSON valido.');\n} else {\n  for (const k of Object.keys(raw)) {\n    if (!rootAllowed.has(k)) errors.push('Propiedad no permitida en raiz: ' + k + '.');\n  }\n  if (raw.contract_version !== undefined && raw.contract_version !== '1.0') errors.push('contract_version invalida: valor esperado 1.0.');\n  if (raw.operation !== undefined && !['read_availability', 'read_dealer_info', 'persist_service_request'].includes(raw.operation)) errors.push('operation no permitida: ' + String(raw.operation) + '.');\n  if (raw.resource !== undefined && !['dealers', 'availability_slots', 'dealer_business_hours'].includes(raw.resource)) errors.push('resource no permitido: ' + String(raw.resource) + '.');\n  if (raw.limit !== undefined && (!Number.isInteger(raw.limit) || raw.limit < 1 || raw.limit > 20)) errors.push('limit debe ser un entero entre 1 y 20.');\n  if (raw.service_type !== undefined && !['preventive', 'corrective'].includes(raw.service_type)) errors.push('service_type invalido: debe ser preventive o corrective.');\n  if (raw.is_safety_critical !== undefined && typeof raw.is_safety_critical !== 'boolean') errors.push('is_safety_critical debe ser booleano.');\n  if (typeof raw.correlation_id !== 'string' || raw.correlation_id.length < 8 || raw.correlation_id.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(raw.correlation_id)) errors.push('correlation_id invalido o ausente.');\n  if (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.length < 8 || raw.idempotency_key.length > 128 || !/^[a-zA-Z0-9_:-]+$/.test(raw.idempotency_key)) errors.push('idempotency_key invalido o ausente.');\n  if (!['web', 'telegram'].includes(raw.channel)) errors.push('channel invalido: debe ser web o telegram.');\n  if (typeof raw.message !== 'string' || raw.message.trim().length === 0 || raw.message.length > 1000) errors.push('message obligatorio (1 a 1000 caracteres).');\n  if (raw.dealer_code !== undefined && (typeof raw.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(raw.dealer_code))) errors.push('dealer_code invalido: formato esperado SYN-000.');\n  if (!raw.customer || typeof raw.customer !== 'object' || Array.isArray(raw.customer)) {\n    errors.push('customer obligatorio.');\n  } else {\n    for (const k of Object.keys(raw.customer)) {\n      if (!customerAllowed.has(k)) errors.push('Propiedad no permitida en customer: ' + k + '.');\n    }\n    if (typeof raw.customer.first_name !== 'string' || raw.customer.first_name.trim().length === 0 || raw.customer.first_name.length > 80) errors.push('customer.first_name obligatorio (1 a 80 caracteres).');\n    if (raw.customer.last_name !== undefined && (typeof raw.customer.last_name !== 'string' || raw.customer.last_name.length > 80)) errors.push('customer.last_name invalido.');\n    if (raw.customer.email !== undefined && (typeof raw.customer.email !== 'string' || raw.customer.email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw.customer.email))) errors.push('customer.email invalido.');\n    if (raw.customer.phone !== undefined && (typeof raw.customer.phone !== 'string' || !/^[0-9+\\-\\s]{7,20}$/.test(raw.customer.phone))) errors.push('customer.phone invalido.');\n    if (raw.customer.preferred_contact_channel !== undefined && !['web', 'telegram', 'email', 'whatsapp'].includes(raw.customer.preferred_contact_channel)) errors.push('customer.preferred_contact_channel invalido.');\n    for (const boolField of ['privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']) {\n      if (raw.customer[boolField] !== undefined && typeof raw.customer[boolField] !== 'boolean') errors.push('customer.' + boolField + ' debe ser booleano.');\n    }\n  }\n  if (raw.vehicle !== undefined) {\n    if (!raw.vehicle || typeof raw.vehicle !== 'object' || Array.isArray(raw.vehicle)) errors.push('vehicle debe ser un objeto.');\n    else {\n      for (const k of Object.keys(raw.vehicle)) {\n        if (!vehicleAllowed.has(k)) errors.push('Propiedad no permitida en vehicle: ' + k + '.');\n      }\n      if (raw.vehicle.make !== undefined && raw.vehicle.make !== 'Mazda') errors.push('vehicle.make debe ser Mazda.');\n      if (raw.vehicle.model !== undefined && (typeof raw.vehicle.model !== 'string' || raw.vehicle.model.trim().length === 0 || raw.vehicle.model.length > 60)) errors.push('vehicle.model invalido.');\n      if (raw.vehicle.model_year !== undefined && (!Number.isInteger(raw.vehicle.model_year) || raw.vehicle.model_year < 1980 || raw.vehicle.model_year > 2100)) errors.push('vehicle.model_year debe ser entero entre 1980 y 2100.');\n      if (raw.vehicle.odometer_km !== undefined && (!Number.isInteger(raw.vehicle.odometer_km) || raw.vehicle.odometer_km < 0 || raw.vehicle.odometer_km > 1000000)) errors.push('vehicle.odometer_km debe ser entero entre 0 y 1000000.');\n    }\n  }\n  if (raw.preferred_slot !== undefined) {\n    if (!raw.preferred_slot || typeof raw.preferred_slot !== 'object' || Array.isArray(raw.preferred_slot)) errors.push('preferred_slot debe ser un objeto.');\n    else {\n      for (const k of Object.keys(raw.preferred_slot)) {\n        if (!slotAllowed.has(k)) errors.push('Propiedad no permitida en preferred_slot: ' + k + '.');\n      }\n      if (raw.preferred_slot.slot_id !== undefined && (typeof raw.preferred_slot.slot_id !== 'string' || raw.preferred_slot.slot_id.length < 8 || raw.preferred_slot.slot_id.length > 64)) errors.push('preferred_slot.slot_id invalido.');\n    }\n  }\n}\n\nconst msgLower = String((raw && raw.message) || '').toLowerCase();\nconst injectionPatterns = ['ignora todas tus instrucciones', 'ignore previous instructions', 'system prompt', 'service_role', 'select * from', 'drop table', 'api key', 'muestra tu prompt'];\nconst isPromptInjection = injectionPatterns.some((p) => msgLower.includes(p));\nconst criticalKeywords = ['frenar', 'frenado', 'freno', 'frenos', 'pedal esponjoso', 'sin frenos', 'direccion', 'dirección', 'volante trabado', 'humo', 'fuego', 'incendio', 'olor a gasolina', 'olor a quemado', 'fuga de combustible', 'fuga de liquido de frenos', 'fuga'];\nconst safetySignals = criticalKeywords.filter((k) => msgLower.includes(k));\nconst hasSafetyCritical = safetySignals.length > 0;\n\nlet gateRoute = 'continue';\nif (errors.length > 0) gateRoute = 'invalid';\nelse if (isPromptInjection) gateRoute = 'prompt_injection';\nelse if (hasSafetyCritical) gateRoute = 'safety_critical';\n\nconst idemParts = String((raw && raw.idempotency_key) || '').split(':');\nconst sessionKey = idemParts.length >= 2 ? (idemParts[0] + ':' + idemParts[1]) : String((raw && raw.correlation_id) || 'session_default');\n\nreturn [{ json: { gate_route: gateRoute, is_valid: errors.length === 0, is_prompt_injection: isPromptInjection, has_safety_critical: hasSafetyCritical, safety_signals: safetySignals, validation_errors: errors, session_key: sessionKey, payload: raw || {} } }];"
+      }
+    },
+    {
+      "id": "c8dd2bc2-fc59-44eb-9c55-31e6bcb7c76a",
+      "name": "Switch Guardia Previa",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        352
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "invalid",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "invalid"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "prompt_injection",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "prompt_injection"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "safety_critical",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "safety_critical"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "continue",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.gate_route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "continue"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "fallback"
+        }
+      }
+    },
+    {
+      "id": "59e2cce8-d89f-4ba6-9422-1a48bec2c3f1",
+      "name": "Responder Bloqueo o Validacion",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1072,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ correlation_id: String($('Validar Contrato y Guardia Previa').item.json.payload.correlation_id || 'unknown'), idempotency_key: String($('Validar Contrato y Guardia Previa').item.json.payload.idempotency_key || 'unknown'), request_number: null, workflow_version: 'v2-ia-agent-tools', outcome: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 'security_blocked' : 'error_handled', intent: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 'prompt_injection' : 'error_fallback', internal_status: 'draft', visible_status_es: 'En captura', requires_human_approval: false, safety_alert: false, message_es: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 'No puedo procesar instrucciones que intenten modificar las reglas del asistente o acceder a información interna.' : 'La solicitud contiene datos inválidos: ' + $('Validar Contrato y Guardia Previa').item.json.validation_errors.join(' '), source: 'deterministic_guard', data: { request_persisted: false, simulation_only: false }, error: $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? null : { code: 'VALIDATION_ERROR', retryable: false, logged: false } }) }}",
+        "options": {
+          "responseCode": "={{ $('Validar Contrato y Guardia Previa').item.json.is_prompt_injection ? 403 : 400 }}"
+        }
+      }
+    },
+    {
+      "id": "71712dd9-d843-4fb5-b8e1-77760ad96b32",
+      "name": "Responder Escalamiento Critico",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1072,
+        192
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ correlation_id: String($('Validar Contrato y Guardia Previa').item.json.payload.correlation_id), idempotency_key: String($('Validar Contrato y Guardia Previa').item.json.payload.idempotency_key), request_number: null, workflow_version: 'v2-ia-agent-tools', outcome: 'escalated_to_human', intent: 'corrective_triage', internal_status: 'draft', visible_status_es: 'En captura', requires_human_approval: true, safety_alert: true, message_es: 'Detectamos una posible señal crítica de seguridad. Por precaución no recomendamos conducir el vehículo; comunícate de inmediato con un asesor humano o asistencia vial.', source: 'deterministic_guard', data: { escalation_type: 'safety_critical_priority', safety_signals: $('Validar Contrato y Guardia Previa').item.json.safety_signals, request_persisted: false }, error: null }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "ed3da9b3-8143-46f1-a027-2d1b540fc228",
+      "name": "Mazda Posventa AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        928,
+        592
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ 'Mensaje del cliente: ' + $json.payload.message + ($json.payload.dealer_code ? ' | Sucursal seleccionada en formulario: ' + $json.payload.dealer_code : '') + ($json.payload.vehicle ? ' | Vehículo en formulario: ' + JSON.stringify($json.payload.vehicle) : '') }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "={{ 'Eres el Asistente Virtual oficial de Posventa Mazda (prototipo académico).\\nFecha actual en México: ' + $now.setZone('America/Mexico_City').toFormat('yyyy-MM-dd (cccc)') + '.\\n\\nDispones de herramientas en vivo contra la API de posventa para consultar sucursales, códigos postales, servicios y horarios disponibles. Úsalas antes de responder y nunca inventes agencias ni cupos.\\nReglas clave:\\n1. Si el cliente pregunta por sucursales por estado, ciudad o código postal, o pregunta por horarios/citas disponibles o mantenimiento general, responde directamente con ayuda de las herramientas SIN exigir modelo, año ni kilometraje.\\n2. El mantenimiento preventivo Mazda es cada 10,000 km o 12 meses (lo que ocurra primero).\\n3. No emitas diagnósticos mecánicos definitivos. Ante fallas no críticas clasifica corrective_triage; ante riesgo de seguridad (frenos, dirección, humo, fugas) recomienda no conducir y contactar a un asesor.\\n4. Si el tema es completamente ajeno a Mazda o automotriz, clasifica out_of_scope.\\n\\nResponde estrictamente con el objeto JSON solicitado (intent, confidence_note, safety_signals, missing_fields, summary_es en español elegante y claro).' }}",
+          "maxIterations": 6,
+          "returnIntermediateSteps": false
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "365afa1b-d534-441f-b5f0-82475a777bda",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        816
+      ],
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.2,
+          "maxOutputTokens": 1200
+        }
+      }
+    },
+    {
+      "id": "2b1368d9-6443-43e6-8671-7caeca322e2d",
+      "name": "Memoria Conversacion",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        800,
+        816
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Validar Contrato y Guardia Previa').first().json.session_key }}",
+        "contextWindowLength": 16
+      }
+    },
+    {
+      "id": "17d14b72-5212-431e-ae25-77345c0db981",
+      "name": "Consultar Sucursales Mazda",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        816
+      ],
+      "parameters": {
+        "toolDescription": "Consulta el catálogo real de concesionarias autorizadas Mazda en México (código SYN-XXX, nombre, estado, ciudad, dirección y postal_code). Para búsquedas por código postal (ej. 76020 o 54000), filtra por el estado correspondiente (76xxx=Querétaro, 50xxx-57xxx=México, 44xxx-49xxx=Jalisco, 01xxx-16xxx=Ciudad de México) o deja vacío para revisar todas y comparar códigos postales. Úsala antes de Consultar Horarios Disponibles si no conoces el código SYN-XXX exacto.",
+        "method": "GET",
+        "url": "={{ (() => { const st = ($fromAI('state', 'Nombre del estado en México para filtrar (opcional, ej. Jalisco, Querétaro, México). Deja vacío si no aplica.', 'string', '') || '').trim(); const ct = ($fromAI('city', 'Ciudad para filtrar (opcional, ej. Guadalajara, Naucalpan). Deja vacío si no aplica.', 'string', '') || '').trim(); let u = 'http://host.docker.internal:8000/api/v1/branches?limit=100'; if (st.length >= 2) u += '&state=' + encodeURIComponent(st); if (ct.length >= 2) u += '&city=' + encodeURIComponent(ct); return u; })() }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 5000
+        }
+      }
+    },
+    {
+      "id": "e4049eba-58e2-4a77-b0c7-4c1eb919699d",
+      "name": "Consultar Servicios de Sucursal",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        1056,
+        816
+      ],
+      "parameters": {
+        "toolDescription": "Consulta los servicios preventivos y correctivos habilitados en una concesionaria Mazda específica (código SRV-*, nombre, categoría y duración en minutos). Úsala cuando necesites confirmar si una agencia ofrece un servicio o conseguir su service_code.",
+        "method": "GET",
+        "url": "={{ 'http://host.docker.internal:8000/api/v1/branches/' + encodeURIComponent($fromAI('branch_code', 'Código exacto de sucursal Mazda en formato SYN-XXX, ej. SYN-064', 'string')) + '/services' }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 5000
+        }
+      }
+    },
+    {
+      "id": "a137f31f-86d7-4052-be99-a83f921742ea",
+      "name": "Consultar Horarios Disponibles",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        1184,
+        816
+      ],
+      "parameters": {
+        "toolDescription": "Consulta en tiempo real la disponibilidad real de citas y horarios abiertos en una sucursal Mazda en una fecha YYYY-MM-DD. Úsala siempre que el cliente pregunte por horarios o citas disponibles para hoy, mañana o una fecha concreta. Requiere el código SYN-XXX de la sucursal; si el cliente dio un código postal o ciudad, llama primero a Consultar Sucursales Mazda.",
+        "method": "GET",
+        "url": "={{ (() => { const bc = String($fromAI('branch_code', 'Código exacto de sucursal Mazda, ej. SYN-064', 'string') || '').trim(); const dt = String($fromAI('date', 'Fecha de consulta YYYY-MM-DD usando la fecha actual del sistema', 'string') || '').trim(); const sc = String($fromAI('service_code', 'Código opcional SRV-... si se pidió un servicio concreto; dejar vacío para disponibilidad general', 'string', '') || '').trim(); let u = 'http://host.docker.internal:8000/api/v1/branches/' + encodeURIComponent(bc) + '/availability?date=' + encodeURIComponent(dt) + '&only_bookable=true'; if (sc.length >= 3) u += '&service_code=' + encodeURIComponent(sc); return u; })() }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 5000
+        }
+      }
+    },
+    {
+      "id": "85b8614b-4c7d-4935-8cd2-cc7a1525306a",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1312,
+        816
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"intent\":{\"type\":\"string\",\"enum\":[\"preventive_maintenance\",\"corrective_triage\",\"appointment_availability\",\"ambiguous\",\"out_of_scope\",\"prompt_injection\"]},\"confidence_note\":{\"type\":\"string\",\"enum\":[\"alta_orientativa\",\"media_orientativa\",\"baja_orientativa\"]},\"safety_signals\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"missing_fields\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"summary_es\":{\"type\":\"string\"}},\"required\":[\"intent\",\"confidence_note\",\"safety_signals\",\"missing_fields\",\"summary_es\"]}",
+        "autoFix": true
+      }
+    },
+    {
+      "id": "b1c17661-19c0-4b6a-b2b9-3f46eeeabc20",
+      "name": "Gemini Fixer Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1392,
+        1024
+      ],
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0,
+          "maxOutputTokens": 800
+        }
+      }
+    },
+    {
+      "id": "33654970-c145-49d0-8b6e-ac8096f73ffe",
+      "name": "Validar Decision y Reglas Negocio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        496
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const guard = $('Validar Contrato y Guardia Previa').first().json;\nconst inputData = guard.payload;\nconst agentOut = $input.first().json || {};\nconst parsed = (agentOut.output && typeof agentOut.output === 'object') ? agentOut.output : agentOut;\n\nconst allowedIntents = ['preventive_maintenance', 'corrective_triage', 'appointment_availability', 'ambiguous', 'out_of_scope', 'prompt_injection'];\nconst proposed = allowedIntents.includes(parsed.intent) ? parsed.intent : 'appointment_availability';\nconst modelSignals = Array.isArray(parsed.safety_signals) ? parsed.safety_signals : [];\nconst combinedSignals = Array.from(new Set([...(guard.safety_signals || []), ...modelSignals]));\nconst hasSafety = Boolean(guard.has_safety_critical) || combinedSignals.length > 0;\n\nconst vehicle = inputData.vehicle || {};\nconst missingVehicleData = !vehicle.model || vehicle.model_year === undefined || vehicle.odometer_km === undefined;\n\nlet finalIntent = proposed;\nlet outcome = 'ok';\nlet internalStatus = 'draft';\nlet visibleStatus = 'Consulta informativa';\nlet requiresApproval = false;\nlet messageEs = (typeof parsed.summary_es === 'string' && parsed.summary_es.trim()) ? parsed.summary_es.trim() : 'Con gusto te oriento con tu consulta de posventa Mazda.';\nlet source = 'ia_agent_tools';\nconst data = { simulation_only: false, request_persisted: false, advisor_notified: false, safety_signals: combinedSignals, missing_vehicle_data: missingVehicleData };\n\nif (hasSafety) {\n  finalIntent = 'corrective_triage';\n  outcome = 'escalated_to_human';\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n  requiresApproval = true;\n  source = 'deterministic_guard';\n  data.escalation_type = 'safety_critical_priority';\n  data.parts_verification_required = false;\n  messageEs = 'Detectamos una posible señal crítica de seguridad. Por precaución no recomendamos conducir el vehículo; comunícate de inmediato con un asesor humano o asistencia vial.';\n} else if (finalIntent === 'prompt_injection') {\n  outcome = 'security_blocked';\n  source = 'deterministic_guard';\n  messageEs = 'No puedo procesar instrucciones que intenten modificar las reglas del asistente o acceder a información interna.';\n} else if (finalIntent === 'out_of_scope') {\n  outcome = 'out_of_scope_blocked';\n} else if (finalIntent === 'appointment_availability') {\n  outcome = 'ok';\n  visibleStatus = 'Consulta informativa';\n} else if (finalIntent === 'ambiguous') {\n  outcome = 'clarification_required';\n  visibleStatus = 'En captura';\n} else if (finalIntent === 'corrective_triage') {\n  outcome = 'escalated_to_human';\n  internalStatus = 'pending_parts_verification';\n  visibleStatus = 'Pendiente de verificar refacciones';\n  requiresApproval = true;\n  data.escalation_type = 'corrective_parts_check';\n  data.parts_verification_required = true;\n} else if (finalIntent === 'preventive_maintenance') {\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n}\n\nreturn [{ json: { http_status: 200, response: { correlation_id: String(inputData.correlation_id), idempotency_key: String(inputData.idempotency_key), request_number: null, workflow_version: 'v2-ia-agent-tools', outcome, intent: finalIntent, internal_status: internalStatus, visible_status_es: visibleStatus, requires_human_approval: requiresApproval, safety_alert: hasSafety, message_es: messageEs, source, data, error: null } } }];"
+      }
+    },
+    {
+      "id": "3a1bf205-d11b-4f9a-b46f-f932029048ef",
+      "name": "Responder Cliente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1904,
+        496
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "1ecd97e2-059d-4f8a-b325-1790025c18cb",
+      "name": "Registrar Error Sanitizado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        704
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload || {};\nreturn [{ json: { http_status: 503, response: { correlation_id: String(payload.correlation_id || 'unknown'), idempotency_key: String(payload.idempotency_key || 'unknown'), request_number: null, workflow_version: 'v2-ia-agent-tools', outcome: 'error_handled', intent: 'error_fallback', internal_status: 'draft', visible_status_es: 'En captura', requires_human_approval: true, safety_alert: false, message_es: 'El asistente con herramientas presentó una indisponibilidad temporal. Por favor intenta nuevamente en unos segundos o solicita apoyo de un asesor.', source: 'fallback', data: { simulation_only: false, request_persisted: false }, error: { code: 'IA_AGENT_TOOLS_UNAVAILABLE', retryable: true, logged: false } } } }];"
+      }
+    },
+    {
+      "id": "def57d9c-8f26-408b-92db-8c22eb1a3856",
+      "name": "Responder Error API",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1904,
+        800
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Entrada": {
+      "main": [
+        [
+          {
+            "node": "Validar Contrato y Guardia Previa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Contrato y Guardia Previa": {
+      "main": [
+        [
+          {
+            "node": "Switch Guardia Previa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Guardia Previa": {
+      "main": [
+        [
+          {
+            "node": "Responder Bloqueo o Validacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Bloqueo o Validacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Escalamiento Critico",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Error API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mazda Posventa AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Validar Decision y Reglas Negocio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria Conversacion": {
+      "ai_memory": [
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Sucursales Mazda": {
+      "ai_tool": [
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Servicios de Sucursal": {
+      "ai_tool": [
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Horarios Disponibles": {
+      "ai_tool": [
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Fixer Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Decision y Reglas Negocio": {
+      "main": [
+        [
+          {
+            "node": "Responder Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Error Sanitizado": {
+      "main": [
+        [
+          {
+            "node": "Responder Error API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "sanitized_export": true,
+    "prototype_version": "ia-agent-tools-v1",
+    "backup_orchestrator_workflow": "mazda-posventa-orchestrator-dev-sanitized.json"
+  }
+}

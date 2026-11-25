@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -177,6 +178,46 @@ class TestE2EInfra(unittest.TestCase):
             "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator",
         )
         self.assertEqual(promoted["nodes"][2]["parameters"]["workflowId"]["value"], "new-sub-id-999")
+
+    def test_prepare_ia_agent_tools_workflow_rewrites_expressions_and_gemini_cred(self) -> None:
+        ia_path = Path(__file__).resolve().parent.parent / "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json"
+        raw_wf = json.loads(ia_path.read_text(encoding="utf-8"))
+        promoted = prepare_workflow_for_env(
+            raw_wf,
+            api_base_url="https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/",
+            gemini_cred_id="gemini-cred-999",
+        )
+        tool_nodes = [n for n in promoted["nodes"] if n.get("type") == "n8n-nodes-base.httpRequestTool"]
+        self.assertEqual(len(tool_nodes), 3)
+        for tn in tool_nodes:
+            url = tn["parameters"]["url"]
+            self.assertIn("https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/api/v1/branches", url)
+            self.assertNotIn("host.docker.internal", url)
+        gemini_nodes = [n for n in promoted["nodes"] if n.get("type") == "@n8n/n8n-nodes-langchain.lmChatGoogleGemini"]
+        self.assertEqual(len(gemini_nodes), 2)
+        for gn in gemini_nodes:
+            self.assertEqual(gn["credentials"]["googlePalmApi"]["id"], "gemini-cred-999")
+
+        adapter_mock = {
+            "name": "Adapter",
+            "nodes": [
+                {
+                    "name": "Llamar Orquestador Central",
+                    "type": "n8n-nodes-base.httpRequest",
+                    "parameters": {"url": "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator"},
+                }
+            ],
+            "connections": {},
+        }
+        promoted_adapter = prepare_workflow_for_env(
+            adapter_mock,
+            api_base_url="https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app",
+            orchestrator_url="http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools",
+        )
+        self.assertEqual(
+            promoted_adapter["nodes"][0]["parameters"]["url"],
+            "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools",
+        )
 
 
 if __name__ == "__main__":

@@ -33,6 +33,9 @@ DEFAULT_WORKFLOWS = (
     "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json",
 )
 
+IA_AGENT_TOOLS_WORKFLOW = "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json"
+IA_AGENT_TOOLS_WEBHOOK_URL = "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools"
+
 SUBWORKFLOW_ID_TO_NAME = {
     "DpTKZWpjuEOapw1u": "Mazda Posventa - Supabase Read Only DEV",
     "ebP8p6MfX7NmVlef": "Mazda Posventa - Request Persistence DEV",
@@ -53,6 +56,9 @@ def prepare_workflow_for_env(
     http_header_cred_name: str = "X-API-Key",
     telegram_cred_id: str | None = None,
     telegram_cred_name: str = "Telegram Bot",
+    gemini_cred_id: str | None = None,
+    gemini_cred_name: str = "Google Gemini(PaLM) Api account",
+    orchestrator_url: str | None = None,
     workflow_ids_by_name: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Devuelve una copia del workflow adaptada al ambiente destino sin alterar el JSON fuente."""
@@ -95,6 +101,20 @@ def prepare_workflow_for_env(
                 "name": telegram_cred_name,
             }
 
+        if gemini_cred_id and node.get("type") == "@n8n/n8n-nodes-langchain.lmChatGoogleGemini":
+            creds = node.setdefault("credentials", {})
+            creds["googlePalmApi"] = {
+                "id": gemini_cred_id,
+                "name": gemini_cred_name,
+            }
+
+        if (
+            orchestrator_url
+            and node.get("name") == "Llamar Orquestador Central"
+            and isinstance(params, dict)
+        ):
+            params["url"] = orchestrator_url.strip()
+
         if workflow_ids_by_name and node.get("type") == "n8n-nodes-base.executeWorkflow" and isinstance(params, dict):
             wf_ref = params.get("workflowId")
             if isinstance(wf_ref, dict):
@@ -131,6 +151,8 @@ def promote_workflows(
     workflow_paths: list[Path],
     http_header_cred_id: str | None = None,
     telegram_cred_id: str | None = None,
+    gemini_cred_id: str | None = None,
+    orchestrator_url: str | None = None,
     activate: bool = False,
 ) -> list[dict[str, Any]]:
     base = n8n_url.strip().rstrip("/")
@@ -149,6 +171,8 @@ def promote_workflows(
             api_base_url=api_base_url,
             http_header_cred_id=http_header_cred_id,
             telegram_cred_id=telegram_cred_id,
+            gemini_cred_id=gemini_cred_id,
+            orchestrator_url=orchestrator_url,
             workflow_ids_by_name=existing_by_name,
         )
         wf_name = prepared["name"]
@@ -179,6 +203,12 @@ def main() -> int:
     parser.add_argument("--env-file", default="", help="Archivo .env opcional para leer N8N_API_KEY")
     parser.add_argument("--http-header-cred-id", default="", help="ID de la credencial httpHeaderAuth en n8n")
     parser.add_argument("--telegram-cred-id", default="", help="ID opcional de la credencial telegramApi en n8n")
+    parser.add_argument("--gemini-cred-id", default="", help="ID opcional de la credencial googlePalmApi en n8n")
+    parser.add_argument(
+        "--use-ia-agent-tools",
+        action="store_true",
+        help="Promueve mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json y enruta el adaptador hacia ese webhook",
+    )
     parser.add_argument("--activate", action="store_true", help="Activar los workflows tras crearlos/actualizarlos")
     parser.add_argument("workflows", nargs="*", help="Rutas de workflows JSON (por defecto Orchestrator + Multichannel)")
     args = parser.parse_args()
@@ -190,7 +220,20 @@ def main() -> int:
         sys.stderr.write("Error: define N8N_API_KEY en tu entorno o en --env-file.\n")
         return 1
 
-    paths = [REPO_ROOT / p for p in (args.workflows or DEFAULT_WORKFLOWS)]
+    if args.workflows:
+        selected = args.workflows
+    elif args.use_ia_agent_tools:
+        selected = [
+            "n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json",
+            "n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json",
+            IA_AGENT_TOOLS_WORKFLOW,
+            "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json",
+            "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json",
+        ]
+    else:
+        selected = list(DEFAULT_WORKFLOWS)
+
+    paths = [REPO_ROOT / p for p in selected]
     results = promote_workflows(
         n8n_url=args.n8n_url,
         n8n_api_key=n8n_key,
@@ -198,6 +241,8 @@ def main() -> int:
         workflow_paths=paths,
         http_header_cred_id=args.http_header_cred_id.strip() or None,
         telegram_cred_id=args.telegram_cred_id.strip() or None,
+        gemini_cred_id=args.gemini_cred_id.strip() or None,
+        orchestrator_url=IA_AGENT_TOOLS_WEBHOOK_URL if args.use_ia_agent_tools else None,
         activate=args.activate,
     )
     print(json.dumps({"ok": True, "promoted": results}, ensure_ascii=False))
