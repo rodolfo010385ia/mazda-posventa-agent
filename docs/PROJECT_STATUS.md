@@ -3,14 +3,14 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
-### 2026-11-25 — Nuevo orquestador `IA_agentTools` con AI Agent + herramientas FastAPI (`feature/e2e-infra-automation`)
+### 2026-11-25 — Orquestador oficial `IA_agentTools` con AI Agent + herramientas FastAPI (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**
-  - Se conservó `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` intacto como respaldo determinista.
-  - Se diseñó, validó con `validate_workflow` y creó en borrador DEV (`QbN7I1c8NVP63122`, `active: false`) y exportó sanitizado sin credenciales `n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json` (`Mazda Posventa - IA_agentTools Orchestrator DEV`, 17 nodos, webhook `dev/mazda-posventa/orchestrator-ia-agent-tools`).
-  - Incluye `@n8n/n8n-nodes-langchain.agent` (v3.1), `lmChatGoogleGemini` (`models/gemini-2.5-flash`), `memoryBufferWindow` (clave por sesión), `outputParserStructured` (`autoFix: true`) y 3 herramientas `n8n-nodes-base.httpRequestTool` de solo lectura (`/api/v1/branches`, `/services`, `/availability`), preservando guardias deterministas de contrato, prompt injection y seguridad crítica (`onError: continueErrorOutput`).
-  - `scripts/promote_n8n_workflows.py` incorpora `--gemini-cred-id` y `--use-ia-agent-tools` para promover `IA_agentTools` y redirigir `Llamar Orquestador Central` sin alterar el JSON fuente.
-- **Pendiente de validar en vivo:** crear credencial `googlePalmApi` en `n8n-test` (`:5679`), promover con `--use-ia-agent-tools --gemini-cred-id <ID> --activate` y ejecutar consultas multi-paso (p. ej. C.P. `76020` + horarios de mañana) en chat Web/Telegram `TEST`.
+  - Se oficializó `n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json` (`Mazda Posventa - IA_agentTools Orchestrator DEV`, 17 nodos, webhook `dev/mazda-posventa/orchestrator-ia-agent-tools`) como orquestador principal conectado por defecto desde `n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json` (`timeout: 25000`).
+  - Se conservó `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` como flujo de respaldo determinista (activable con `--use-backup-orchestrator` en `scripts/promote_n8n_workflows.py`).
+  - Se actualizó el modelo en ambos nodos Gemini de `IA_agentTools` a `models/gemini-3.5-flash` (vigente en Google AI Studio), con soporte de filtro `postal_code` + prefijos por estado mexicano en `Consultar Sucursales Mazda`, guardias deterministas previas/posteriores y memoria por sesión.
+  - `scripts/promote_n8n_workflows.py` promueve por defecto las 6 definiciones (incluyendo `IA_agentTools` oficial + respaldo) y enlaza `--gemini-cred-id` sin almacenar secretos en Git.
+- **Validación en curso / verificada:** ver registro de ejecución en vivo en `n8n-test` (`:5679`) con credencial `googlePalmApi` (`rhGMQcwnNYY8LlK2`) y consultas multi-paso por C.P. y disponibilidad de horarios.
 
 ## Identificación
 

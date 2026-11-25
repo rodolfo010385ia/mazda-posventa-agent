@@ -28,6 +28,7 @@ from scripts.e2e_infra import parse_env_file
 DEFAULT_WORKFLOWS = (
     "n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json",
+    "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json",
@@ -35,6 +36,7 @@ DEFAULT_WORKFLOWS = (
 
 IA_AGENT_TOOLS_WORKFLOW = "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json"
 IA_AGENT_TOOLS_WEBHOOK_URL = "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools"
+BACKUP_ORCHESTRATOR_WEBHOOK_URL = "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator"
 
 SUBWORKFLOW_ID_TO_NAME = {
     "DpTKZWpjuEOapw1u": "Mazda Posventa - Supabase Read Only DEV",
@@ -207,10 +209,15 @@ def main() -> int:
     parser.add_argument(
         "--use-ia-agent-tools",
         action="store_true",
-        help="Promueve mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json y enruta el adaptador hacia ese webhook",
+        help="(Por defecto) Promueve IA_agentTools como orquestador oficial",
+    )
+    parser.add_argument(
+        "--use-backup-orchestrator",
+        action="store_true",
+        help="Conmuta el adaptador multicanal al orquestador de respaldo determinista (/webhook/dev/mazda-posventa/orchestrator)",
     )
     parser.add_argument("--activate", action="store_true", help="Activar los workflows tras crearlos/actualizarlos")
-    parser.add_argument("workflows", nargs="*", help="Rutas de workflows JSON (por defecto Orchestrator + Multichannel)")
+    parser.add_argument("workflows", nargs="*", help="Rutas de workflows JSON (por defecto stack completo con IA_agentTools oficial y respaldo)")
     args = parser.parse_args()
 
     n8n_key = os.environ.get("N8N_API_KEY", "").strip()
@@ -222,16 +229,14 @@ def main() -> int:
 
     if args.workflows:
         selected = args.workflows
-    elif args.use_ia_agent_tools:
-        selected = [
-            "n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json",
-            "n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json",
-            IA_AGENT_TOOLS_WORKFLOW,
-            "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json",
-            "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json",
-        ]
     else:
         selected = list(DEFAULT_WORKFLOWS)
+
+    target_orch_url = (
+        BACKUP_ORCHESTRATOR_WEBHOOK_URL
+        if args.use_backup_orchestrator
+        else IA_AGENT_TOOLS_WEBHOOK_URL
+    )
 
     paths = [REPO_ROOT / p for p in selected]
     results = promote_workflows(
@@ -242,7 +247,7 @@ def main() -> int:
         http_header_cred_id=args.http_header_cred_id.strip() or None,
         telegram_cred_id=args.telegram_cred_id.strip() or None,
         gemini_cred_id=args.gemini_cred_id.strip() or None,
-        orchestrator_url=IA_AGENT_TOOLS_WEBHOOK_URL if args.use_ia_agent_tools else None,
+        orchestrator_url=target_orch_url,
         activate=args.activate,
     )
     print(json.dumps({"ok": True, "promoted": results}, ensure_ascii=False))

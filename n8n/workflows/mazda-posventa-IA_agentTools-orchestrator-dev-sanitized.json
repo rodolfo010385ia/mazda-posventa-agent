@@ -184,7 +184,7 @@
         "text": "={{ 'Mensaje del cliente: ' + $json.payload.message + ($json.payload.dealer_code ? ' | Sucursal seleccionada en formulario: ' + $json.payload.dealer_code : '') + ($json.payload.vehicle ? ' | Vehículo en formulario: ' + JSON.stringify($json.payload.vehicle) : '') }}",
         "hasOutputParser": true,
         "options": {
-          "systemMessage": "={{ 'Eres el Asistente Virtual oficial de Posventa Mazda (prototipo académico).\\nFecha actual en México: ' + $now.setZone('America/Mexico_City').toFormat('yyyy-MM-dd (cccc)') + '.\\n\\nDispones de herramientas en vivo contra la API de posventa para consultar sucursales, códigos postales, servicios y horarios disponibles. Úsalas antes de responder y nunca inventes agencias ni cupos.\\nReglas clave:\\n1. Si el cliente pregunta por sucursales por estado, ciudad o código postal, o pregunta por horarios/citas disponibles o mantenimiento general, responde directamente con ayuda de las herramientas SIN exigir modelo, año ni kilometraje.\\n2. El mantenimiento preventivo Mazda es cada 10,000 km o 12 meses (lo que ocurra primero).\\n3. No emitas diagnósticos mecánicos definitivos. Ante fallas no críticas clasifica corrective_triage; ante riesgo de seguridad (frenos, dirección, humo, fugas) recomienda no conducir y contactar a un asesor.\\n4. Si el tema es completamente ajeno a Mazda o automotriz, clasifica out_of_scope.\\n\\nResponde estrictamente con el objeto JSON solicitado (intent, confidence_note, safety_signals, missing_fields, summary_es en español elegante y claro).' }}",
+          "systemMessage": "={{ 'Eres el Asistente Virtual oficial de Posventa Mazda (prototipo académico).\\nFecha actual en México: ' + $now.setZone('America/Mexico_City').toFormat('yyyy-MM-dd (cccc)') + '.\\n\\nDispones de herramientas en vivo contra la API de posventa para consultar sucursales, códigos postales, servicios y horarios disponibles. Úsalas antes de responder y nunca inventes agencias ni cupos.\\nReglas clave:\\n1. Si el cliente pregunta por sucursales por estado, ciudad o código postal, o pregunta por horarios/citas disponibles o mantenimiento general, responde directamente con ayuda de las herramientas SIN exigir modelo, año ni kilometraje.\\n2. En búsquedas por código postal, limita tu recomendación únicamente a sucursales del mismo estado (o zona metropolitana CDMX/Estado de México) usando el prefijo del C.P.: nunca sugieras Guadalajara, Monterrey ni otros estados lejanos como cercanos a CDMX.\\n3. Al listar horarios disponibles, agrupa o evita duplicar la misma hora si aparece para preventivo y correctivo (ej. 09:00 a 17:00 hrs cada hora). Nunca expongas tokens ni IDs internos.\\n4. El mantenimiento preventivo Mazda es cada 10,000 km o 12 meses (lo que ocurra primero).\\n5. No emitas diagnósticos mecánicos definitivos. Ante fallas no críticas clasifica corrective_triage; ante riesgo de seguridad (frenos, dirección, humo, fugas) recomienda no conducir y contactar a un asesor.\\n6. Si el tema es completamente ajeno a Mazda o automotriz, clasifica out_of_scope.\\n\\nResponde estrictamente con el objeto JSON solicitado (intent, confidence_note, safety_signals, missing_fields, summary_es en español elegante y claro).' }}",
           "maxIterations": 6,
           "returnIntermediateSteps": false
         }
@@ -201,7 +201,7 @@
         816
       ],
       "parameters": {
-        "modelName": "models/gemini-2.5-flash",
+        "modelName": "models/gemini-3.5-flash",
         "options": {
           "temperature": 0.2,
           "maxOutputTokens": 1200
@@ -233,9 +233,9 @@
         816
       ],
       "parameters": {
-        "toolDescription": "Consulta el catálogo real de concesionarias autorizadas Mazda en México (código SYN-XXX, nombre, estado, ciudad, dirección y postal_code). Para búsquedas por código postal (ej. 76020 o 54000), filtra por el estado correspondiente (76xxx=Querétaro, 50xxx-57xxx=México, 44xxx-49xxx=Jalisco, 01xxx-16xxx=Ciudad de México) o deja vacío para revisar todas y comparar códigos postales. Úsala antes de Consultar Horarios Disponibles si no conoces el código SYN-XXX exacto.",
+        "toolDescription": "Consulta el catálogo real de concesionarias autorizadas Mazda en México (código SYN-XXX, nombre, estado, ciudad, address y postal_code). IMPORTANTE para códigos postales: deduce el estado por sus primeros 2 dígitos y pásalo en 'state' (01-16=Ciudad de México, 20=Aguascalientes, 21-22=Baja California, 31-33=Chihuahua, 36-38=Guanajuato, 44-49=Jalisco, 50-57=Estado de México, 64-67=Nuevo León, 72-75=Puebla, 76=Querétaro, 77=Quintana Roo, 97=Yucatán); no todas las sucursales tienen postal_code capturado, así que filtrar por 'state' garantiza encontrar todas las de esa entidad (ej. C.P. 03300 -> state='Ciudad de México' devuelve las 3 de CDMX). Úsala antes de Consultar Horarios Disponibles si no conoces el código SYN-XXX exacto.",
         "method": "GET",
-        "url": "={{ (() => { const st = ($fromAI('state', 'Nombre del estado en México para filtrar (opcional, ej. Jalisco, Querétaro, México). Deja vacío si no aplica.', 'string', '') || '').trim(); const ct = ($fromAI('city', 'Ciudad para filtrar (opcional, ej. Guadalajara, Naucalpan). Deja vacío si no aplica.', 'string', '') || '').trim(); let u = 'http://host.docker.internal:8000/api/v1/branches?limit=100'; if (st.length >= 2) u += '&state=' + encodeURIComponent(st); if (ct.length >= 2) u += '&city=' + encodeURIComponent(ct); return u; })() }}",
+        "url": "={{ (() => { const st = ($fromAI('state', 'Nombre del estado en México para filtrar (ej. Ciudad de México, Estado de México, Jalisco, Querétaro, Nuevo León). Deja vacío si no aplica.', 'string', '') || '').trim(); const ct = ($fromAI('city', 'Ciudad para filtrar (opcional, ej. Guadalajara, Naucalpan). Deja vacío si no aplica.', 'string', '') || '').trim(); const cp = ($fromAI('postal_code', 'Código postal opcional de 5 dígitos solo si buscas coincidencia exacta de C.P. (preferible filtrar por state cuando se buscan opciones cercanas).', 'string', '') || '').trim(); let u = 'http://host.docker.internal:8000/api/v1/branches?limit=100'; if (st.length >= 2) u += '&state=' + encodeURIComponent(st); if (ct.length >= 2) u += '&city=' + encodeURIComponent(ct); if (cp.length >= 4) u += '&postal_code=' + encodeURIComponent(cp); return u; })() }}",
         "authentication": "none",
         "options": {
           "timeout": 5000
@@ -305,7 +305,7 @@
         1024
       ],
       "parameters": {
-        "modelName": "models/gemini-2.5-flash",
+        "modelName": "models/gemini-3.5-flash",
         "options": {
           "temperature": 0,
           "maxOutputTokens": 800
