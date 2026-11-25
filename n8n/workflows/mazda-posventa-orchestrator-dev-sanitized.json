@@ -830,7 +830,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "={{ ($env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent') }}",
+        "url": "={{ ($env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent') }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -848,12 +848,12 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
         "options": {
-          "timeout": 12000
+          "timeout": 8000
         }
       },
       "retryOnFail": true,
       "maxTries": 2,
-      "waitBetweenTries": 800,
+      "waitBetweenTries": 400,
       "onError": "continueRegularOutput"
     },
     {
