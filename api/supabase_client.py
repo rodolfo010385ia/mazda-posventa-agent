@@ -106,12 +106,15 @@ class SupabaseGateway:
             raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY no está configurada en el entorno.")
 
     def _service_headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        key = self.settings.supabase_service_role_key
         headers = {
-            "apikey": self.settings.supabase_service_role_key,
-            "Authorization": f"Bearer {self.settings.supabase_service_role_key}",
+            "apikey": key,
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
+        # Las claves nuevas `sb_secret_*` no son JWT y se autentican solo mediante `apikey`.
+        if not key.startswith("sb_secret_"):
+            headers["Authorization"] = f"Bearer {key}"
         if extra:
             headers.update(extra)
         return headers

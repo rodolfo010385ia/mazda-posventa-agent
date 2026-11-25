@@ -7,8 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from api.config import get_settings
+from api.config import Settings, get_settings
 from api.routers.slack import verify_slack_signature
+from api.supabase_client import SupabaseGateway
 from scripts.e2e_infra import (
     is_placeholder,
     parse_env_file,
@@ -115,6 +116,24 @@ class TestE2EInfra(unittest.TestCase):
             else:
                 os.environ["CORS_ALLOWED_ORIGINS"] = prev
             get_settings.cache_clear()
+
+    def test_supabase_gateway_supports_legacy_jwt_and_sb_secret_keys(self) -> None:
+        base = dict(
+            supabase_url="https://demo.supabase.co",
+            supabase_anon_key="sb_publishable_demo",
+            api_internal_token="tok",
+            rate_limit_per_minute=0,
+            supabase_timeout_seconds=5.0,
+            log_level="INFO",
+        )
+        gw_new = SupabaseGateway(Settings(supabase_service_role_key="sb_secret_demo123", **base))
+        headers_new = gw_new._service_headers()
+        self.assertEqual(headers_new["apikey"], "sb_secret_demo123")
+        self.assertNotIn("Authorization", headers_new)
+
+        gw_legacy = SupabaseGateway(Settings(supabase_service_role_key="eyJlegacy.token", **base))
+        headers_legacy = gw_legacy._service_headers()
+        self.assertEqual(headers_legacy["Authorization"], "Bearer eyJlegacy.token")
 
 
 if __name__ == "__main__":
