@@ -2,11 +2,18 @@
 // Consume sucursales, servicios y disponibilidad desde /api/v1 (proxy local -> FastAPI)
 // y apartados/citas/chat mediante el proxy local -> n8n. No almacena secretos ni usa innerHTML/eval.
 
-const CHAT_ENDPOINT = '/api/v1/chat';
-const DRAFT_ENDPOINT = '/api/v1/requests/draft';
-const BRANCHES_ENDPOINT = '/api/v1/branches';
-const HOLDS_ENDPOINT = '/api/v1/availability/holds';
-const APPOINTMENTS_ENDPOINT = '/api/v1/appointments';
+import { RUNTIME_CONFIG } from './runtime-config.js';
+
+const API_BASE = typeof RUNTIME_CONFIG.apiBaseUrl === 'string'
+  ? RUNTIME_CONFIG.apiBaseUrl.trim().replace(/\/+$/, '')
+  : '';
+const CHAT_ENDPOINT = (typeof RUNTIME_CONFIG.chatWebhookUrl === 'string' && RUNTIME_CONFIG.chatWebhookUrl.trim())
+  ? RUNTIME_CONFIG.chatWebhookUrl.trim()
+  : '/api/v1/chat';
+const DRAFT_ENDPOINT = `${API_BASE}/api/v1/requests/draft`;
+const BRANCHES_ENDPOINT = `${API_BASE}/api/v1/branches`;
+const HOLDS_ENDPOINT = `${API_BASE}/api/v1/availability/holds`;
+const APPOINTMENTS_ENDPOINT = `${API_BASE}/api/v1/appointments`;
 
 function makeId(prefix) {
   const rnd = Math.random().toString(36).slice(2, 10);

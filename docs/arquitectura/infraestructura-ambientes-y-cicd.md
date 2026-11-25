@@ -56,7 +56,7 @@ flowchart TB
 | **Base de datos y Auth (Supabase)** | Instancia local Docker (`127.0.0.1:54321` / `54322`), migraciones `001`–`016` + seeds sintéticos. | Proyecto Supabase Cloud dedicado `mazda-posventa-test` (plan gratuito 1/2), migraciones `001`–`016` + datos sintéticos QA. | Proyecto Supabase Cloud dedicado `mazda-posventa-prod` (plan gratuito 2/2), migraciones `001`–`016` sin seeds destructivos. |
 | **n8n (Orquestación)** | Contenedor local `n8n-dev` (`:5678`, volumen `n8n_dev_data`, prefijo `/webhook/dev/...`). | Contenedor local `n8n-test` (`:5679`, volumen `n8n_test_data`, prefijo `/webhook/test/...`), expuesto por Tailscale Funnel en `:8443`. | Contenedor local `n8n-prod` (`:5680`, volumen `n8n_prod_data`, prefijo `/webhook/prod/...`), expuesto por Tailscale Funnel en `:443`. |
 | **APIs (`FastAPI` + `Outbox Worker`)** | Contenedor local `api-dev` + `worker-dev` (`http://127.0.0.1:8000`) o `scripts/e2e_infra.py up`. | Servicio público HTTPS dedicado (`https://mazda-posventa-api-test...`) con worker/cron propio. | Servicio público HTTPS dedicado (`https://mazda-posventa-api-prod...`) con worker/cron propio. |
-| **App Web (`frontend/`: Chatbot + Panel Asesor)** | Proxy/servidor local (`http://127.0.0.1:4173`). | Sitio público HTTPS dedicado en **Cloudflare Pages** (rama/preview `test`, URL fija de `TEST`). | Sitio público HTTPS dedicado en **Cloudflare Pages** (rama `main`, URL fija de `PROD`). |
+| **App Web (`frontend/`: Chatbot + Panel Asesor)** | Proxy/servidor local (`http://127.0.0.1:4173`). | Servicio público HTTPS dedicado en **Google Cloud Run** (`mazda-posventa-web-test`, `Dockerfile.web`). | Servicio público HTTPS dedicado en **Google Cloud Run** (`mazda-posventa-web-prod`, `Dockerfile.web`). |
 | **Slack (Aprobación humana)** | **Simulador local HTTP firmado con HMAC-SHA256** contra `/api/v1/slack/interactions` (Slack no ofrece servidor local self-hosted). Opcional: canal `#dev` en workspace de prueba. | Workspace gratuito Slack dedicado a `TEST` (`#aprobaciones-test`) con App `Mazda Posventa TEST` apuntando a API `TEST`. | Workspace gratuito Slack dedicado a `PROD` (`#aprobaciones-prod`) con App `Mazda Posventa PROD` apuntando a API `PROD`. |
 | **Telegram** | Pruebas HTTP locales firmadas con `X-Telegram-Bot-Api-Secret-Token` contra `n8n-dev`. | Bot dedicado (`@mazda_posventa_test_bot`) registrado con `secret_token` de `TEST` hacia Tailscale `:8443`. | Bot dedicado (`@mazda_posventa_prod_bot`) registrado con `secret_token` de `PROD` hacia Tailscale `:443`. |
 | **IA (Gemini)** | Simulador determinista local o clave de Google AI Studio de desarrollo. | Clave Google AI Studio asignada a `TEST` (cuota gratuita controlada). | Clave Google AI Studio asignada a `PROD` (cuota gratuita controlada). |
@@ -88,12 +88,12 @@ Dado que ya se dispone de un endpoint público HTTPS vía **Tailscale Funnel** (
 
 El proyecto tiene dos piezas de alojamiento bien diferenciadas: el **frontend estático** (`frontend/`: `index.html`, `chat.html`, JS/CSS) y el **backend Python** (`FastAPI` + `api.jobs.process_booking_outbox`).
 
-#### A. App Web (`frontend/`) — Hosting estático con URL de `TEST` y URL de `PROD`
-- **Recomendación principal: Cloudflare Pages** (alternativa equivalente: **Netlify** o **Vercel**).
-  - **Costo:** \$0 (plan gratuito).
-  - **URLs separadas:** rama `test` → URL pública fija de `TEST` (ej. `https://test.mazda-posventa-web.pages.dev`); rama `main` → URL pública fija de `PROD` (ej. `https://mazda-posventa-web.pages.dev`).
-  - **Configuración por entorno:** el `frontend/js/config.js` se genera o parametriza por entorno apuntando a `API_BASE_URL` de `TEST` o `PROD` y al `SUPABASE_URL`/`SUPABASE_ANON_KEY` del proyecto correspondiente (nunca `service_role`).
-  - **Nota sobre CORS:** al alojar Web y API en dominios distintos, `FastAPI` deberá configurar `CORS_ALLOWED_ORIGINS` con una lista blanca cerrada por entorno (URL exacta de `TEST` en API `TEST`; URL exacta de `PROD` en API `PROD`, nunca `*` con credenciales).
+#### A. App Web (`frontend/`) — Hosting en Google Cloud Run (`Dockerfile.web`) con URL de `TEST` y `PROD`
+- **Decisión adoptada: Google Cloud Run (`mazda-posventa-web-test` y `mazda-posventa-web-prod`)** con `Dockerfile.web` (Nginx Alpine).
+  - **Costo:** \$0 dentro de la capa gratuita de Cloud Run (mismo proyecto GCP que API y Worker).
+  - **URLs separadas:** `mazda-posventa-web-test-...run.app` para `TEST` y `mazda-posventa-web-prod-...run.app` para `PROD`.
+  - **Configuración por entorno:** al arrancar el contenedor, `infra/web-entrypoint.sh` genera `frontend/js/runtime-config.js` con las variables públicas (`WEB_API_BASE_URL`, `WEB_CHAT_WEBHOOK_URL`, `WEB_SUPABASE_URL`, `WEB_SUPABASE_ANON_KEY`, nunca `service_role`).
+  - **Nota sobre CORS:** al alojar Web y API en servicios Cloud Run distintos, `FastAPI` configura `CORS_ALLOWED_ORIGINS` con la URL exacta de Web `TEST` en API `TEST` y la de Web `PROD` en API `PROD` (nunca `*`).
 
 #### B. Backend API (`FastAPI`) + Worker Outbox — Comparativa de hosting remoto
 

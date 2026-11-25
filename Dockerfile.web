@@ -1,0 +1,15 @@
+# Imagen ligera (linux/amd64) para servir Frontend Web (Chatbot + Panel Asesor) en Google Cloud Run.
+FROM nginx:1.27-alpine
+
+ENV PORT=8080 \
+    WEB_API_BASE_URL="" \
+    WEB_CHAT_WEBHOOK_URL="" \
+    WEB_SUPABASE_URL=""
+
+COPY frontend/ /usr/share/nginx/html/
+COPY infra/web-nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY infra/web-entrypoint.sh /docker-entrypoint.d/40-mazda-runtime-config.sh
+
+RUN chmod +x /docker-entrypoint.d/40-mazda-runtime-config.sh
+
+EXPOSE 8080
