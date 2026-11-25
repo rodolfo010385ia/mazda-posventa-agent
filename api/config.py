@@ -28,6 +28,7 @@ class Settings:
     slack_approval_channel_id: str = ""
     slack_advisor_mapping: str = "{}"
     api_base_url: str = "http://127.0.0.1:8000"
+    cors_allowed_origins: tuple[str, ...] = ()
 
     @property
     def rest_url(self) -> str:
@@ -63,4 +64,9 @@ def get_settings() -> Settings:
         slack_approval_channel_id=os.getenv("SLACK_APPROVAL_CHANNEL_ID", "").strip(),
         slack_advisor_mapping=os.getenv("SLACK_ADVISOR_MAPPING", "{}").strip(),
         api_base_url=os.getenv("API_BASE_URL", "http://127.0.0.1:8000").strip().rstrip("/"),
+        cors_allowed_origins=tuple(
+            origin.strip().rstrip("/")
+            for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+            if origin.strip() and origin.strip() != "*"
+        ),
     )

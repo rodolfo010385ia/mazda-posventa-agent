@@ -50,7 +50,7 @@ def parse_env_file(path: Path) -> dict[str, str]:
 
 def is_placeholder(value: str) -> bool:
     clean = value.strip()
-    if not clean:
+    if not clean or clean == "{}":
         return True
     return any(clean.startswith(prefix) for prefix in PLACEHOLDER_PREFIXES)
 

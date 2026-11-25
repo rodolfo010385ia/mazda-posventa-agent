@@ -1,0 +1,51 @@
+# Contenedores aislados de n8n local para TEST (:5679 -> Tailscale :8443) y PROD (:5680 -> Tailscale :443).
+# No modifica el contenedor n8n DEV existente en :5678.
+#
+# Antes de levantar:
+#   cp .env.n8n-test.example .env.n8n-test   # completar secretos localmente (ignorado por Git)
+#   cp .env.n8n-prod.example .env.n8n-prod   # completar secretos localmente (ignorado por Git)
+#
+# Uso selectivo:
+#   docker compose -f infra/docker-compose.n8n-env.yml --profile test up -d
+#   docker compose -f infra/docker-compose.n8n-env.yml --profile prod up -d
+
+services:
+  n8n-test:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: mazda-posventa-n8n-test
+    profiles: ["test"]
+    restart: unless-stopped
+    env_file:
+      - ../.env.n8n-test
+    environment:
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://rodolfo010385ia.taila7fe53.ts.net:8443/
+      GENERIC_TIMEZONE: America/Mexico_City
+    ports:
+      - "127.0.0.1:5679:5678"
+    volumes:
+      - n8n_test_data:/home/node/.n8n
+
+  n8n-prod:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: mazda-posventa-n8n-prod
+    profiles: ["prod"]
+    restart: unless-stopped
+    env_file:
+      - ../.env.n8n-prod
+    environment:
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://rodolfo010385ia.taila7fe53.ts.net/
+      GENERIC_TIMEZONE: America/Mexico_City
+    ports:
+      - "127.0.0.1:5680:5678"
+    volumes:
+      - n8n_prod_data:/home/node/.n8n
+
+volumes:
+  n8n_test_data:
+  n8n_prod_data:

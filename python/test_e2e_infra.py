@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+from api.config import get_settings
+from api.routers.slack import verify_slack_signature
 from scripts.e2e_infra import (
     is_placeholder,
     parse_env_file,
     render_env_from_template,
     validate_preflight_env,
 )
+from scripts.simulate_slack_callback import build_signed_slack_request, build_slack_payload
 
 
 class TestE2EInfra(unittest.TestCase):
@@ -76,6 +80,41 @@ class TestE2EInfra(unittest.TestCase):
             validate_preflight_env(valid, "local", require_slack=True, require_telegram=True),
             [],
         )
+
+    def test_slack_simulator_signature_matches_backend_verifier(self) -> None:
+        payload = build_slack_payload(
+            action="approve",
+            request_id="00000000-0000-4000-8000-000000000001",
+            team_id="T12345678",
+            channel_id="C12345678",
+            slack_user_id="U12345678",
+            message_ts="1700000000.000100",
+        )
+        raw, headers = build_signed_slack_request(payload, "dev-signing-secret-123", timestamp=1700000000)
+        verify_slack_signature(
+            signing_secret="dev-signing-secret-123",
+            timestamp=headers["X-Slack-Request-Timestamp"],
+            signature=headers["X-Slack-Signature"],
+            raw_body=raw,
+            now=1700000005,
+        )
+
+    def test_cors_allowed_origins_ignores_wildcard(self) -> None:
+        prev = os.environ.get("CORS_ALLOWED_ORIGINS")
+        try:
+            os.environ["CORS_ALLOWED_ORIGINS"] = "https://test.mazda.pages.dev/, *, https://prod.mazda.pages.dev"
+            get_settings.cache_clear()
+            settings = get_settings()
+            self.assertEqual(
+                settings.cors_allowed_origins,
+                ("https://test.mazda.pages.dev", "https://prod.mazda.pages.dev"),
+            )
+        finally:
+            if prev is None:
+                os.environ.pop("CORS_ALLOWED_ORIGINS", None)
+            else:
+                os.environ["CORS_ALLOWED_ORIGINS"] = prev
+            get_settings.cache_clear()
 
 
 if __name__ == "__main__":

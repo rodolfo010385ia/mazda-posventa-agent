@@ -1,0 +1,54 @@
+# Stack Docker Compose de DESARROLLO (DEV) — 100% local en macOS Intel (linux/amd64).
+# Requiere Supabase local activo (`npx supabase start`), que crea `supabase_network_mazda-posventa-agent`.
+# Uso:
+#   docker compose -f infra/docker-compose.dev.yml up -d --build
+#   docker compose -f infra/docker-compose.dev.yml down
+
+services:
+  api-dev:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: mazda-posventa-api-dev
+    env_file:
+      - ../.env
+    environment:
+      # Dentro de Docker, Supabase local es accesible vía el gateway Kong en su red compartida.
+      SUPABASE_URL: http://supabase_kong_mazda-posventa-agent:8000
+      API_BASE_URL: http://api-dev:8000
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - supabase_local
+      - mazda_dev
+
+  worker-dev:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: mazda-posventa-worker-dev
+    env_file:
+      - ../.env
+    environment:
+      SUPABASE_URL: http://supabase_kong_mazda-posventa-agent:8000
+      API_BASE_URL: http://api-dev:8000
+    command: ["sh", "-c", "while true; do python -m api.jobs.process_booking_outbox; sleep 5; done"]
+    depends_on:
+      api-dev:
+        condition: service_healthy
+    networks:
+      - supabase_local
+      - mazda_dev
+
+networks:
+  supabase_local:
+    external: true
+    name: supabase_network_mazda-posventa-agent
+  mazda_dev:
+    driver: bridge

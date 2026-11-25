@@ -4,6 +4,8 @@
 !.env.example
 !.env.qa.example
 !.env.local-advisor.example
+!.env.n8n-test.example
+!.env.n8n-prod.example
 *.pem
 *.key
 secrets/
