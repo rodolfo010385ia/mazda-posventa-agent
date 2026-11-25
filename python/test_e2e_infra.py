@@ -153,6 +153,11 @@ class TestE2EInfra(unittest.TestCase):
                     "type": "n8n-nodes-base.httpRequest",
                     "parameters": {"url": "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator"},
                 },
+                {
+                    "name": "Ejecutar ReadOnly Subworkflow",
+                    "type": "n8n-nodes-base.executeWorkflow",
+                    "parameters": {"workflowId": {"__rl": True, "mode": "id", "value": "DpTKZWpjuEOapw1u"}},
+                },
             ],
             "connections": {},
         }
@@ -160,6 +165,7 @@ class TestE2EInfra(unittest.TestCase):
             raw_wf,
             api_base_url="https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/",
             http_header_cred_id="cred-test-123",
+            workflow_ids_by_name={"Mazda Posventa - Supabase Read Only DEV": "new-sub-id-999"},
         )
         self.assertEqual(
             promoted["nodes"][0]["parameters"]["url"],
@@ -170,6 +176,7 @@ class TestE2EInfra(unittest.TestCase):
             promoted["nodes"][1]["parameters"]["url"],
             "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator",
         )
+        self.assertEqual(promoted["nodes"][2]["parameters"]["workflowId"]["value"], "new-sub-id-999")
 
 
 if __name__ == "__main__":

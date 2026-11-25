@@ -26,9 +26,16 @@ if str(REPO_ROOT) not in sys.path:
 from scripts.e2e_infra import parse_env_file
 
 DEFAULT_WORKFLOWS = (
+    "n8n/workflows/mazda-posventa-supabase-readonly-dev-sanitized.json",
+    "n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json",
 )
+
+SUBWORKFLOW_ID_TO_NAME = {
+    "DpTKZWpjuEOapw1u": "Mazda Posventa - Supabase Read Only DEV",
+    "ebP8p6MfX7NmVlef": "Mazda Posventa - Request Persistence DEV",
+}
 
 LOCAL_API_BASES = (
     "http://host.docker.internal:8000",
@@ -45,6 +52,7 @@ def prepare_workflow_for_env(
     http_header_cred_name: str = "X-API-Key",
     telegram_cred_id: str | None = None,
     telegram_cred_name: str = "Telegram Bot",
+    workflow_ids_by_name: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Devuelve una copia del workflow adaptada al ambiente destino sin alterar el JSON fuente."""
     target_api = api_base_url.strip().rstrip("/")
@@ -85,6 +93,13 @@ def prepare_workflow_for_env(
                 "id": telegram_cred_id,
                 "name": telegram_cred_name,
             }
+
+        if workflow_ids_by_name and node.get("type") == "n8n-nodes-base.executeWorkflow" and isinstance(params, dict):
+            wf_ref = params.get("workflowId")
+            if isinstance(wf_ref, dict):
+                target_name = wf_ref.get("cachedResultName") or SUBWORKFLOW_ID_TO_NAME.get(str(wf_ref.get("value") or ""))
+                if target_name and target_name in workflow_ids_by_name:
+                    wf_ref["value"] = workflow_ids_by_name[target_name]
 
     return cloned
 
@@ -133,6 +148,7 @@ def promote_workflows(
             api_base_url=api_base_url,
             http_header_cred_id=http_header_cred_id,
             telegram_cred_id=telegram_cred_id,
+            workflow_ids_by_name=existing_by_name,
         )
         wf_name = prepared["name"]
         existing_id = existing_by_name.get(wf_name)
@@ -144,6 +160,7 @@ def promote_workflows(
             resp = _n8n_request("POST", f"{base}/api/v1/workflows", n8n_api_key, prepared)
             action = "created"
             wf_id = resp["id"]
+        existing_by_name[wf_name] = wf_id
 
         active_state = False
         if activate:
