@@ -29,13 +29,39 @@ const MAZDA_MODELS = [
   'Mazda CX-5',
   'Mazda CX-50',
   'Mazda CX-70',
-  'Mazda CX-9',
   'Mazda CX-90',
   'Mazda MX-5',
+  'Mazda BT-50',
+  'Mazda CX-9',
   'Mazda 6',
   'Mazda CX-7',
   'Mazda 5',
 ];
+
+const MAINTENANCE_LEVELS = [
+  { level: 'S1', km: 10000, months: 12, code: 'SRV-PREV-10K', price: 3050, synPrice: 3350, duration: 60, summary: 'Cambio de aceite y filtro, limpieza de filtro de aire, revisión de frenos y rotación de llantas.' },
+  { level: 'S2', km: 20000, months: 24, code: 'SRV-PREV-20K', price: 4950, synPrice: 5350, duration: 90, summary: 'Todo S1 + reemplazo de filtro de aire y cabina; revisión de suspensión, combustible y bujías.' },
+  { level: 'S3', km: 30000, months: 36, code: 'SRV-PREV-30K', price: 3050, synPrice: 3350, duration: 60, summary: 'Cambio de aceite y filtro, limpieza de filtro de aire, revisión de frenos y rotación de llantas.' },
+  { level: 'S4', km: 40000, months: 48, code: 'SRV-PREV-40K', price: 5650, synPrice: 6100, duration: 120, summary: 'Todo S2 + cambio de líquido de frenos; revisión de enfriamiento, emisiones, bandas y dirección.' },
+  { level: 'S5', km: 50000, months: 60, code: 'SRV-PREV-50K', price: 3050, synPrice: 3350, duration: 60, summary: 'Cambio de aceite y filtro, limpieza de filtro de aire, revisión de frenos y rotación de llantas.' },
+  { level: 'S6', km: 60000, months: 72, code: 'SRV-PREV-60K', price: 4950, synPrice: 5350, duration: 90, summary: 'Todo S1 + reemplazo de filtro de aire y cabina; revisión integral de suspensión y bujías.' },
+  { level: 'S7', km: 70000, months: 84, code: 'SRV-PREV-70K', price: 3050, synPrice: 3350, duration: 60, summary: 'Cambio de aceite y filtro, limpieza de filtro de aire, revisión de frenos y rotación de llantas.' },
+  { level: 'S8', km: 80000, months: 96, code: 'SRV-PREV-80K', price: 5650, synPrice: 6100, duration: 120, summary: 'Todo S2 + cambio de líquido de frenos; revisión de enfriamiento, emisiones, bandas y dirección.' },
+  { level: 'S9', km: 90000, months: 108, code: 'SRV-PREV-90K', price: 3050, synPrice: 3350, duration: 60, summary: 'Cambio de aceite y filtro, limpieza de filtro de aire, revisión de frenos y rotación de llantas.' },
+  { level: 'S10', km: 100000, months: 120, code: 'SRV-PREV-100K', price: 4950, synPrice: 5350, duration: 90, summary: 'Todo S1 + reemplazo de filtro de aire y cabina; revisión de suspensión, combustible y bujías.' },
+  { level: 'S11', km: 110000, months: 132, code: 'SRV-PREV-110K', price: 3050, synPrice: 3350, duration: 60, summary: 'Cambio de aceite y filtro, limpieza de filtro de aire, revisión de frenos y rotación de llantas.' },
+  { level: 'S12', km: 120000, months: 144, code: 'SRV-PREV-120K', price: 5650, synPrice: 6100, duration: 120, summary: 'Todo S2 + cambio de líquido de frenos; revisión integral de enfriamiento, bandas y varillaje.' },
+];
+
+const SERVICE_PRICE_FALLBACK = {
+  'SRV-PREV-EXPRESS': { price: 3050, modality: 'express', note: 'Servicio Express Mazda (45 min, con lavado de cortesía). El monto varía según el nivel S1–S12.' },
+  'SRV-PREV-ACEITE': { price: 2150, modality: 'standard', note: 'Cambio de aceite y filtro a solicitud; referencia según motorización.' },
+  'SRV-PREV-TOGO': { price: 3350, modality: 'standard', note: 'Incluye logística Mazda To Go dentro de 10 km del distribuidor.' },
+  'SRV-CORR-ALIN': { price: 1450, modality: 'general', note: 'Precio orientativo; no incluye reemplazo de refacciones de suspensión.' },
+  'SRV-CORR-FRENOS': { price: 2890, modality: 'general', note: 'Precio base orientativo sujeto a revisión presencial de balatas y discos.' },
+  'SRV-CORR-DIAG': { price: 1250, modality: 'general', note: 'Valoración inicial con escáner; cualquier reparación requiere autorización previa.' },
+  'SRV-CORR-AC': { price: 1190, modality: 'general', note: 'Limpieza e higiene de ductos; recarga de gas o filtro se cotizan aparte.' },
+};
 
 const TIMEZONE_LABELS = {
   'America/Mexico_City': 'Hora del Centro de México',
@@ -63,7 +89,9 @@ const state = {
   branches: [],
   services: [],
   selectedBranch: null,
+  selectedCategory: 'preventive',
   selectedService: null,
+  suggestedServiceCode: null,
   selectedSlot: null,
   activeHold: null,
   holdCountdownTimer: null,
@@ -79,10 +107,20 @@ const state = {
 };
 
 const els = {
+  dealerState: document.getElementById('dealer-state'),
   dealerCode: document.getElementById('dealer-code'),
   btnOpenMap: document.getElementById('btn-open-map'),
   branchAddressHint: document.getElementById('branch-address-hint'),
+  categoryRadios: Array.from(document.querySelectorAll('input[name="service-category"]')),
   serviceCode: document.getElementById('service-code'),
+  serviceSuggestedBadge: document.getElementById('service-suggested-badge'),
+  serviceEstimateCard: document.getElementById('service-estimate-card'),
+  estimateModalityBadge: document.getElementById('estimate-modality-badge'),
+  estimateServiceTitle: document.getElementById('estimate-service-title'),
+  estimatePriceValue: document.getElementById('estimate-price-value'),
+  estimateServiceDesc: document.getElementById('estimate-service-desc'),
+  estimatePriceDisclaimer: document.getElementById('estimate-price-disclaimer'),
+  kmSuggestionBanner: document.getElementById('km-suggestion-banner'),
   availDate: document.getElementById('availability-date'),
   btnCheckAvail: document.getElementById('btn-check-availability'),
   availStatus: document.getElementById('availability-status'),
@@ -94,6 +132,7 @@ const els = {
   btnConfirmAppt: document.getElementById('btn-confirm-appointment'),
   firstName: document.getElementById('cust-first-name'),
   lastName: document.getElementById('cust-last-name'),
+  email: document.getElementById('cust-email'),
   phone: document.getElementById('cust-phone'),
   vehModel: document.getElementById('veh-model'),
   btnModelToggle: document.getElementById('btn-model-toggle'),
@@ -336,6 +375,205 @@ function renderSelectedBranchHint() {
   els.branchAddressHint.classList.remove('hidden');
 }
 
+function formatMxn(amount) {
+  if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return 'Por confirmar';
+  return new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(amount));
+}
+
+function getMaintenanceLevelForKm(kmValue) {
+  const km = Number(kmValue);
+  if (!km || Number.isNaN(km) || km <= 0) return null;
+  // Tolerancia ±1,000 km sobre tramos de 10,000 km (S1..S12)
+  const clamped = Math.min(120000, Math.max(10000, Math.round(km / 10000) * 10000));
+  return MAINTENANCE_LEVELS.find((lvl) => lvl.km === clamped) || MAINTENANCE_LEVELS[0];
+}
+
+function updateKmSuggestionUI() {
+  if (!els.kmSuggestionBanner) return;
+  const kmVal = Number.parseInt(els.vehKm ? els.vehKm.value : '', 10);
+  const lvl = getMaintenanceLevelForKm(kmVal);
+  if (!lvl) {
+    state.suggestedServiceCode = null;
+    els.kmSuggestionBanner.classList.add('hidden');
+    els.kmSuggestionBanner.textContent = '';
+    if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
+    return;
+  }
+
+  state.suggestedServiceCode = lvl.code;
+  els.kmSuggestionBanner.textContent =
+    `Sugerencia Mazda (${lvl.level} · ${lvl.km.toLocaleString('es-MX')} km / ${lvl.months} meses): ` +
+    `tarifa referencial desde ${formatMxn(lvl.price)} (aceite sintético aprox. ${formatMxn(lvl.synPrice)}). ${lvl.summary}`;
+  els.kmSuggestionBanner.classList.remove('hidden');
+
+  if (state.selectedCategory === 'preventive' && state.services.length > 0) {
+    applySuggestedServiceSelection();
+  }
+}
+
+function renderServiceEstimateCard(svc) {
+  if (!els.serviceEstimateCard) return;
+  if (!svc) {
+    els.serviceEstimateCard.classList.add('hidden');
+    return;
+  }
+
+  const svcCode = svc.service_code || svc.code || '';
+  const lvlMeta = MAINTENANCE_LEVELS.find((l) => l.code === svcCode);
+  const fbMeta = SERVICE_PRICE_FALLBACK[svcCode];
+  const durMin = svc.effective_duration_minutes ?? svc.default_duration_minutes ?? (lvlMeta && lvlMeta.duration) ?? 60;
+  const estPrice = svc.estimated_price_mxn ?? (lvlMeta && lvlMeta.price) ?? (fbMeta && fbMeta.price) ?? null;
+  const modality = svc.service_modality || (fbMeta && fbMeta.modality) || (svc.service_category === 'corrective' ? 'general' : 'standard');
+
+  let modLabel = `Preventivo · ${durMin} min`;
+  if (modality === 'express') modLabel = `Express · ${durMin} min`;
+  else if (modality === 'general' || svc.service_category === 'corrective') modLabel = `General / Correctivo · ${durMin} min`;
+
+  els.estimateModalityBadge.textContent = modLabel;
+  els.estimateServiceTitle.textContent = cleanServiceName(svc.service_name || svc.name || svcCode);
+  els.estimatePriceValue.textContent = formatMxn(estPrice);
+  els.estimateServiceDesc.textContent = svc.description || (lvlMeta && lvlMeta.summary) || 'Revisión y atención conforme a pauta técnica Mazda.';
+  els.estimatePriceDisclaimer.textContent =
+    (svc.price_notes || (fbMeta && fbMeta.note) || 'Precio informativo de referencia (MXN).') +
+    ' No incluye piezas de desgaste ni variación de IVA fronterizo; el monto final se confirma en distribuidor.';
+  els.serviceEstimateCard.classList.remove('hidden');
+}
+
+function updateCategoryRadioUI() {
+  for (const radio of els.categoryRadios) {
+    const card = radio.closest('.category-radio-card');
+    if (radio.checked) {
+      state.selectedCategory = radio.value;
+      if (card) card.classList.add('active');
+    } else if (card) {
+      card.classList.remove('active');
+    }
+  }
+}
+
+function findBestPreventiveMatch(preventiveServices, targetCode) {
+  if (!targetCode || preventiveServices.length === 0) return null;
+  const exact = preventiveServices.find((s) => (s.service_code || s.code) === targetCode);
+  if (exact) return exact;
+  const targetLvl = MAINTENANCE_LEVELS.find((l) => l.code === targetCode);
+  if (!targetLvl) return null;
+  // Si el distribuidor aún no tiene todos los S1..S12 en BD, busca por paridad de nivel (mayor/intermedio/básico)
+  const desiredNum = Number.parseInt(targetLvl.level.slice(1), 10);
+  const fallbackOrder = desiredNum % 4 === 0
+    ? ['SRV-PREV-40K', 'SRV-PREV-20K', 'SRV-PREV-10K']
+    : desiredNum % 2 === 0
+      ? ['SRV-PREV-20K', 'SRV-PREV-40K', 'SRV-PREV-10K']
+      : ['SRV-PREV-10K', 'SRV-PREV-20K', 'SRV-PREV-40K'];
+  for (const code of fallbackOrder) {
+    const found = preventiveServices.find((s) => (s.service_code || s.code) === code);
+    if (found) return found;
+  }
+  return null;
+}
+
+function applySuggestedServiceSelection() {
+  if (state.selectedCategory !== 'preventive' || !state.suggestedServiceCode) {
+    if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
+    return;
+  }
+  const preventiveList = state.services.filter((s) => s.service_category === 'preventive');
+  const match = findBestPreventiveMatch(preventiveList, state.suggestedServiceCode);
+  if (match) {
+    const matchCode = match.service_code || match.code;
+    els.serviceCode.value = matchCode;
+    state.selectedService = match;
+    if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.remove('hidden');
+    renderServiceEstimateCard(match);
+  }
+}
+
+function renderServiceOptionsForCategory(preferredServiceCode = null) {
+  const filtered = state.services.filter((s) => s.service_category === state.selectedCategory);
+  els.serviceCode.textContent = '';
+
+  if (filtered.length === 0) {
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = 'Sin servicios disponibles en esta categoría';
+    els.serviceCode.appendChild(emptyOpt);
+    state.selectedService = null;
+    renderServiceEstimateCard(null);
+    return;
+  }
+
+  for (const svc of filtered) {
+    const opt = document.createElement('option');
+    const svcCode = svc.service_code || svc.code || '';
+    const svcName = cleanServiceName(svc.service_name || svc.name || svcCode);
+    const durMin = svc.effective_duration_minutes ?? svc.default_duration_minutes ?? svc.duration_minutes;
+    const lvlMeta = MAINTENANCE_LEVELS.find((l) => l.code === svcCode);
+    const fbMeta = SERVICE_PRICE_FALLBACK[svcCode];
+    const price = svc.estimated_price_mxn ?? (lvlMeta && lvlMeta.price) ?? (fbMeta && fbMeta.price);
+    opt.value = svcCode;
+    const durTxt = durMin ? `${durMin} min` : '';
+    const priceTxt = price ? ` · ~${formatMxn(price)}` : '';
+    opt.textContent = durTxt ? `${svcName} (${durTxt}${priceTxt})` : `${svcName}${priceTxt ? ` (${priceTxt.slice(3)})` : ''}`;
+    els.serviceCode.appendChild(opt);
+  }
+
+  let selected = null;
+  if (preferredServiceCode) {
+    selected = filtered.find((s) => (s.service_code || s.code) === preferredServiceCode) || null;
+  }
+  if (!selected && state.selectedCategory === 'preventive' && state.suggestedServiceCode) {
+    selected = findBestPreventiveMatch(filtered, state.suggestedServiceCode);
+  }
+  if (!selected) selected = filtered[0];
+
+  els.serviceCode.value = selected.service_code || selected.code;
+  state.selectedService = selected;
+  const isSuggested = Boolean(
+    state.selectedCategory === 'preventive' &&
+    state.suggestedServiceCode &&
+    (selected.service_code || selected.code) === (findBestPreventiveMatch(filtered, state.suggestedServiceCode)?.service_code),
+  );
+  if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.toggle('hidden', !isSuggested);
+  renderServiceEstimateCard(selected);
+}
+
+function populateStatesSelector(branches) {
+  if (!els.dealerState) return;
+  const states = Array.from(new Set(branches.map((b) => b.state).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, 'es'),
+  );
+  els.dealerState.textContent = '';
+  for (const stName of states) {
+    const count = branches.filter((b) => b.state === stName).length;
+    const opt = document.createElement('option');
+    opt.value = stName;
+    opt.textContent = `${stName} (${count})`;
+    els.dealerState.appendChild(opt);
+  }
+}
+
+function populateDealersForState(stateName, preferredCode = null) {
+  const list = stateName ? state.branches.filter((b) => b.state === stateName) : state.branches;
+  els.dealerCode.textContent = '';
+  for (const branch of list) {
+    const opt = document.createElement('option');
+    opt.value = branch.code;
+    opt.textContent = `${branch.name || branch.code} — ${branch.city}`;
+    els.dealerCode.appendChild(opt);
+  }
+  const chosen = (preferredCode && list.find((b) => b.code === preferredCode)) || list[0] || null;
+  if (chosen) {
+    els.dealerCode.value = chosen.code;
+    state.selectedBranch = chosen;
+    renderSelectedBranchHint();
+  }
+  return chosen;
+}
+
 async function loadBranches() {
   try {
     const res = await fetch(`${BRANCHES_ENDPOINT}?limit=100`, { headers: { Accept: 'application/json' } });
@@ -351,18 +589,11 @@ async function loadBranches() {
     }
 
     state.branches = body;
-    els.dealerCode.textContent = '';
-    for (const branch of body) {
-      const opt = document.createElement('option');
-      opt.value = branch.code;
-      opt.textContent = `${branch.name || branch.code} — ${branch.city}, ${branch.state}`;
-      els.dealerCode.appendChild(opt);
-    }
+    populateStatesSelector(body);
     const defaultBranch = body.find((b) => b.code === 'SYN-064') || body[0];
     if (defaultBranch) {
-      els.dealerCode.value = defaultBranch.code;
-      state.selectedBranch = defaultBranch;
-      renderSelectedBranchHint();
+      if (els.dealerState) els.dealerState.value = defaultBranch.state;
+      populateDealersForState(defaultBranch.state, defaultBranch.code);
       await loadServicesForBranch(defaultBranch.code);
     }
   } catch {
@@ -370,7 +601,7 @@ async function loadBranches() {
   }
 }
 
-async function loadServicesForBranch(branchCode) {
+async function loadServicesForBranch(branchCode, preferredServiceCode = null) {
   els.serviceCode.textContent = '';
   const loadingOpt = document.createElement('option');
   loadingOpt.value = '';
@@ -388,24 +619,13 @@ async function loadServicesForBranch(branchCode) {
       errOpt.value = '';
       errOpt.textContent = 'Sin servicios disponibles';
       els.serviceCode.appendChild(errOpt);
+      renderServiceEstimateCard(null);
       els.availStatus.textContent = translateApiError(res.status, body, 'No fue posible cargar los servicios.');
       return;
     }
 
     state.services = body;
-    els.serviceCode.textContent = '';
-    for (const svc of body) {
-      const opt = document.createElement('option');
-      const svcCode = svc.service_code || svc.code || '';
-      const svcName = cleanServiceName(svc.service_name || svc.name || svcCode);
-      const durMin = svc.effective_duration_minutes ?? svc.default_duration_minutes ?? svc.duration_minutes;
-      opt.value = svcCode;
-      const typeLabel = svc.service_category === 'corrective' ? 'Correctivo' : 'Preventivo';
-      const durTxt = durMin ? ` · ${durMin} min` : '';
-      opt.textContent = `${svcName} (${typeLabel}${durTxt})`;
-      els.serviceCode.appendChild(opt);
-    }
-    state.selectedService = body[0] || null;
+    renderServiceOptionsForCategory(preferredServiceCode);
   } catch {
     els.availStatus.textContent = 'No fue posible cargar los servicios del distribuidor.';
   }
@@ -589,15 +809,18 @@ async function ensureDraftRequest() {
 
   const firstName = (els.firstName.value || '').trim();
   const lastName = (els.lastName.value || '').trim();
+  const email = (els.email ? els.email.value : '').trim();
   const phone = normalizePhone(els.phone.value);
   const model = (els.vehModel.value || '').trim();
   const yearNum = Number.parseInt(els.vehYear.value, 10);
   const kmNum = Number.parseInt(els.vehKm.value, 10);
   const privacyAccepted = Boolean(els.privacyAccepted.checked);
 
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const phoneDigits = phone.replace(/\D/g, '');
   const missing = [];
   if (!firstName) missing.push('tu nombre');
+  if (!email || !emailRegex.test(email)) missing.push('un correo electrónico válido');
   if (!phone || phoneDigits.length < 10 || phoneDigits.length > 15) {
     missing.push('un teléfono válido de 10 dígitos (ej. 5512345678)');
   }
@@ -625,6 +848,7 @@ async function ensureDraftRequest() {
     privacy_notice_version: 'v2.5-syn',
     customer: {
       first_name: firstName,
+      email,
       phone,
       ...(lastName ? { last_name: lastName } : {}),
     },
@@ -661,7 +885,7 @@ async function requestHoldForSlot(slot) {
   clearError();
 
   if (!slot || !slot.slot_id) {
-    showBookingFeedback('Primero elige un horario disponible en el Paso 2.');
+    showBookingFeedback('Primero elige un horario disponible en el Paso 3.');
     return;
   }
 
@@ -790,6 +1014,7 @@ function buildPayload(messageText, reuseMsgId = null) {
   const msgId = reuseMsgId || makeId('msg');
   const firstName = (els.firstName.value || '').trim() || 'Cliente';
   const lastName = (els.lastName.value || '').trim();
+  const email = (els.email ? els.email.value : '').trim();
   const phone = normalizePhone(els.phone.value);
   const model = (els.vehModel.value || '').trim();
   const yearNum = Number.parseInt(els.vehYear.value, 10);
@@ -801,6 +1026,7 @@ function buildPayload(messageText, reuseMsgId = null) {
     privacy_notice_accepted: Boolean(els.privacyAccepted.checked),
   };
   if (lastName) customer.last_name = lastName;
+  if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) customer.email = email;
   if (phone && phone.replace(/\D/g, '').length >= 10) customer.phone = phone;
 
   const payload = {
@@ -812,6 +1038,7 @@ function buildPayload(messageText, reuseMsgId = null) {
     received_at: new Date().toISOString(),
     correlation_id: `corr_${msgId}`.slice(0, 64),
     dealer_code: els.dealerCode.value || 'SYN-064',
+    ...(els.serviceCode && els.serviceCode.value ? { service_code: els.serviceCode.value } : {}),
     customer,
   };
 
@@ -896,17 +1123,24 @@ async function sendChatPayload(payload, isRetry = false) {
     const extCtx = (body.extracted_context && typeof body.extracted_context === 'object') ? body.extracted_context : null;
     if (extCtx) {
       if (extCtx.dealer_code && els.dealerCode && els.dealerCode.value !== extCtx.dealer_code && typeof selectBranchByCode === 'function') {
-        selectBranchByCode(extCtx.dealer_code);
-      }
-      if (extCtx.service_code && els.serviceCode) {
-        const hasOpt = Array.from(els.serviceCode.options || []).some((o) => o.value === extCtx.service_code);
-        if (hasOpt) els.serviceCode.value = extCtx.service_code;
+        selectBranchByCode(extCtx.dealer_code, extCtx.service_code || null);
+      } else if (extCtx.service_code && els.serviceCode) {
+        const svcMatch = state.services.find((s) => (s.service_code || s.code) === extCtx.service_code);
+        if (svcMatch) {
+          const catRadio = els.categoryRadios.find((r) => r.value === svcMatch.service_category);
+          if (catRadio && !catRadio.checked) {
+            catRadio.checked = true;
+            updateCategoryRadioUI();
+          }
+          renderServiceOptionsForCategory(extCtx.service_code);
+        }
       }
       const c = extCtx.customer || {};
       if (c.first_name && els.firstName && (!els.firstName.value.trim() || els.firstName.value.trim().toLowerCase() === 'cliente')) {
         els.firstName.value = c.first_name;
       }
       if (c.last_name && els.lastName && !els.lastName.value.trim()) els.lastName.value = c.last_name;
+      if (c.email && els.email && !els.email.value.trim()) els.email.value = c.email;
       if (c.phone && els.phone && !els.phone.value.trim()) els.phone.value = c.phone;
       if (extCtx.privacy_notice_accepted === true && els.privacyAccepted && !els.privacyAccepted.checked) {
         els.privacyAccepted.checked = true;
@@ -916,10 +1150,13 @@ async function sendChatPayload(payload, isRetry = false) {
       if (v.model_year && els.vehYear && !els.vehYear.value) els.vehYear.value = String(v.model_year);
       if (v.odometer_km !== undefined && v.odometer_km !== null && els.vehKm && !els.vehKm.value) {
         const kmNum = Number(v.odometer_km);
-        const kmRanges = [10000, 15000, 20000, 30000, 40000, 60000, 80000, 100000, 120000];
+        const kmRanges = [10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 100000, 110000, 120000];
         const closestKm = kmRanges.reduce((best, cur) => (Math.abs(cur - kmNum) < Math.abs(best - kmNum) ? cur : best), kmRanges[0]);
         const hasKmOpt = Array.from(els.vehKm.options || []).some((o) => o.value === String(closestKm));
-        if (hasKmOpt) els.vehKm.value = String(closestKm);
+        if (hasKmOpt) {
+          els.vehKm.value = String(closestKm);
+          updateKmSuggestionUI();
+        }
       }
     }
 
@@ -1006,11 +1243,16 @@ function resetSession() {
 }
 
 /* Eventos */
-async function selectBranchByCode(code) {
+async function selectBranchByCode(code, preferredServiceCode = null) {
+  const branch = state.branches.find((b) => b.code === code) || null;
+  if (branch && els.dealerState && els.dealerState.value !== branch.state) {
+    els.dealerState.value = branch.state;
+    populateDealersForState(branch.state, code);
+  }
   els.dealerCode.value = code;
-  state.selectedBranch = state.branches.find((b) => b.code === code) || null;
+  state.selectedBranch = branch;
   renderSelectedBranchHint();
-  await loadServicesForBranch(code);
+  await loadServicesForBranch(code, preferredServiceCode);
   await loadAvailability();
 }
 
@@ -1030,14 +1272,44 @@ if (els.btnOpenMap) {
   });
 }
 
+if (els.dealerState) {
+  els.dealerState.addEventListener('change', async () => {
+    const chosen = populateDealersForState(els.dealerState.value);
+    if (chosen) {
+      await loadServicesForBranch(chosen.code);
+      await loadAvailability();
+    }
+  });
+}
+
 els.dealerCode.addEventListener('change', async () => {
   await selectBranchByCode(els.dealerCode.value);
 });
 
+for (const radio of els.categoryRadios) {
+  radio.addEventListener('change', () => {
+    updateCategoryRadioUI();
+    renderServiceOptionsForCategory();
+  });
+}
+
 els.serviceCode.addEventListener('change', () => {
   const code = els.serviceCode.value;
   state.selectedService = state.services.find((s) => (s.service_code || s.code) === code) || null;
+  if (els.serviceSuggestedBadge) {
+    const match = state.selectedCategory === 'preventive' && state.suggestedServiceCode
+      ? findBestPreventiveMatch(state.services.filter((s) => s.service_category === 'preventive'), state.suggestedServiceCode)
+      : null;
+    els.serviceSuggestedBadge.classList.toggle('hidden', !(match && (match.service_code || match.code) === code));
+  }
+  renderServiceEstimateCard(state.selectedService);
 });
+
+if (els.vehKm) {
+  els.vehKm.addEventListener('change', () => {
+    updateKmSuggestionUI();
+  });
+}
 
 els.btnCheckAvail.addEventListener('click', () => {
   void loadAvailability();

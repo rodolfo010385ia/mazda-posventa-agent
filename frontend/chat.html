@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Portal de citas y asistencia en línea de posventa Mazda: consulta sucursales, servicios de mantenimiento, disponibilidad de horarios y orientación preliminar.">
+  <meta name="description" content="Portal de citas y asistencia en línea de posventa Mazda: registra tu vehículo, ubica tu distribuidor autorizado, consulta servicios S1–S12, precios referenciales y aparta tu horario.">
   <title>Mazda Posventa · Agenda tu Servicio</title>
   <link rel="stylesheet" href="css/chat.css">
 </head>
@@ -31,24 +31,24 @@
   <section class="hero-strip" aria-label="Información de servicio">
     <div class="hero-inner">
       <div class="hero-copy">
-        <p class="hero-eyebrow">PROGRAMA DE MANTENIMIENTO</p>
-        <h2>Reserva tu cita de servicio en tres pasos</h2>
+        <p class="hero-eyebrow">EXPERIENCIA DE SERVICIO MAZDA</p>
+        <h2>Cuida el desempeño de tu Mazda en tres pasos</h2>
         <p class="hero-lead">
-          Elige tu distribuidor autorizado Mazda, consulta horarios en tiempo real y aparta tu espacio de atención sin complicaciones.
+          Indícanos tu vehículo para sugerirte el servicio ideal, elige tu distribuidor autorizado con su tarifa referencial y aparta tu espacio en tiempo real.
         </p>
       </div>
       <div class="hero-steps" aria-label="Pasos del proceso">
-        <div class="step-chip">
+        <div class="step-chip" data-step="1">
           <span class="step-num">1</span>
-          <span>Agencia y servicio</span>
-        </div>
-        <div class="step-chip">
-          <span class="step-num">2</span>
-          <span>Fecha y horario</span>
-        </div>
-        <div class="step-chip">
-          <span class="step-num">3</span>
           <span>Tus datos y tu Mazda</span>
+        </div>
+        <div class="step-chip" data-step="2">
+          <span class="step-num">2</span>
+          <span>Distribuidor y servicio</span>
+        </div>
+        <div class="step-chip" data-step="3">
+          <span class="step-num">3</span>
+          <span>Fecha y horario</span>
         </div>
       </div>
     </div>
@@ -56,70 +56,13 @@
 
   <main class="booking-container">
     <div class="booking-grid">
-      <!-- Paso 1 y Paso 2: Sucursal, Servicio y Horarios -->
-      <section class="card booking-card" aria-labelledby="step-branch-title">
+      <!-- PASO 1: Datos del cliente y su Mazda -->
+      <section class="card booking-card" aria-labelledby="step-customer-title">
         <div class="card-step-header">
           <span class="step-badge">Paso 1</span>
           <div>
-            <h2 id="step-branch-title">Distribuidor y servicio</h2>
-            <p class="card-subtitle">Selecciona la agencia Mazda de tu preferencia y el tipo de atención.</p>
-          </div>
-        </div>
-
-        <div class="field">
-          <div class="label-row">
-            <label for="dealer-code">Distribuidor autorizado Mazda</label>
-            <button type="button" id="btn-open-map" class="btn-map-trigger">
-              Ubicar en el mapa
-            </button>
-          </div>
-          <select id="dealer-code">
-            <option value="">Cargando sucursales disponibles...</option>
-          </select>
-          <p id="branch-address-hint" class="field-helper hidden"></p>
-        </div>
-
-        <div class="field">
-          <label for="service-code">Servicio requerido</label>
-          <select id="service-code">
-            <option value="">Selecciona primero un distribuidor</option>
-          </select>
-        </div>
-
-        <hr class="section-divider">
-
-        <div class="card-step-header">
-          <span class="step-badge">Paso 2</span>
-          <div>
-            <h2>Fecha y horario de visita</h2>
-            <p class="card-subtitle">Consulta los espacios disponibles (horario local de la sucursal) y elige tu horario.</p>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="availability-date">Fecha de visita</label>
-          <input id="availability-date" type="date">
-        </div>
-
-        <button type="button" id="btn-check-availability" class="btn-dark full-width">
-          Consultar horarios disponibles
-        </button>
-
-        <div id="availability-box" class="availability-box">
-          <p class="availability-status" id="availability-status">
-            Elige un servicio y presiona "Consultar horarios disponibles".
-          </p>
-          <div id="slots-list" class="slots-grid" role="radiogroup" aria-label="Horarios disponibles"></div>
-        </div>
-      </section>
-
-      <!-- Paso 3: Datos de contacto, Vehículo y Confirmación -->
-      <section class="card booking-card" aria-labelledby="step-vehicle-title">
-        <div class="card-step-header">
-          <span class="step-badge">Paso 3</span>
-          <div>
-            <h2 id="step-vehicle-title">Tus datos y tu Mazda</h2>
-            <p class="card-subtitle">Necesitamos esta información para apartar tu horario y preparar tu recepción.</p>
+            <h2 id="step-customer-title">Tus datos y tu Mazda</h2>
+            <p class="card-subtitle">Con tu kilometraje sugerimos automáticamente el mantenimiento programado ideal.</p>
           </div>
         </div>
 
@@ -134,9 +77,15 @@
           </div>
         </div>
 
-        <div class="field">
-          <label for="cust-phone">Teléfono de contacto</label>
-          <input id="cust-phone" type="tel" maxlength="20" autocomplete="tel" placeholder="10 dígitos (ej. 5512345678)">
+        <div class="grid-2">
+          <div class="field">
+            <label for="cust-email">Correo electrónico</label>
+            <input id="cust-email" type="email" maxlength="120" autocomplete="email" placeholder="Ej. laura.perez@correo.com">
+          </div>
+          <div class="field">
+            <label for="cust-phone">Teléfono de contacto</label>
+            <input id="cust-phone" type="tel" maxlength="20" autocomplete="tel" placeholder="10 dígitos (ej. 5512345678)">
+          </div>
         </div>
 
         <div class="field combo-field">
@@ -151,7 +100,7 @@
               aria-autocomplete="list"
               aria-expanded="false"
               aria-controls="veh-model-listbox"
-              placeholder="Escribe para buscar (ej. Mazda 3, CX-5)..."
+              placeholder="Escribe para buscar (ej. Mazda 3, CX-30, CX-5)..."
             >
             <button type="button" id="btn-model-toggle" class="combo-caret" aria-label="Mostrar lista de modelos Mazda" tabindex="-1">
               ▾
@@ -168,46 +117,167 @@
             </select>
           </div>
           <div class="field">
-            <label for="veh-km">Kilometraje actual</label>
+            <label for="veh-km">Kilometraje o meses transcurridos</label>
             <select id="veh-km">
               <option value="">Selecciona un rango</option>
-              <option value="10000">0 a 10,000 km (o 12 meses)</option>
-              <option value="15000">10,001 a 15,000 km (o 18 meses)</option>
-              <option value="20000">15,001 a 20,000 km (o 24 meses)</option>
-              <option value="30000">20,001 a 30,000 km (o 36 meses)</option>
-              <option value="40000">30,001 a 40,000 km (o 48 meses)</option>
-              <option value="60000">40,001 a 60,000 km (o 60–72 meses)</option>
-              <option value="80000">60,001 a 80,000 km (o 84–96 meses)</option>
-              <option value="100000">80,001 a 100,000 km (o 108–120 meses)</option>
-              <option value="120000">Más de 100,000 km</option>
+              <option value="10000">Hasta 10,000 km o 12 meses (S1)</option>
+              <option value="20000">10,001 a 20,000 km o 24 meses (S2)</option>
+              <option value="30000">20,001 a 30,000 km o 36 meses (S3)</option>
+              <option value="40000">30,001 a 40,000 km o 48 meses (S4)</option>
+              <option value="50000">40,001 a 50,000 km o 60 meses (S5)</option>
+              <option value="60000">50,001 a 60,000 km o 72 meses (S6)</option>
+              <option value="70000">60,001 a 70,000 km o 84 meses (S7)</option>
+              <option value="80000">70,001 a 80,000 km o 96 meses (S8)</option>
+              <option value="90000">80,001 a 90,000 km o 108 meses (S9)</option>
+              <option value="100000">90,001 a 100,000 km o 120 meses (S10)</option>
+              <option value="110000">100,001 a 110,000 km o 132 meses (S11)</option>
+              <option value="120000">110,001 a 120,000+ km o 144 meses (S12)</option>
+            </select>
+            <p class="field-hint-quiet">Tolerancia de garantía: ±1,000 km o ±1 mes según tabla oficial.</p>
+          </div>
+        </div>
+
+        <div id="km-suggestion-banner" class="km-suggestion-banner hidden" aria-live="polite"></div>
+      </section>
+
+      <!-- PASO 2: Estado -> Concesionario y Servicio + Tabulador -->
+      <section class="card booking-card" aria-labelledby="step-branch-title">
+        <div class="card-step-header">
+          <span class="step-badge">Paso 2</span>
+          <div>
+            <h2 id="step-branch-title">Distribuidor y servicio</h2>
+            <p class="card-subtitle">Filtra por estado, ubica tu agencia en el mapa y elige el tipo de atención.</p>
+          </div>
+        </div>
+
+        <div class="grid-state-dealer">
+          <div class="field">
+            <label for="dealer-state">Estado</label>
+            <select id="dealer-state">
+              <option value="">Cargando estados...</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label for="dealer-code">Distribuidor autorizado</label>
+              <button type="button" id="btn-open-map" class="btn-map-trigger">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 21s7-6.2 7-11.5A7 7 0 1 0 5 9.5C5 14.8 12 21 12 21Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                  <circle cx="12" cy="9.5" r="2.5" stroke="currentColor" stroke-width="2"/>
+                </svg>
+                Ubicar en el mapa
+              </button>
+            </div>
+            <select id="dealer-code">
+              <option value="">Cargando sucursales...</option>
             </select>
           </div>
         </div>
 
-        <label class="checkbox-row">
-          <input id="privacy-accepted" type="checkbox">
-          <span>Acepto el aviso de privacidad para gestionar esta solicitud de servicio.</span>
-        </label>
+        <p id="branch-address-hint" class="field-helper hidden"></p>
 
-        <div id="selected-slot-banner" class="selected-slot-banner hidden"></div>
+        <div class="field">
+          <span class="field-label-static" id="service-category-label">Tipo de atención</span>
+          <div class="category-radio-grid" role="radiogroup" aria-labelledby="service-category-label">
+            <label class="category-radio-card active" for="cat-preventive">
+              <input id="cat-preventive" type="radio" name="service-category" value="preventive" checked>
+              <span class="category-radio-title">Mantenimiento Preventivo</span>
+              <span class="category-radio-sub">Programado S1–S12 · Servicio Express 45 min</span>
+            </label>
+            <label class="category-radio-card" for="cat-corrective">
+              <input id="cat-corrective" type="radio" name="service-category" value="corrective">
+              <span class="category-radio-title">General / Correctivo</span>
+              <span class="category-radio-sub">Alineación, frenos, diagnóstico, A/C</span>
+            </label>
+          </div>
+        </div>
 
-        <div id="booking-feedback" class="booking-feedback hidden" role="alert"></div>
+        <div class="field">
+          <div class="label-row">
+            <label for="service-code">Servicio requerido</label>
+            <span id="service-suggested-badge" class="suggested-pill hidden">Sugerido por kilometraje</span>
+          </div>
+          <select id="service-code">
+            <option value="">Selecciona primero un distribuidor</option>
+          </select>
+        </div>
 
-        <button type="button" id="btn-reserve-slot" class="btn-primary full-width">
-          Apartar horario por 15 min y solicitar cita
-        </button>
+        <div id="service-estimate-card" class="estimate-card hidden" aria-live="polite">
+          <div class="estimate-card-top">
+            <div>
+              <span id="estimate-modality-badge" class="estimate-modality-badge">Servicio</span>
+              <h3 id="estimate-service-title" class="estimate-service-title">—</h3>
+            </div>
+            <div class="estimate-price-box">
+              <span class="estimate-price-label">Monto estimado</span>
+              <strong id="estimate-price-value" class="estimate-price-value">—</strong>
+            </div>
+          </div>
+          <p id="estimate-service-desc" class="estimate-service-desc"></p>
+          <p id="estimate-price-disclaimer" class="estimate-disclaimer">
+            Precio informativo de referencia (MXN). No incluye piezas de desgaste ni variación fronteriza de IVA; el costo definitivo lo confirma el asesor en distribuidor.
+          </p>
+        </div>
+      </section>
 
-        <div id="hold-summary" class="hold-summary hidden" aria-live="polite"></div>
+      <!-- PASO 3: Fecha, Horario y Apartado Temporal (ancho completo) -->
+      <section class="card booking-card booking-card-wide" aria-labelledby="step-schedule-title">
+        <div class="card-step-header">
+          <span class="step-badge">Paso 3</span>
+          <div>
+            <h2 id="step-schedule-title">Fecha, horario y solicitud</h2>
+            <p class="card-subtitle">Consulta disponibilidad en horario local de la sucursal y aparta tu espacio por 15 minutos.</p>
+          </div>
+        </div>
 
-        <button type="button" id="btn-confirm-appointment" class="btn-dark full-width hidden">
-          Confirmar cita autorizada
-        </button>
+        <div class="step3-grid">
+          <div class="step3-slots-pane">
+            <div class="step3-date-bar">
+              <div class="field">
+                <label for="availability-date">Fecha de visita</label>
+                <input id="availability-date" type="date">
+              </div>
+              <button type="button" id="btn-check-availability" class="btn-dark">
+                Consultar horarios disponibles
+              </button>
+            </div>
 
-        <div class="assistant-inline-nudge">
-          <p>¿No sabes qué servicio corresponde o buscas la agencia más cercana a tu código postal?</p>
-          <button type="button" id="btn-open-assistant-inline" class="btn-link">
-            Preguntar al Asistente Virtual Mazda →
-          </button>
+            <div id="availability-box" class="availability-box">
+              <p class="availability-status" id="availability-status">
+                Elige un servicio y presiona "Consultar horarios disponibles".
+              </p>
+              <div id="slots-list" class="slots-grid" role="radiogroup" aria-label="Horarios disponibles"></div>
+            </div>
+          </div>
+
+          <div class="step3-confirm-pane">
+            <div id="selected-slot-banner" class="selected-slot-banner hidden"></div>
+
+            <label class="checkbox-row">
+              <input id="privacy-accepted" type="checkbox">
+              <span>Acepto el aviso de privacidad para gestionar esta solicitud de servicio.</span>
+            </label>
+
+            <div id="booking-feedback" class="booking-feedback hidden" role="alert"></div>
+
+            <button type="button" id="btn-reserve-slot" class="btn-primary full-width">
+              Apartar horario por 15 min y solicitar cita
+            </button>
+
+            <div id="hold-summary" class="hold-summary hidden" aria-live="polite"></div>
+
+            <button type="button" id="btn-confirm-appointment" class="btn-dark full-width hidden">
+              Confirmar cita autorizada
+            </button>
+
+            <div class="assistant-inline-nudge">
+              <p>¿Prefieres cotizar por kilometraje o agendar conversando paso a paso?</p>
+              <button type="button" id="btn-open-assistant-inline" class="btn-link">
+                Preguntar al Asistente Virtual Mazda →
+              </button>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -215,7 +285,7 @@
 
   <footer class="legal-footer">
     <p>
-      Prototipo académico de posventa Mazda · Datos de demostración · La orientación en línea es preliminar y no sustituye una revisión mecánica presencial.
+      Prototipo académico de posventa Mazda · Datos referenciales y sintéticos · Los montos mostrados son estimaciones informativas en MXN y no sustituyen el presupuesto ni la revisión presencial en distribuidor autorizado.
     </p>
   </footer>
 
@@ -232,7 +302,7 @@
       <header class="map-modal-header">
         <div>
           <h2 id="map-modal-title">Localiza tu distribuidor Mazda</h2>
-          <p>Busca por ciudad, estado o código postal y selecciona tu agencia en el mapa.</p>
+          <p>Busca por ciudad, estado o código postal y selecciona tu agencia en el mapa interactivo.</p>
         </div>
         <button type="button" id="btn-close-map" class="btn-icon-close" aria-label="Cerrar mapa de distribuidores">
           ✕
@@ -255,8 +325,10 @@
         </div>
         <div class="map-canvas-pane">
           <div class="map-toolbar">
+            <span id="map-engine-badge" class="map-engine-badge">Mapa interactivo</span>
             <button type="button" id="btn-map-reset" class="btn-map-reset">Ver todo México</button>
           </div>
+          <div id="leaflet-map-container" class="leaflet-map-container hidden" aria-label="Mapa OpenStreetMap de distribuidores Mazda"></div>
           <svg id="mexico-map-svg" class="mexico-map-svg" viewBox="0 0 800 520" role="img" aria-label="Mapa de distribuidores Mazda en México"></svg>
           <div id="map-preview-card" class="map-preview-card hidden"></div>
         </div>
@@ -275,7 +347,7 @@
       <span class="callout-dot" aria-hidden="true"></span>
       <span class="callout-text">
         <strong>Asistente Mazda</strong>
-        <span>¿Dudas de sucursales o servicios?</span>
+        <span>¿Dudas de servicios, precios o citas?</span>
       </span>
     </button>
     <button
@@ -309,7 +381,7 @@
         <span class="brand-mark-sm" aria-hidden="true">M</span>
         <div>
           <h2 id="assistant-drawer-title">Asistente Virtual Mazda</h2>
-          <p>Sucursales, mantenimiento y orientación</p>
+          <p>Sucursales, mantenimiento S1–S12 y citas</p>
         </div>
       </div>
       <button type="button" id="btn-close-chat" class="btn-icon-close" aria-label="Minimizar asistente">
@@ -324,11 +396,11 @@
       <button type="button" class="quick-chip" data-prompt="¿Cuál es la sucursal Mazda más cercana al código postal 54000?">
         Agencia por C.P.
       </button>
-      <button type="button" class="quick-chip" data-prompt="¿Qué servicio de mantenimiento preventivo necesita mi vehículo?">
-        ¿Qué servicio me toca?
+      <button type="button" class="quick-chip" data-prompt="¿Qué servicio y precio estimado le toca a mi Mazda con 30,000 km?">
+        Servicio 30,000 km
       </button>
-      <button type="button" class="quick-chip" data-prompt="Tengo una duda sobre un ruido o testigo en mi vehículo">
-        Reportar una falla
+      <button type="button" class="quick-chip" data-prompt="Quiero ayuda para agendar una cita de mantenimiento">
+        Agendar por chat
       </button>
     </div>
 
@@ -349,7 +421,7 @@
         id="chat-input"
         rows="2"
         maxlength="1000"
-        placeholder="Pregunta por sucursales, códigos postales, mantenimiento o síntomas..."
+        placeholder="Pregunta por sucursales, precios S1–S12, síntomas o agenda tu cita..."
       ></textarea>
       <button type="submit" id="btn-send" class="btn-send" aria-label="Enviar mensaje">
         Enviar

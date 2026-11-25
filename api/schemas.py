@@ -48,8 +48,13 @@ class ServiceCatalogItem(BaseModel):
     code: str
     name: str
     service_category: Literal["preventive", "corrective"]
+    service_modality: Literal["standard", "express", "general"] = "standard"
     description: str | None = None
     default_duration_minutes: int
+    interval_km: int | None = None
+    interval_months: int | None = None
+    estimated_price_mxn: float | None = None
+    price_notes: str | None = None
     requires_parts_check: bool
     is_active: bool
 
@@ -60,13 +65,34 @@ class BranchServiceItem(BaseModel):
     service_code: str
     service_name: str
     service_category: Literal["preventive", "corrective"]
+    service_modality: Literal["standard", "express", "general"] = "standard"
     description: str | None = None
     default_duration_minutes: int
     duration_minutes_override: int | None = None
     effective_duration_minutes: int
+    interval_km: int | None = None
+    interval_months: int | None = None
+    estimated_price_mxn: float | None = None
+    price_notes: str | None = None
     requires_parts_check: bool
     max_concurrent_capacity: int
     is_active: bool
+
+
+class MaintenanceCatalogItem(BaseModel):
+    id: UUID
+    model: str
+    model_year_from: int | None = None
+    model_year_to: int | None = None
+    service_code: str
+    service_name: str
+    interval_km: int | None = None
+    interval_months: int | None = None
+    included_activities: list[str] = Field(default_factory=list)
+    displayed_price: float | None = None
+    currency: str = "MXN"
+    source_url: str | None = None
+    is_active: bool = True
 
 
 class AvailabilitySlotItem(BaseModel):

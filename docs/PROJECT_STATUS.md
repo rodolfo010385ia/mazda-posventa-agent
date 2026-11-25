@@ -3,7 +3,29 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
-### TO DO — Mejoras pendientes en Portal Cliente (`frontend/chat.html`) (registrado 2026-11-25)
+### 2026-11-25 — Mejoras UX/UI Portal Cliente en 3 pasos, correo, mapa interactivo y catálogo S1–S12 (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **Reordenamiento del Portal Cliente ([chat.html](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/chat.html), [chat.css](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/css/chat.css), [chat.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/chat.js)):**
+    - **Paso 1 (`Tus datos y tu Mazda`):** nombre, apellido, **correo electrónico** obligatorio y validado (`#cust-email`), teléfono, combobox de modelos Mazda vigente (`Mazda 2 Sedán/Hatchback`, `Mazda 3 Sedán/Hatchback`, `CX-3`, `CX-30`, `CX-5`, `CX-50`, `CX-70`, `CX-90`, `MX-5`, `BT-50`), año y selector de kilometraje/meses (`S1` 10,000 km / 12 meses hasta `S12` 120,000+ km / 144 meses) con tolerancia `±1,000 km / ±1 mes` y banner de sugerencia en vivo.
+    - **Paso 2 (`Distribuidor y servicio`):** filtro escalonado **Estado → Concesionario** (`#dealer-state` → `#dealer-code`), botón `"Ubicar en el mapa"` en estilo azul acero/plata (`#1e3a5f` / `#edf2f8`, sin apariencia de error), radio botones **Mantenimiento Preventivo** (incluyendo Servicio Express 45 min) vs **General / Correctivo**, auto-selección sugerida por kilometraje y tarjeta **Resumen y monto estimado MXN** con aviso transparente no vinculante.
+    - **Paso 3 (`Fecha, horario y solicitud`):** fecha local, horarios disponibles, banner de espacio seleccionado, aviso de privacidad y apartado temporal de 15 min (disposición 2+1 equilibrada en escritorio y apilada en móvil).
+  - **Mapa interactivo ([dealer-map.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/dealer-map.js)):** integración de **Leaflet + OpenStreetMap** con coordenadas de ciudades mexicanas y clusters/pines seleccionables, conservando el mapa SVG como respaldo automático offline.
+  - **Base de datos y API ([20261125001800_services_pricing_and_catalog.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261125001800_services_pricing_and_catalog.sql), [04-servicios-precios-y-catalogo-mazda.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/seed/04-servicios-precios-y-catalogo-mazda.sql), [schemas.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/schemas.py), [services.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/services.py)):** columnas aditivas de modalidad/intervalo/precio referencial, catálogo `S1`–`S12` + Express 45 min + Mazda To Go + Generales y `maintenance_catalog`, con respaldo de metadatos en `services.py` y nuevo endpoint `GET /api/v1/maintenance-catalog`.
+  - **Orquestación n8n (`IA_agentTools` + `Multichannel Adapter DEV`):** soporte de `customer.email` y orientación referencial de montos `S1`–`S12` en MXN.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/chat.js` y `node --check frontend/js/dealer-map.js`: sintaxis válida (`exit 0`).
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **67/67 OK**.
+  - Importación de `api.main`, `api.schemas`, `api.routers.services`: `API_IMPORTS_OK`.
+  - Promoción a `n8n-test` (`:5679`): **6/6 workflows** actualizados y activos (timeout de `Llamar Orquestador Central` ampliado a `45000 ms`).
+  - Prueba en vivo multi-turno en `n8n-test` (`/webhook/v1/mazda-posventa/chat`):
+    - Turno 1 (`Mazda CX-30 2022 con 30,000 km`): `HTTP 200` (13.90 s), orienta nivel `S3` con monto estimado desde `$3,050 MXN` y disclaimer.
+    - Turno 2 (cita `SYN-064` `11:00 hrs` con nombre, correo `carlos.mendez@example.com`, teléfono y `ACEPTO`): `HTTP 200` (10.42 s), crea folio `REQ-DRF-4C2FCE35` (`pending_approval`) y `hold_id=0a8be1e2-7ef9-497d-b08f-0013b264f755`.
+- **Pendientes para ver en Cloud Run `TEST`:**
+  - Aplicar migración `018` y seed `04` en **Supabase Cloud `TEST`**, y redesplegar **`proyectoservicioposventa-api-test`** y **`proyectoservicioposventa-web-test`**.
+  - Ejecutar pruebas de integración API/BD contra Supabase local/TEST y completar flujo E2E de aprobación humana (Panel Asesor / Slack `TEST` / worker / Telegram `TEST`).
+
+### TO DO — Mejoras pendientes en Portal Cliente (`frontend/chat.html`) (completadas en código 2026-11-25; pendiente despliegue remoto `TEST`)
 
 1. **Reordenar flujo de captura en 3 pasos:**
    - **Paso 1:** Datos del cliente (incluyendo vehículo y kilometraje).
@@ -33,6 +55,13 @@
      - **Cambio de aceite y filtro aislado:** a solicitud o por testigo en tablero (aplica en `CX-50`, `CX-70`, `CX-90`, `CX-30` y `Mazda 3` 2019+).
      - **Mazda To Go** (recolección/entrega dentro de 10 km del distribuidor) y servicios correctivos/generales (`SRV-CORR-ALIN`, `SRV-CORR-FRENOS`, `SRV-CORR-DIAG`, higiene A/C).
    - **Acción en BD/Seeds (`TEST`):** poblar `public.maintenance_catalog` (tabla ya existente desde migración `001` con `model`, `interval_km`, `interval_months`, `included_activities`, `displayed_price`, `currency`, `source_url`) y ampliar `public.services` (`S1`–`S12` + Express + generales) con precios de referencia sintéticos para que tanto el Portal Web como las herramientas de `IA_agentTools` respondan con cifras realistas y transparentes.
+9. **Auditoría final UX/UI, Producto y Diseño centrado en el consumidor (ejecutar al concluir los puntos 1–8):**
+   - Realizar una auditoría integral por especialistas en UX/UI, producto digital y diseño orientado al usuario consumidor sobre todo el flujo de trabajo (formulario + chat + mapa + confirmación + Panel del Asesor) y la experiencia web completa del proyecto.
+   - **Criterio rector — Filosofía Mazda centrada en el ser humano (*Human-Centric / Jinba-Ittai / SKYACTIV*, ref. video [`La filosofía centrada en el ser humano | Mazda Inspiration`](http://www.youtube.com/watch?v=gPV68XdUjso), Yasuyoshi Mushitani / Mazda México):**
+     - *Equilibrio y confianza en cada paso:* así como el equilibrio corporal da confianza al caminar o tomar una curva (`00:06`), cada paso del flujo digital debe transmitir certeza, estabilidad y claridad al cliente sin sobresaltos ni fricción.
+     - *Extensión natural del usuario (ergonomía digital):* estudiar el flujo cognitivo del conductor como en ergonomía y diseño de asientos (`00:32`), logrando que la interfaz y el asistente conversacional se sientan como una extensión natural e intuitiva de su intención.
+     - *Armonía de componentes:* al igual que llantas, chasis y asientos trabajan en conjunto para transmitir información clara (`00:52`), los distintos elementos de la web (pasos 1–3, mapa, tabulador, tarjeta de apartado de 15 min y asistente IA) deben operar de forma cohesionada, comunicando estado y retroalimentación natural sin jerga técnica.
+     - *Conexión intuitiva (`SKYACTIV` aplicado al servicio):* ofrecer una experiencia fluida, sin esfuerzos innecesarios y placentera de principio a fin entre el cliente, su vehículo y la concesionaria (`01:01`).
 
 ### 2026-11-25 — Captura conversacional y apartado temporal directo desde el chat (`feature/e2e-infra-automation`)
 

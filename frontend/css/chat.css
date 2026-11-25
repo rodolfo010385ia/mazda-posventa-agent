@@ -236,13 +236,37 @@ body {
 
 .booking-grid {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
+  grid-template-columns: 1fr 1fr;
   gap: 20px;
+  align-items: stretch;
+}
+
+.booking-card-wide {
+  grid-column: 1 / -1;
+}
+
+.step3-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 22px;
   align-items: start;
 }
 
+.step3-date-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.step3-date-bar .field {
+  margin-bottom: 0;
+}
+
 @media (max-width: 900px) {
-  .booking-grid {
+  .booking-grid,
+  .step3-grid,
+  .step3-date-bar {
     grid-template-columns: 1fr;
   }
 }
@@ -320,21 +344,187 @@ body {
 }
 
 .btn-map-trigger {
-  background: var(--mz-crimson-soft);
-  color: var(--mz-crimson);
-  border: 1px solid #f2b8c3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #edf2f8;
+  color: #1e3a5f;
+  border: 1px solid #c3d2e4;
   border-radius: 999px;
-  padding: 4px 11px;
+  padding: 4px 12px;
   min-height: 30px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-map-trigger:hover {
-  background: var(--mz-crimson);
+  background: #1e3a5f;
   color: #ffffff;
-  border-color: var(--mz-crimson);
+  border-color: #1e3a5f;
+}
+
+.grid-state-dealer {
+  display: grid;
+  grid-template-columns: 0.78fr 1.22fr;
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 600px) {
+  .grid-state-dealer {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field-hint-quiet {
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: var(--mz-muted);
+}
+
+.km-suggestion-banner {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f0f5fa;
+  border: 1px solid #c7d6e6;
+  color: #1c3654;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.category-radio-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 540px) {
+  .category-radio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.category-radio-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--mz-border);
+  border-radius: 8px;
+  background: var(--mz-surface-alt);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.category-radio-card input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.category-radio-card:hover {
+  border-color: #94a3b8;
+}
+
+.category-radio-card.active {
+  border: 2px solid var(--mz-obsidian);
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(20, 24, 31, 0.08);
+}
+
+.category-radio-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mz-text);
+}
+
+.category-radio-sub {
+  font-size: 11.5px;
+  color: var(--mz-muted);
+}
+
+.suggested-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #edf2f8;
+  color: #1e3a5f;
+  border: 1px solid #c3d2e4;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.estimate-card {
+  margin-top: 10px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fafbfd 0%, #f3f6fa 100%);
+  border: 1px solid #d4dde8;
+}
+
+.estimate-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.estimate-modality-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1e3a5f;
+  background: #e3ebf5;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-bottom: 4px;
+}
+
+.estimate-service-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mz-obsidian);
+}
+
+.estimate-price-box {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.estimate-price-label {
+  display: block;
+  font-size: 11px;
+  color: var(--mz-muted);
+}
+
+.estimate-price-value {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--mz-obsidian);
+}
+
+.estimate-service-desc {
+  margin: 8px 0 6px;
+  font-size: 12.5px;
+  color: var(--mz-text);
+  line-height: 1.45;
+}
+
+.estimate-disclaimer {
+  margin: 0;
+  font-size: 11px;
+  color: var(--mz-muted);
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 6px;
 }
 
 .field input,
@@ -1141,7 +1331,40 @@ button:focus-visible {
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 2;
+  z-index: 450;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-engine-badge {
+  background: rgba(20, 24, 31, 0.85);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.leaflet-map-container {
+  width: 100%;
+  height: 100%;
+  min-height: 440px;
+  z-index: 1;
+}
+
+.map-preview-card {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 450;
+  max-width: 340px;
+  background: #14181f;
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.28);
+  font-size: 13px;
 }
 
 .btn-map-reset {
