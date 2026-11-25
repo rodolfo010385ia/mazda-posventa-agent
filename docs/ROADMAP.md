@@ -50,12 +50,14 @@
 **Estado:** esquema, migración aditiva y pruebas locales de relación persona–vehículo implementados; pendiente aplicación y validación en Supabase remoto (no ejecutar migraciones remotas hasta autorización explícita).
 
 ### Fase 3 — Prototipo web y canal Telegram
-- [ ] Construir formulario web HTML.
-- [ ] Cerrar contrato JSON de entrada/salida.
-- [ ] Crear bot de Telegram para pruebas.
-- [ ] Conectar los canales al flujo de n8n.
+- [x] Construir formulario web HTML.
+- [x] Cerrar contrato JSON de entrada/salida.
+- [x] Crear bot de Telegram para pruebas.
+- [x] Conectar los canales al flujo de n8n.
+- [x] Despliegue en `TEST` del Portal Cliente v2 (`chat.html`: 3 pasos, correo electrónico, Estado → Concesionario, mapa Leaflet + SVG, radio Preventivo/General, concordancia `S1`–`S12` y precios referenciales en Supabase `TEST` + Cloud Run `TEST`, 2026-11-25).
+- [ ] UX y nuevo flujo Preventivo por correo (registrado 2026-11-25): icono de **minimizar/ocultar** en el Asistente (en lugar de `✕`), limpieza de disclaimer duplicado en tarjeta de precio, flujo de **confirmación por correo del cliente con enlace/botón y vigencia de 1 hora** para mantenimiento preventivo (sin paso por asesor; liberando espacio tras 60 min si no confirma y avisando en Web, Chat y Telegram), y **auditoría final UX/UI centrada en el ser humano** (`Mazda Inspiration` / `SKYACTIV`). Ver detalle en `docs/PROJECT_STATUS.md`.
 
-**Estado:** pendiente.
+**Estado:** prototipo desplegado en `TEST` (`91fa735` / `fa9f859` / `8ea2434`); nuevo flujo de confirmación preventiva por correo (1 h) y ajustes UX documentados en `TO DO`.
 
 ### Fase 4 — Orquestación e IA con n8n + Gemini
 - [x] Reutilizar la instancia n8n local existente y comprobar acceso a su interfaz.

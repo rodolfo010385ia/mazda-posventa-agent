@@ -3,6 +3,24 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### TO DO — Ajustes UX y nuevo flujo de confirmación por correo (Preventivo 1 h) (registrado 2026-11-25)
+
+1. **Botón de minimizar en lugar de `✕` en el Asistente Virtual (`frontend/chat.html`):**
+   - Reemplazar la `✕` de cierre en `#btn-close-chat` por un icono claro de **minimizar / ocultar** (ej. barra horizontal `−` o flecha hacia abajo) con *tooltip* / etiqueta accesible que comunique que la conversación se conserva y no se pierde al ocultarlo.
+2. **Corregir texto duplicado en tarjeta de monto estimado (`frontend/js/chat.js`):**
+   - En `#service-estimate-card`, evitar repetir `"No incluye piezas de desgaste ni variación de IVA fronterizo..."` cuando `services.price_notes` ya incluye esa aclaración (detectado en revisión visual de `TEST`).
+3. **Flujo de confirmación por correo para Mantenimiento Preventivo (ventana máxima de 1 hora, sin paso por asesor):**
+   - **Alcance de la regla:** las citas de **mantenimiento preventivo** (sin señales críticas de seguridad ni diagnóstico correctivo) no requieren autorización previa de un asesor humano, sino **confirmación explícita del cliente mediante correo electrónico**; las solicitudes **correctivas, con refacciones o de riesgo crítico** conservan aprobación humana obligatoria en Slack / Panel del Asesor.
+   - **Secuencia acordada:**
+     1. El cliente agenda su cita preventiva por **Formulario Web**, **Asistente Virtual** o **Telegram** (recopilando correo electrónico obligatorio en los tres canales o validándolo antes de crear el apartado).
+     2. El sistema aparta temporalmente el espacio por **60 minutos (1 hora)** (`ttl_minutes = 60` en lugar de 15 min para este flujo) y envía un **correo electrónico de confirmación** con el detalle de la cita y un **link/botón único de confirmación** con token seguro de un solo uso y expiración de 1 hora.
+     3. Al hacer clic en el link/botón del correo dentro de la hora, la cita queda **`confirmed`** y bloquea definitivamente el horario seleccionado.
+     4. Si transcurre **1 hora** sin confirmación del cliente, el *hold* expira y el horario se **libera automáticamente** (`expire_stale_slot_holds`), obligando al cliente a generar una nueva cita.
+     5. **Comunicación inmediata en los 3 canales (Formulario, Chat IA y Telegram):** al crearse el apartado, informar claramente al usuario que **recibirá el correo con el detalle de su cita y que solo dispone de 1 hora para confirmarla**, o de lo contrario el espacio se liberará y deberá generar una nueva solicitud.
+   - **Componentes a diseñar/implementar:** ajuste de contrato V2.7/aditivo sin romper `013`–`016` (nueva migración `019` para token de confirmación de cliente por correo y ruta de confirmación preventiva, endpoint `GET/POST /api/v1/appointments/confirm-email`, servicio SMTP/envío de correo desde API/outbox o n8n, y actualización de prompts/mensajes en `chat.js`, `IA_agentTools` y `Multichannel Adapter`).
+4. **Auditoría final UX/UI, Producto y Diseño centrado en el consumidor (`Mazda Inspiration` / `SKYACTIV`):**
+   - Ejecutar la revisión integral al terminar los puntos 1–3 y la actualización de textos en todos los canales.
+
 ### 2026-11-25 — Mejoras UX/UI Portal Cliente en 3 pasos, correo, mapa interactivo y catálogo S1–S12 (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**
