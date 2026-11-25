@@ -1,6 +1,6 @@
-// Chatbot Web para clientes (prototipo académico con datos 100 % sintéticos).
-// Consume sucursales, servicios y disponibilidad desde /api/v1 (proxy local -> FastAPI)
-// y apartados/citas/chat mediante el proxy local -> n8n. No almacena secretos ni usa innerHTML/eval.
+// Portal de Citas y Asistente Virtual Mazda Posventa.
+// Consume sucursales, servicios y disponibilidad pública desde FastAPI
+// y ejecuta apartados/citas/chat vía n8n sin exponer secretos en el navegador.
 
 import { RUNTIME_CONFIG } from './runtime-config.js';
 
@@ -18,6 +18,35 @@ const BRANCHES_ENDPOINT = `${API_BASE}/api/v1/branches`;
 const HOLDS_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/availability-hold` : `${API_BASE}/api/v1/availability/holds`;
 const APPOINTMENTS_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/appointment-confirm` : `${API_BASE}/api/v1/appointments`;
 
+const MAZDA_MODELS = [
+  'Mazda 2 Sedán',
+  'Mazda 2 Hatchback',
+  'Mazda 3 Sedán',
+  'Mazda 3 Hatchback',
+  'Mazda CX-3',
+  'Mazda CX-30',
+  'Mazda CX-5',
+  'Mazda CX-50',
+  'Mazda CX-70',
+  'Mazda CX-9',
+  'Mazda CX-90',
+  'Mazda MX-5',
+  'Mazda 6',
+  'Mazda CX-7',
+  'Mazda 5',
+];
+
+const TIMEZONE_LABELS = {
+  'America/Mexico_City': 'Hora del Centro de México',
+  'America/Monterrey': 'Hora del Centro (Monterrey)',
+  'America/Cancun': 'Hora de Quintana Roo',
+  'America/Merida': 'Hora del Centro (Mérida)',
+  'America/Mazatlan': 'Hora del Pacífico (Mazatlán)',
+  'America/Hermosillo': 'Hora de Sonora',
+  'America/Chihuahua': 'Hora del Centro (Chihuahua)',
+  'America/Tijuana': 'Hora del Noroeste (Tijuana)',
+};
+
 function makeId(prefix) {
   const rnd = Math.random().toString(36).slice(2, 10);
   const ts = Date.now().toString(36);
@@ -28,25 +57,57 @@ const state = {
   sessionId: makeId('web_sess'),
   pendingRetryPayload: null,
   isBusy: false,
+  isReserving: false,
+  isDrawerOpen: false,
   branches: [],
   services: [],
   selectedBranch: null,
   selectedService: null,
   selectedSlot: null,
   activeHold: null,
-  pendingHoldTokenBySlot: {},
-  pendingDraftIdemKey: null,
-  pendingConfirmIdemKey: null,
+  holdCountdownTimer: null,
   lastRequestId: null,
   lastRequestNumber: null,
   lastRequestStatus: null,
   approvalEventId: null,
-  confirmedAppointment: null,
+  pendingDraftIdemKey: null,
+  pendingHoldTokenBySlot: {},
+  pendingConfirmIdemKey: null,
+  comboActiveIndex: -1,
+  filteredModels: [...MAZDA_MODELS],
 };
 
 const els = {
-  sessionIdLabel: document.getElementById('session-id-label'),
+  dealerCode: document.getElementById('dealer-code'),
+  branchAddressHint: document.getElementById('branch-address-hint'),
+  serviceCode: document.getElementById('service-code'),
+  availDate: document.getElementById('availability-date'),
+  availTzLabel: document.getElementById('availability-tz-label'),
+  btnCheckAvail: document.getElementById('btn-check-availability'),
+  availStatus: document.getElementById('availability-status'),
+  slotsList: document.getElementById('slots-list'),
+  selectedSlotBanner: document.getElementById('selected-slot-banner'),
+  bookingFeedback: document.getElementById('booking-feedback'),
+  btnReserveSlot: document.getElementById('btn-reserve-slot'),
+  holdSummary: document.getElementById('hold-summary'),
+  btnConfirmAppt: document.getElementById('btn-confirm-appointment'),
+  firstName: document.getElementById('cust-first-name'),
+  lastName: document.getElementById('cust-last-name'),
+  phone: document.getElementById('cust-phone'),
+  vehModel: document.getElementById('veh-model'),
+  btnModelToggle: document.getElementById('btn-model-toggle'),
+  vehModelListbox: document.getElementById('veh-model-listbox'),
+  vehYear: document.getElementById('veh-year'),
+  vehKm: document.getElementById('veh-km'),
+  privacyAccepted: document.getElementById('privacy-accepted'),
   btnNewSession: document.getElementById('btn-new-session'),
+  btnOpenAssistantTop: document.getElementById('btn-open-assistant-top'),
+  btnOpenAssistantInline: document.getElementById('btn-open-assistant-inline'),
+  assistantLauncherWrap: document.getElementById('assistant-launcher-wrap'),
+  assistantCallout: document.getElementById('assistant-callout'),
+  btnToggleChat: document.getElementById('btn-toggle-chat'),
+  assistantDrawer: document.getElementById('assistant-drawer'),
+  btnCloseChat: document.getElementById('btn-close-chat'),
   messages: document.getElementById('chat-messages'),
   status: document.getElementById('chat-status'),
   errorBox: document.getElementById('chat-error'),
@@ -55,37 +116,156 @@ const els = {
   form: document.getElementById('chat-form'),
   input: document.getElementById('chat-input'),
   btnSend: document.getElementById('btn-send'),
-  firstName: document.getElementById('cust-first-name'),
-  lastName: document.getElementById('cust-last-name'),
-  phone: document.getElementById('cust-phone'),
-  dealerCode: document.getElementById('dealer-code'),
-  serviceCode: document.getElementById('service-code'),
-  availDate: document.getElementById('availability-date'),
-  availTz: document.getElementById('availability-tz'),
-  btnCheckAvail: document.getElementById('btn-check-availability'),
-  availStatus: document.getElementById('availability-status'),
-  slotsList: document.getElementById('slots-list'),
-  holdSummary: document.getElementById('hold-summary'),
-  btnConfirmAppt: document.getElementById('btn-confirm-appointment'),
-  vehModel: document.getElementById('veh-model'),
-  vehYear: document.getElementById('veh-year'),
-  vehKm: document.getElementById('veh-km'),
-  privacyAccepted: document.getElementById('privacy-accepted'),
+  quickChips: Array.from(document.querySelectorAll('.quick-chip')),
 };
+
+function formatDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('es-MX', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatTimeOnly(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function cleanServiceName(name) {
+  return String(name || '')
+    .replace(/\s*\(sint[eé]tico\)\s*/gi, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function formatTimezoneLabel(tz) {
+  const clean = String(tz || 'America/Mexico_City').trim();
+  return TIMEZONE_LABELS[clean] || clean.replace(/_/g, ' ');
+}
+
+function defaultTomorrowIso() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function populateYearOptions() {
+  if (!els.vehYear) return;
+  const currentMax = Math.max(new Date().getFullYear() + 1, 2027);
+  els.vehYear.textContent = '';
+  const placeholderOpt = document.createElement('option');
+  placeholderOpt.value = '';
+  placeholderOpt.textContent = 'Selecciona el año';
+  els.vehYear.appendChild(placeholderOpt);
+  for (let y = currentMax; y >= 1995; y -= 1) {
+    const opt = document.createElement('option');
+    opt.value = String(y);
+    opt.textContent = String(y);
+    els.vehYear.appendChild(opt);
+  }
+}
+
+/* Combobox buscable de modelos Mazda */
+function closeModelListbox() {
+  els.vehModelListbox.classList.add('hidden');
+  els.vehModel.setAttribute('aria-expanded', 'false');
+  state.comboActiveIndex = -1;
+}
+
+function renderModelOptions(filterText = '') {
+  const q = String(filterText || '').trim().toLowerCase();
+  state.filteredModels = q
+    ? MAZDA_MODELS.filter((m) => m.toLowerCase().includes(q))
+    : [...MAZDA_MODELS];
+
+  els.vehModelListbox.textContent = '';
+  if (state.filteredModels.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'combo-empty';
+    empty.textContent = 'Puedes conservar el modelo que escribiste.';
+    els.vehModelListbox.appendChild(empty);
+    state.comboActiveIndex = -1;
+    return;
+  }
+
+  state.filteredModels.forEach((modelName, idx) => {
+    const li = document.createElement('li');
+    li.className = `combo-option${idx === state.comboActiveIndex ? ' active' : ''}`;
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', String(idx === state.comboActiveIndex));
+    li.textContent = modelName;
+    li.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      selectModelOption(modelName);
+    });
+    els.vehModelListbox.appendChild(li);
+  });
+}
+
+function openModelListbox() {
+  renderModelOptions(els.vehModel.value);
+  els.vehModelListbox.classList.remove('hidden');
+  els.vehModel.setAttribute('aria-expanded', 'true');
+}
+
+function selectModelOption(modelName) {
+  els.vehModel.value = modelName;
+  closeModelListbox();
+}
+
+/* Control del Drawer del Asistente (colapsado por defecto) */
+function openAssistantDrawer(prefillPrompt = '') {
+  state.isDrawerOpen = true;
+  els.assistantDrawer.classList.remove('hidden');
+  els.assistantDrawer.setAttribute('aria-hidden', 'false');
+  els.assistantLauncherWrap.classList.add('hidden');
+  els.btnToggleChat.setAttribute('aria-expanded', 'true');
+  if (prefillPrompt) {
+    els.input.value = prefillPrompt;
+  }
+  els.input.focus();
+}
+
+function closeAssistantDrawer() {
+  state.isDrawerOpen = false;
+  els.assistantDrawer.classList.add('hidden');
+  els.assistantDrawer.setAttribute('aria-hidden', 'true');
+  els.assistantLauncherWrap.classList.remove('hidden');
+  els.btnToggleChat.setAttribute('aria-expanded', 'false');
+}
+
+function showBookingFeedback(message) {
+  if (!els.bookingFeedback) return;
+  els.bookingFeedback.textContent = message;
+  els.bookingFeedback.classList.remove('hidden');
+}
+
+function clearBookingFeedback() {
+  if (!els.bookingFeedback) return;
+  els.bookingFeedback.textContent = '';
+  els.bookingFeedback.classList.add('hidden');
+}
 
 function appendMessage(role, text, metaText = '', isAlert = false) {
   const wrapper = document.createElement('div');
   wrapper.className = `msg ${role === 'user' ? 'msg-user' : 'msg-assistant'}${isAlert ? ' msg-alert' : ''}`;
-
-  const bodyNode = document.createElement('div');
-  bodyNode.textContent = text;
-  wrapper.appendChild(bodyNode);
+  wrapper.textContent = text;
 
   if (metaText) {
-    const metaNode = document.createElement('span');
-    metaNode.className = 'msg-meta';
-    metaNode.textContent = metaText;
-    wrapper.appendChild(metaNode);
+    const meta = document.createElement('span');
+    meta.className = 'msg-meta';
+    meta.textContent = metaText;
+    wrapper.appendChild(meta);
   }
 
   els.messages.appendChild(wrapper);
@@ -95,13 +275,14 @@ function appendMessage(role, text, metaText = '', isAlert = false) {
 function setBusy(busy) {
   state.isBusy = busy;
   els.btnSend.disabled = busy;
+  els.input.disabled = busy;
   els.status.classList.toggle('hidden', !busy);
 }
 
 function showError(message, canRetry) {
   els.errorText.textContent = message;
-  els.btnRetry.classList.toggle('hidden', !canRetry);
   els.errorBox.classList.remove('hidden');
+  els.btnRetry.classList.toggle('hidden', !canRetry);
 }
 
 function clearError() {
@@ -109,24 +290,38 @@ function clearError() {
   els.errorText.textContent = '';
 }
 
-function defaultTomorrowIso() {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
-
 function translateApiError(status, body, fallbackMsg) {
   const errCode = (body && (body.error_code || (body.error && body.error.code))) || '';
   const rawMsg = (body && (body.message_es || body.message || (body.error && body.error.message_es))) || '';
-  if (status === 401) return 'Error de autenticación (401): credencial de servicio o sesión inválida.';
-  if (status === 403) return 'Acceso no autorizado (403) para la sucursal o recurso solicitado.';
-  if (status === 404) return rawMsg || 'Sucursal, servicio o recurso no encontrado (404).';
+  if (status === 401) return 'No pudimos validar la autorización de esta consulta. Intenta recargar la página.';
+  if (status === 403) return 'No tienes permiso para consultar la información solicitada.';
+  if (status === 404) return rawMsg || 'No encontramos la sucursal o servicio seleccionado.';
   if (status === 409 || errCode === 'AVAILABILITY_CONFLICT') {
-    return rawMsg || 'Conflicto de disponibilidad (409): el horario ya fue apartado o el apartado venció. Consulta otro horario.';
+    return rawMsg || 'Este horario acaba de ser tomado o su reserva temporal venció. Por favor elige otro horario.';
   }
-  if (status === 422) return rawMsg || 'Parámetros inválidos en la consulta o solicitud (422).';
-  if (status >= 500) return rawMsg || 'Error temporal de comunicación con n8n, FastAPI o Supabase. Puedes reintentar.';
+  if (status === 422) return rawMsg || 'Verifica que todos los campos obligatorios sean válidos.';
+  if (status >= 500) return rawMsg || 'El servicio de citas presenta una demora temporal. Puedes volver a intentarlo en unos segundos.';
   return rawMsg || fallbackMsg;
+}
+
+function renderSelectedBranchHint() {
+  if (!els.branchAddressHint) return;
+  const b = state.selectedBranch;
+  if (!b) {
+    els.branchAddressHint.classList.add('hidden');
+    els.branchAddressHint.textContent = '';
+    return;
+  }
+  const parts = [];
+  if (b.name) parts.push(b.name);
+  if (b.address) parts.push(b.address);
+  if (b.postal_code) parts.push(`C.P. ${b.postal_code}`);
+  if (parts.length === 0) {
+    els.branchAddressHint.classList.add('hidden');
+    return;
+  }
+  els.branchAddressHint.textContent = parts.join(' · ');
+  els.branchAddressHint.classList.remove('hidden');
 }
 
 async function loadBranches() {
@@ -137,9 +332,9 @@ async function loadBranches() {
       els.dealerCode.textContent = '';
       const opt = document.createElement('option');
       opt.value = 'SYN-064';
-      opt.textContent = 'SYN-064 (respaldo local)';
+      opt.textContent = 'Mazda Querétaro (respaldo)';
       els.dealerCode.appendChild(opt);
-      els.availStatus.textContent = translateApiError(res.status, body, 'No fue posible cargar sucursales.');
+      els.availStatus.textContent = translateApiError(res.status, body, 'No fue posible cargar los distribuidores.');
       return;
     }
 
@@ -148,36 +343,41 @@ async function loadBranches() {
     for (const branch of body) {
       const opt = document.createElement('option');
       opt.value = branch.code;
-      opt.textContent = `${branch.code} — ${branch.city}, ${branch.state}`;
+      opt.textContent = `${branch.name || branch.code} — ${branch.city}, ${branch.state}`;
       els.dealerCode.appendChild(opt);
     }
-
-    const preferred = body.find((b) => b.code === 'SYN-064') || body[0];
-    if (preferred) {
-      els.dealerCode.value = preferred.code;
-      await onBranchChanged();
+    const defaultBranch = body.find((b) => b.code === 'SYN-064') || body[0];
+    if (defaultBranch) {
+      els.dealerCode.value = defaultBranch.code;
+      state.selectedBranch = defaultBranch;
+      els.availTzLabel.textContent = formatTimezoneLabel(defaultBranch.timezone);
+      renderSelectedBranchHint();
+      await loadServicesForBranch(defaultBranch.code);
     }
   } catch {
-    els.availStatus.textContent = 'Error de conexión al consultar sucursales (/api/v1/branches).';
+    els.availStatus.textContent = 'No pudimos conectar con el catálogo de sucursales.';
   }
 }
 
-async function onBranchChanged() {
-  const code = els.dealerCode.value;
-  state.selectedBranch = state.branches.find((b) => b.code === code) || null;
-  state.selectedSlot = null;
-  els.slotsList.textContent = '';
-  els.availTz.value = state.selectedBranch ? state.selectedBranch.timezone : 'America/Mexico_City';
+async function loadServicesForBranch(branchCode) {
+  els.serviceCode.textContent = '';
+  const loadingOpt = document.createElement('option');
+  loadingOpt.value = '';
+  loadingOpt.textContent = 'Cargando servicios...';
+  els.serviceCode.appendChild(loadingOpt);
 
-  if (!code) return;
   try {
-    const res = await fetch(`${BRANCHES_ENDPOINT}/${encodeURIComponent(code)}/services`, {
+    const res = await fetch(`${BRANCHES_ENDPOINT}/${encodeURIComponent(branchCode)}/services`, {
       headers: { Accept: 'application/json' },
     });
     const body = await res.json().catch(() => null);
     if (!res.ok || !Array.isArray(body)) {
       els.serviceCode.textContent = '';
-      els.availStatus.textContent = translateApiError(res.status, body, 'No fue posible cargar servicios.');
+      const errOpt = document.createElement('option');
+      errOpt.value = '';
+      errOpt.textContent = 'Sin servicios disponibles';
+      els.serviceCode.appendChild(errOpt);
+      els.availStatus.textContent = translateApiError(res.status, body, 'No fue posible cargar los servicios.');
       return;
     }
 
@@ -185,39 +385,43 @@ async function onBranchChanged() {
     els.serviceCode.textContent = '';
     for (const svc of body) {
       const opt = document.createElement('option');
-      opt.value = svc.service_code;
-      const catLabel = svc.service_category === 'preventive' ? 'Preventivo' : 'Correctivo';
-      opt.textContent = `${svc.service_name} (${catLabel}, ${svc.effective_duration_minutes} min)`;
+      opt.value = svc.code;
+      const typeLabel = svc.service_category === 'corrective' ? 'Correctivo' : 'Preventivo';
+      opt.textContent = `${cleanServiceName(svc.name)} · ${typeLabel} (${svc.duration_minutes} min)`;
       els.serviceCode.appendChild(opt);
     }
     state.selectedService = body[0] || null;
   } catch {
-    els.availStatus.textContent = 'Error de conexión al consultar servicios de la sucursal.';
+    els.availStatus.textContent = 'No fue posible cargar los servicios del distribuidor.';
   }
 }
 
-async function checkAvailability() {
+async function loadAvailability() {
   clearError();
+  clearBookingFeedback();
   const branchCode = els.dealerCode.value;
-  const targetDate = els.availDate.value;
-  const svcCode = els.serviceCode.value;
-  const tz = (els.availTz.value || 'America/Mexico_City').trim();
-  state.selectedService = state.services.find((s) => s.service_code === svcCode) || null;
+  const serviceCode = els.serviceCode.value;
+  const dateVal = els.availDate.value || defaultTomorrowIso();
+  const tzVal = (state.selectedBranch && state.selectedBranch.timezone) || 'America/Mexico_City';
 
-  if (!branchCode || !targetDate) {
-    els.availStatus.textContent = 'Selecciona sucursal y fecha para consultar disponibilidad.';
+  if (!branchCode) {
+    els.availStatus.textContent = 'Selecciona un distribuidor para consultar disponibilidad.';
     return;
   }
 
+  els.availStatus.textContent = 'Consultando horarios disponibles...';
+  els.slotsList.textContent = '';
+  state.selectedSlot = null;
+  if (els.selectedSlotBanner) {
+    els.selectedSlotBanner.classList.add('hidden');
+  }
+
   const params = new URLSearchParams({
-    date: targetDate,
-    timezone: tz,
+    date: dateVal,
+    timezone: tzVal,
     only_bookable: 'false',
   });
-  if (svcCode) params.set('service_code', svcCode);
-
-  els.availStatus.textContent = 'Consultando disponibilidad real en /api/v1...';
-  els.slotsList.textContent = '';
+  if (serviceCode) params.set('service_code', serviceCode);
 
   try {
     const res = await fetch(`${BRANCHES_ENDPOINT}/${encodeURIComponent(branchCode)}/availability?${params.toString()}`, {
@@ -225,39 +429,68 @@ async function checkAvailability() {
     });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) {
-      els.availStatus.textContent = translateApiError(res.status, body, 'Error al consultar disponibilidad.');
+      els.availStatus.textContent = translateApiError(res.status, body, 'No fue posible consultar disponibilidad.');
       return;
     }
 
-    const allSlots = Array.isArray(body.slots) ? body.slots : [];
-    const bookable = allSlots.filter((s) => s.is_bookable === true);
-    const closedExc = allSlots.find((s) => s.exception_is_closed === true);
-
-    if (bookable.length === 0) {
-      const reason = closedExc && closedExc.exception_reason
-        ? `Sucursal cerrada en esta fecha: ${closedExc.exception_reason}.`
-        : 'No hay horarios reservables para esa fecha y servicio.';
-      els.availStatus.textContent = `${reason} Prueba otra fecha o sucursal.`;
-      appendMessage('assistant', `${reason} Puedes seleccionar otra fecha o cambiar de sucursal.`, `Disponibilidad ${branchCode}`);
+    if (body.calendar_exception && body.calendar_exception.is_closed) {
+      els.availStatus.textContent = `La sucursal permanece cerrada en la fecha elegida (${body.calendar_exception.reason || 'día inhábil'}).`;
       return;
     }
 
-    els.availStatus.textContent = `${bookable.length} horario(s) reservable(s) en ${branchCode} (${tz}):`;
-    for (const slot of bookable) {
+    const bookableSlots = (body.slots || []).filter((s) => s.bookable);
+    if (bookableSlots.length === 0) {
+      els.availStatus.textContent = 'No encontramos horarios disponibles para esta fecha. Prueba con otro día.';
+      return;
+    }
+
+    const branchLabel = (state.selectedBranch && state.selectedBranch.name) || branchCode;
+    els.availStatus.textContent = `${bookableSlots.length} horario(s) disponible(s) en ${branchLabel}:`;
+    for (const slot of bookableSlots) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'slot-btn';
-      btn.dataset.slotId = slot.slot_id;
-      const startLabel = String(slot.requested_local_starts_at || slot.local_starts_at).slice(0, 5);
-      const endLabel = String(slot.requested_local_ends_at || slot.local_ends_at).slice(0, 5);
-      btn.textContent = `${slot.local_date} · ${startLabel}–${endLabel} (${slot.available_capacity} cupo)`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', 'false');
+
+      const startLabel = String(slot.local_starts_at).slice(0, 5);
+      const endLabel = String(slot.local_ends_at).slice(0, 5);
+
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'slot-time';
+      timeSpan.textContent = `${startLabel} – ${endLabel} hrs`;
+
+      const capSpan = document.createElement('span');
+      capSpan.className = 'slot-cap';
+      capSpan.textContent = slot.available_capacity === 1 ? 'Disponible (1 lugar)' : `Disponible (${slot.available_capacity} lugares)`;
+
+      btn.appendChild(timeSpan);
+      btn.appendChild(capSpan);
       btn.addEventListener('click', () => {
-        void requestHoldForSlot(slot, btn);
+        selectSlotCandidate(slot, btn);
       });
       els.slotsList.appendChild(btn);
     }
   } catch {
-    els.availStatus.textContent = 'Error de comunicación con la API de disponibilidad.';
+    els.availStatus.textContent = 'No pudimos consultar la disponibilidad en este momento. Intenta nuevamente.';
+  }
+}
+
+function selectSlotCandidate(slot, btnEl) {
+  clearBookingFeedback();
+  for (const node of els.slotsList.querySelectorAll('.slot-btn')) {
+    node.classList.remove('selected');
+    node.setAttribute('aria-checked', 'false');
+  }
+  btnEl.classList.add('selected');
+  btnEl.setAttribute('aria-checked', 'true');
+  state.selectedSlot = slot;
+
+  const startLabel = String(slot.local_starts_at).slice(0, 5);
+  const endLabel = String(slot.local_ends_at).slice(0, 5);
+  if (els.selectedSlotBanner) {
+    els.selectedSlotBanner.textContent = `Horario elegido: ${slot.local_date} de ${startLabel} a ${endLabel} hrs. Completa tus datos y confirma tu apartado.`;
+    els.selectedSlotBanner.classList.remove('hidden');
   }
 }
 
@@ -271,10 +504,66 @@ function normalizePhone(rawPhone) {
   return cleaned;
 }
 
+function stopHoldCountdown() {
+  if (state.holdCountdownTimer !== null) {
+    clearInterval(state.holdCountdownTimer);
+    state.holdCountdownTimer = null;
+  }
+}
+
+function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber }) {
+  if (!els.holdSummary) return;
+  stopHoldCountdown();
+
+  const expTime = formatTimeOnly(expiresAt);
+  els.holdSummary.classList.remove('hidden', 'confirmed');
+  els.holdSummary.textContent = '';
+
+  const title = document.createElement('span');
+  title.className = 'hold-summary-title';
+  title.textContent = 'Horario apartado temporalmente por 15 minutos';
+  els.holdSummary.appendChild(title);
+
+  const desc = document.createElement('div');
+  const slotInfo = slotDate && startTime ? `${slotDate} a las ${startTime} hrs` : 'el horario seleccionado';
+  const folioTxt = requestNumber ? ` Folio de seguimiento: ${requestNumber}.` : '';
+  desc.textContent =
+    `Reservamos ${slotInfo} hasta las ${expTime} mientras un asesor valida tu solicitud.${folioTxt} ` +
+    'Tu cita aún no es definitiva hasta recibir confirmación.';
+  els.holdSummary.appendChild(desc);
+
+  if (expiresAt) {
+    const countdownBadge = document.createElement('span');
+    countdownBadge.className = 'hold-countdown';
+    els.holdSummary.appendChild(countdownBadge);
+
+    const updateTimer = () => {
+      const remainingMs = Date.parse(expiresAt) - Date.now();
+      if (Number.isNaN(remainingMs)) {
+        countdownBadge.classList.add('hidden');
+        stopHoldCountdown();
+        return;
+      }
+      if (remainingMs <= 0) {
+        countdownBadge.textContent = 'Apartado vencido — selecciona otro horario';
+        stopHoldCountdown();
+        return;
+      }
+      const totalSec = Math.floor(remainingMs / 1000);
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const secs = String(totalSec % 60).padStart(2, '0');
+      countdownBadge.textContent = `Tiempo restante del apartado: ${mins}:${secs}`;
+    };
+
+    updateTimer();
+    state.holdCountdownTimer = setInterval(updateTimer, 1000);
+  }
+}
+
 async function ensureDraftRequest() {
   if (state.lastRequestId) return state.lastRequestId;
 
-  const firstName = (els.firstName.value || '').trim() || 'Cliente Web';
+  const firstName = (els.firstName.value || '').trim();
   const lastName = (els.lastName.value || '').trim();
   const phone = normalizePhone(els.phone.value);
   const model = (els.vehModel.value || '').trim();
@@ -284,14 +573,17 @@ async function ensureDraftRequest() {
 
   const phoneDigits = phone.replace(/\D/g, '');
   const missing = [];
+  if (!firstName) missing.push('tu nombre');
   if (!phone || phoneDigits.length < 10 || phoneDigits.length > 15) {
-    missing.push('un teléfono válido de 10 a 15 dígitos (ej. 5512345678)');
+    missing.push('un teléfono válido de 10 dígitos (ej. 5512345678)');
   }
-  if (!model) missing.push('el modelo de tu vehículo (ej. Mazda 3)');
+  if (!model) missing.push('el modelo de tu Mazda');
+  if (Number.isNaN(yearNum)) missing.push('el año de tu vehículo');
+  if (Number.isNaN(kmNum)) missing.push('el rango de kilometraje');
   if (!privacyAccepted) missing.push('aceptar el aviso de privacidad');
 
   if (missing.length > 0) {
-    showError(`Para apartar un horario, por favor completa: ${missing.join(', ')}.`, false);
+    showBookingFeedback(`Para apartar tu horario, por favor completa: ${missing.join(', ')}.`);
     return null;
   }
 
@@ -314,8 +606,8 @@ async function ensureDraftRequest() {
     },
     vehicle: {
       model,
-      ...(!Number.isNaN(yearNum) ? { model_year: yearNum } : {}),
-      ...(!Number.isNaN(kmNum) ? { odometer_km: kmNum } : {}),
+      model_year: yearNum,
+      odometer_km: kmNum,
     },
   };
 
@@ -327,7 +619,7 @@ async function ensureDraftRequest() {
     });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body || body.ok === false || !body.request_id) {
-      showError(translateApiError(res.status, body, 'No fue posible crear la solicitud borrador.'), res.status >= 500);
+      showBookingFeedback(translateApiError(res.status, body, 'No fue posible registrar tu solicitud en este momento.'));
       return null;
     }
     state.lastRequestId = body.request_id;
@@ -335,38 +627,42 @@ async function ensureDraftRequest() {
     state.lastRequestStatus = body.status || 'draft';
     return state.lastRequestId;
   } catch {
-    showError('Error de comunicación al registrar la solicitud borrador vía n8n.', true);
+    showBookingFeedback('No pudimos comunicarnos con el servicio de citas. Revisa tu conexión e inténtalo de nuevo.');
     return null;
   }
 }
 
-async function requestHoldForSlot(slot, btnEl) {
+async function requestHoldForSlot(slot) {
+  clearBookingFeedback();
   clearError();
-  for (const node of els.slotsList.querySelectorAll('.slot-btn')) {
-    node.classList.remove('selected');
+
+  if (!slot || !slot.slot_id) {
+    showBookingFeedback('Primero elige un horario disponible en el Paso 2.');
+    return;
   }
-  btnEl.classList.add('selected');
-  state.selectedSlot = slot;
 
-  const reqId = await ensureDraftRequest();
-  if (!reqId) return;
-
-  // Clave idempotente estable por sesión + slot para reintentos seguros
-  if (!state.pendingHoldTokenBySlot[slot.slot_id]) {
-    state.pendingHoldTokenBySlot[slot.slot_id] = `hold_${state.sessionId}_${slot.slot_id.slice(0, 8)}`;
-  }
-  const holdToken = state.pendingHoldTokenBySlot[slot.slot_id];
-
-  const payload = {
-    slot_id: slot.slot_id,
-    channel: 'web',
-    hold_token: holdToken,
-    service_id: state.selectedService ? state.selectedService.service_id : null,
-    request_id: reqId,
-    ttl_minutes: 15,
-  };
+  state.isReserving = true;
+  els.btnReserveSlot.disabled = true;
+  els.btnReserveSlot.textContent = 'Apartando horario...';
 
   try {
+    const reqId = await ensureDraftRequest();
+    if (!reqId) return;
+
+    if (!state.pendingHoldTokenBySlot[slot.slot_id]) {
+      state.pendingHoldTokenBySlot[slot.slot_id] = `hold_${state.sessionId}_${slot.slot_id.slice(0, 8)}`;
+    }
+    const holdToken = state.pendingHoldTokenBySlot[slot.slot_id];
+
+    const payload = {
+      slot_id: slot.slot_id,
+      channel: 'web',
+      hold_token: holdToken,
+      service_id: state.selectedService ? state.selectedService.service_id : null,
+      request_id: reqId,
+      ttl_minutes: 15,
+    };
+
     const res = await fetch(HOLDS_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -374,54 +670,65 @@ async function requestHoldForSlot(slot, btnEl) {
     });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body || body.ok === false) {
-      const msg = translateApiError(res.status, body, 'No fue posible apartar el horario.');
-      showError(msg, res.status >= 500);
+      showBookingFeedback(translateApiError(res.status, body, 'No fue posible apartar el horario seleccionado.'));
       return;
     }
 
     state.activeHold = body;
-    els.holdSummary.classList.remove('hidden', 'confirmed');
-    els.holdSummary.textContent =
-      `Apartado temporal activo (NO es cita confirmada). Token: ${body.hold_token}. ` +
-      `Vence: ${new Date(body.expires_at).toLocaleTimeString('es-MX')}. ` +
-      `Siguiente paso: envía tu solicitud en el chat para validación.`;
+    renderFriendlyHoldCard({
+      slotDate: slot.local_date,
+      startTime: String(slot.local_starts_at).slice(0, 5),
+      expiresAt: body.expires_at,
+      requestNumber: state.lastRequestNumber,
+    });
+
     appendMessage(
       'assistant',
-      `Se creó un apartado temporal para el ${slot.local_date} (${String(slot.local_starts_at).slice(0, 5)}). ` +
-      `Aún NO es una cita confirmada; envía tu mensaje para registrar la solicitud.`,
-      `Apartado temporal · ${body.status}`
+      `Apartamos temporalmente el horario del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs por 15 minutos` +
+      `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}. ` +
+      'Tu solicitud quedó enviada para revisión de un asesor; si necesitas agregar comentarios o preguntar algo adicional, escríbeme aquí.',
     );
     updateConfirmButtonVisibility();
   } catch {
-    showError('Error de comunicación al solicitar apartado temporal vía n8n.', true);
+    showBookingFeedback('No pudimos completar el apartado en este momento. Intenta nuevamente.');
+  } finally {
+    state.isReserving = false;
+    els.btnReserveSlot.disabled = false;
+    els.btnReserveSlot.textContent = 'Apartar horario por 15 min y solicitar cita';
   }
 }
 
 function updateConfirmButtonVisibility() {
   const canConfirm = Boolean(
     state.activeHold &&
-    state.activeHold.status === 'active' &&
+    state.activeHold.hold_token &&
     state.lastRequestId &&
-    state.approvalEventId &&
-    state.lastRequestStatus !== 'confirmed'
+    state.lastRequestStatus === 'pending_confirmation',
   );
   els.btnConfirmAppt.classList.toggle('hidden', !canConfirm);
 }
 
-async function confirmApprovedAppointment() {
-  if (!state.activeHold || !state.selectedSlot || !state.lastRequestId || !state.approvalEventId) return;
+async function confirmAppointment() {
   clearError();
+  clearBookingFeedback();
+  if (!state.activeHold || !state.lastRequestId) {
+    showBookingFeedback('Primero aparta un horario disponible.');
+    return;
+  }
 
   if (!state.pendingConfirmIdemKey) {
     state.pendingConfirmIdemKey = `conf_${state.sessionId}_${state.activeHold.hold_token}`.slice(0, 128);
   }
 
   const payload = {
-    request_id: state.lastRequestId,
-    approval_event_id: state.approvalEventId,
-    hold_token: state.activeHold.hold_token,
     idempotency_key: state.pendingConfirmIdemKey,
-    slot_id: state.selectedSlot.slot_id,
+    correlation_id: `corr_${state.sessionId}`.slice(0, 64),
+    request_id: state.lastRequestId,
+    slot_id: state.activeHold.slot_id,
+    hold_token: state.activeHold.hold_token,
+    service_id: state.selectedService ? state.selectedService.service_id : null,
+    approval_event_id: state.approvalEventId || null,
+    channel: 'web',
   };
 
   try {
@@ -431,31 +738,32 @@ async function confirmApprovedAppointment() {
       body: JSON.stringify(payload),
     });
     const body = await res.json().catch(() => null);
-    if (!res.ok || !body || body.ok === false || body.status !== 'confirmed') {
-      const msg = translateApiError(res.status, body, 'No se pudo confirmar la cita.');
-      showError(msg, res.status >= 500);
+    if (!res.ok || !body || body.ok === false || body.appointment_status !== 'confirmed') {
+      showBookingFeedback(translateApiError(res.status, body, 'La cita aún espera aprobación del asesor.'));
       return;
     }
 
-    state.confirmedAppointment = body;
-    state.lastRequestStatus = 'confirmed';
+    stopHoldCountdown();
     els.holdSummary.classList.remove('hidden');
     els.holdSummary.classList.add('confirmed');
-    const summaryText =
-      `Cita confirmada · Folio: ${state.lastRequestNumber || body.request_id} · ` +
-      `Código: ${body.confirmation_code} · Sucursal: ${els.dealerCode.value} · ` +
-      `Servicio: ${state.selectedService ? state.selectedService.service_name : 'Posventa'} · ` +
-      `Fecha: ${state.selectedSlot.local_date} ${String(state.selectedSlot.local_starts_at).slice(0, 5)}.`;
-    els.holdSummary.textContent = summaryText;
+    els.holdSummary.textContent = '';
+    const title = document.createElement('span');
+    title.className = 'hold-summary-title';
+    title.textContent = '¡Cita confirmada!';
+    els.holdSummary.appendChild(title);
+    const bodyText = document.createElement('div');
+    bodyText.textContent = `Código de confirmación: ${body.confirmation_code}. Confirmada el ${formatDateTime(body.confirmed_at)}.`;
+    els.holdSummary.appendChild(bodyText);
+
     els.btnConfirmAppt.classList.add('hidden');
-    appendMessage('assistant', summaryText, 'Estado: Cita confirmada');
+    appendMessage('assistant', `Tu cita ha sido confirmada con éxito. Código: ${body.confirmation_code}.`);
   } catch {
-    showError('Error de comunicación al confirmar la cita vía n8n.', true);
+    showBookingFeedback('No pudimos confirmar la cita en este momento. Reintenta en unos segundos.');
   }
 }
 
-function buildPayload(messageText, existingMessageId = null) {
-  const msgId = existingMessageId || makeId('msg');
+function buildPayload(messageText, reuseMsgId = null) {
+  const msgId = reuseMsgId || makeId('msg');
   const firstName = (els.firstName.value || '').trim() || 'Cliente';
   const lastName = (els.lastName.value || '').trim();
   const phone = normalizePhone(els.phone.value);
@@ -469,7 +777,7 @@ function buildPayload(messageText, existingMessageId = null) {
     privacy_notice_accepted: Boolean(els.privacyAccepted.checked),
   };
   if (lastName) customer.last_name = lastName;
-  if (phone) customer.phone = phone;
+  if (phone && phone.replace(/\D/g, '').length >= 10) customer.phone = phone;
 
   const payload = {
     channel: 'web',
@@ -522,34 +830,42 @@ async function sendChatPayload(payload, isRetry = false) {
   setBusy(true);
 
   if (!isRetry) {
-    appendMessage('user', payload.message_text, `Mensaje ${payload.message_id}`);
+    appendMessage('user', payload.message_text);
   }
 
+  let res;
   try {
-    const res = await fetch(CHAT_ENDPOINT, {
+    res = await fetch(CHAT_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+  } catch {
+    state.pendingRetryPayload = payload;
+    showError('No pudimos conectar con el asistente en este momento. Puedes reintentar sin duplicar tu mensaje.', true);
+    setBusy(false);
+    return;
+  }
 
+  try {
     const body = await res.json().catch(() => null);
     if (!res.ok && (res.status >= 500 || res.status === 404)) {
       state.pendingRetryPayload = payload;
       const errMsg = res.status === 404
-        ? 'El servicio de chat no está activo en n8n local (HTTP 404). Puedes reintentar sin duplicar tu mensaje.'
-        : translateApiError(res.status, body, `Error temporal HTTP ${res.status}.`);
+        ? 'El asistente en línea no está disponible temporalmente. Puedes reintentar en un momento.'
+        : translateApiError(res.status, body, `Ocurrió una demora temporal (código ${res.status}).`);
       showError(errMsg, true);
       return;
     }
 
     state.pendingRetryPayload = null;
     if (!body) {
-      showError(`Respuesta inválida del servidor local (HTTP ${res.status}).`, false);
+      showError('Recibimos una respuesta inesperada del asistente. Intenta nuevamente.', false);
       return;
     }
 
     if (!res.ok && res.status !== 403) {
-      showError(translateApiError(res.status, body, `Error en la solicitud (HTTP ${res.status}).`), false);
+      showError(translateApiError(res.status, body, 'No fue posible procesar tu consulta.'), false);
       return;
     }
 
@@ -560,95 +876,187 @@ async function sendChatPayload(payload, isRetry = false) {
     } else if (body.request_number && (!hasExistingHold || body.request_id === state.lastRequestId)) {
       state.lastRequestNumber = body.request_number;
     }
+
     if (body.hold_id && body.hold_token) {
       state.activeHold = {
         hold_id: body.hold_id,
         hold_token: body.hold_token,
-        slot_id: (state.selectedSlot && state.selectedSlot.slot_id) || null,
+        slot_id: (state.selectedSlot && state.selectedSlot.slot_id) || (state.activeHold && state.activeHold.slot_id) || null,
         expires_at: body.expires_at || null,
         request_id: state.lastRequestId || body.request_id || null,
       };
-      if (els.holdSummary) {
-        els.holdSummary.classList.remove('hidden', 'confirmed');
-        els.holdSummary.textContent =
-          `Apartado temporal activo (NO es cita confirmada). Token: ${body.hold_token}. ` +
-          `Expira: ${formatDateTime(body.expires_at)}.`;
-      }
+      renderFriendlyHoldCard({
+        slotDate: state.selectedSlot ? state.selectedSlot.local_date : null,
+        startTime: state.selectedSlot ? String(state.selectedSlot.local_starts_at).slice(0, 5) : null,
+        expiresAt: body.expires_at,
+        requestNumber: state.lastRequestNumber || body.request_number || null,
+      });
     }
+
     if (body.decision_event_id || body.approval_event_id) {
       state.approvalEventId = body.decision_event_id || body.approval_event_id;
     }
     state.lastRequestStatus = body.internal_status || body.status || body.outcome || null;
     updateConfirmButtonVisibility();
 
-    const replyText = body.message_es || (body.error && body.error.message_es) || 'Solicitud procesada.';
-    const metaParts = [
-      `Canal: ${body.channel || 'web'}`,
-      `Estado: ${body.visible_status_es || body.outcome || '—'}`,
-    ];
+    const rawReply = body.message_es || (body.error && body.error.message_es) || 'Consulta procesada.';
+    const cleanReply = String(rawReply).replace(/hold_web_sess_[a-zA-Z0-9_]+/g, 'tu apartado temporal');
+    const metaParts = [];
     if (body.request_number) metaParts.push(`Folio: ${body.request_number}`);
-    if (body.idempotent_replay) metaParts.push('Replay idempotente');
+    if (body.safety_alert || res.status === 403) metaParts.push('Atención prioritaria');
 
-    appendMessage('assistant', replyText, metaParts.join(' · '), Boolean(body.safety_alert || res.status === 403));
+    appendMessage('assistant', cleanReply, metaParts.join(' · '), Boolean(body.safety_alert || res.status === 403));
   } catch {
-    state.pendingRetryPayload = payload;
-    showError('No se pudo conectar con el servidor local. Puedes reintentar sin duplicar tu mensaje.', true);
+    showError('Ocurrió un problema al mostrar la respuesta del asistente. Puedes enviar otra consulta.', false);
   } finally {
     setBusy(false);
   }
 }
 
 function resetSession() {
+  stopHoldCountdown();
   state.sessionId = makeId('web_sess');
   state.pendingRetryPayload = null;
   state.selectedSlot = null;
   state.activeHold = null;
-  state.pendingHoldTokenBySlot = {};
-  state.pendingDraftIdemKey = null;
-  state.pendingConfirmIdemKey = null;
   state.lastRequestId = null;
   state.lastRequestNumber = null;
   state.lastRequestStatus = null;
   state.approvalEventId = null;
-  state.confirmedAppointment = null;
-  els.sessionIdLabel.textContent = state.sessionId;
-  els.messages.textContent = '';
+  state.pendingDraftIdemKey = null;
+  state.pendingHoldTokenBySlot = {};
+  state.pendingConfirmIdemKey = null;
+  clearError();
+  clearBookingFeedback();
   els.holdSummary.classList.add('hidden');
   els.holdSummary.classList.remove('confirmed');
-  els.btnConfirmAppt.classList.add('hidden');
-  clearError();
+  if (els.selectedSlotBanner) {
+    els.selectedSlotBanner.classList.add('hidden');
+    els.selectedSlotBanner.textContent = '';
+  }
+  for (const node of els.slotsList.querySelectorAll('.slot-btn')) {
+    node.classList.remove('selected');
+    node.setAttribute('aria-checked', 'false');
+  }
+  updateConfirmButtonVisibility();
+  els.messages.textContent = '';
   appendMessage(
     'assistant',
-    'Hola, soy el asistente de posventa Mazda (prototipo académico). Puedo consultar sucursales, servicios y horarios disponibles reales, apartar un horario temporal y registrar tu solicitud. No emito diagnósticos definitivos.',
-    'Sesión iniciada'
+    'Hola, soy el Asistente Virtual Mazda. Puedo ayudarte a ubicar distribuidores por estado o código postal, orientarte sobre el mantenimiento de tu Mazda o resolver dudas sobre síntomas antes de agendar.',
   );
 }
 
-els.dealerCode.addEventListener('change', () => { void onBranchChanged(); });
-els.btnCheckAvail.addEventListener('click', () => { void checkAvailability(); });
-els.btnConfirmAppt.addEventListener('click', () => { void confirmApprovedAppointment(); });
+/* Eventos */
+els.dealerCode.addEventListener('change', async () => {
+  const code = els.dealerCode.value;
+  state.selectedBranch = state.branches.find((b) => b.code === code) || null;
+  els.availTzLabel.textContent = formatTimezoneLabel(state.selectedBranch && state.selectedBranch.timezone);
+  renderSelectedBranchHint();
+  await loadServicesForBranch(code);
+  await loadAvailability();
+});
+
+els.serviceCode.addEventListener('change', () => {
+  const code = els.serviceCode.value;
+  state.selectedService = state.services.find((s) => s.code === code) || null;
+});
+
+els.btnCheckAvail.addEventListener('click', () => {
+  void loadAvailability();
+});
+
+els.btnReserveSlot.addEventListener('click', () => {
+  void requestHoldForSlot(state.selectedSlot);
+});
+
+els.btnConfirmAppt.addEventListener('click', () => {
+  void confirmAppointment();
+});
+
+/* Eventos Combobox Modelos Mazda */
+els.vehModel.addEventListener('focus', openModelListbox);
+els.vehModel.addEventListener('input', () => {
+  state.comboActiveIndex = -1;
+  openModelListbox();
+});
+els.vehModel.addEventListener('keydown', (ev) => {
+  const isOpen = !els.vehModelListbox.classList.contains('hidden');
+  if (ev.key === 'ArrowDown') {
+    ev.preventDefault();
+    if (!isOpen) openModelListbox();
+    if (state.filteredModels.length > 0) {
+      state.comboActiveIndex = (state.comboActiveIndex + 1) % state.filteredModels.length;
+      renderModelOptions(els.vehModel.value);
+    }
+  } else if (ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    if (isOpen && state.filteredModels.length > 0) {
+      state.comboActiveIndex = state.comboActiveIndex <= 0
+        ? state.filteredModels.length - 1
+        : state.comboActiveIndex - 1;
+      renderModelOptions(els.vehModel.value);
+    }
+  } else if (ev.key === 'Enter' && isOpen && state.comboActiveIndex >= 0) {
+    ev.preventDefault();
+    selectModelOption(state.filteredModels[state.comboActiveIndex]);
+  } else if (ev.key === 'Escape') {
+    closeModelListbox();
+  }
+});
+els.vehModel.addEventListener('blur', () => {
+  setTimeout(closeModelListbox, 120);
+});
+els.btnModelToggle.addEventListener('click', () => {
+  if (els.vehModelListbox.classList.contains('hidden')) {
+    els.vehModel.focus();
+    openModelListbox();
+  } else {
+    closeModelListbox();
+  }
+});
+
+/* Eventos Drawer Asistente */
+els.btnToggleChat.addEventListener('click', () => openAssistantDrawer());
+els.assistantCallout.addEventListener('click', () => openAssistantDrawer());
+els.btnOpenAssistantTop.addEventListener('click', () => openAssistantDrawer());
+els.btnOpenAssistantInline.addEventListener('click', () => openAssistantDrawer());
+els.btnCloseChat.addEventListener('click', closeAssistantDrawer);
+
+for (const chip of els.quickChips) {
+  chip.addEventListener('click', () => {
+    const prompt = chip.dataset.prompt || '';
+    if (!prompt || state.isBusy) return;
+    openAssistantDrawer();
+    const payload = buildPayload(prompt);
+    void sendChatPayload(payload, false);
+  });
+}
 
 els.form.addEventListener('submit', (ev) => {
   ev.preventDefault();
+  if (state.isBusy) return;
   const text = (els.input.value || '').trim();
-  if (!text) {
-    showError('Escribe un mensaje antes de enviar.', false);
-    return;
-  }
-  const payload = buildPayload(text);
+  if (!text) return;
   els.input.value = '';
+  const payload = buildPayload(text);
   void sendChatPayload(payload, false);
 });
 
+els.input.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && !ev.shiftKey) {
+    ev.preventDefault();
+    els.form.requestSubmit();
+  }
+});
+
 els.btnRetry.addEventListener('click', () => {
-  if (!state.pendingRetryPayload) return;
+  if (!state.pendingRetryPayload || state.isBusy) return;
   void sendChatPayload(state.pendingRetryPayload, true);
 });
 
-els.btnNewSession.addEventListener('click', () => {
-  resetSession();
-});
+els.btnNewSession.addEventListener('click', resetSession);
 
 els.availDate.value = defaultTomorrowIso();
+populateYearOptions();
 resetSession();
 void loadBranches();

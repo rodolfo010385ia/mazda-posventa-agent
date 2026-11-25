@@ -31,13 +31,13 @@ class BranchSummary(BaseModel):
     name: str
     state: str
     city: str
+    address: str | None = None
+    postal_code: str | None = None
     timezone: str
     is_active: bool
 
 
 class BranchDetail(BranchSummary):
-    address: str | None = None
-    postal_code: str | None = None
     phone: str | None = None
     email: str | None = None
     created_at: datetime

@@ -34,7 +34,7 @@ export const IRREVERSIBLE_ACTIONS = new Set([
 ]);
 
 export const ACTION_CATALOG = [
-  { id: 'authorize', label: 'Autorizar cita (V2.7)', variant: 'primary' },
+  { id: 'authorize', label: 'Autorizar cita', variant: 'primary' },
   { id: 'mark_parts_available', label: 'Marcar refacciones disponibles', variant: 'primary' },
   { id: 'mark_parts_unavailable', label: 'Refacciones no disponibles', variant: 'warning' },
   { id: 'request_more_info', label: 'Solicitar más información', variant: 'secondary' },

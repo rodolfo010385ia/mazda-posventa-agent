@@ -3,122 +3,316 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Asistente Virtual Posventa Mazda (Prototipo Académico)</title>
+  <meta name="description" content="Portal de citas y asistencia en línea de posventa Mazda: consulta sucursales, servicios de mantenimiento, disponibilidad de horarios y orientación preliminar.">
+  <title>Mazda Posventa · Agenda tu Servicio</title>
   <link rel="stylesheet" href="css/chat.css">
 </head>
 <body>
-  <div class="chat-shell">
-    <header class="chat-header">
-      <div>
-        <h1>Asistente Posventa Mazda</h1>
-        <p class="subtitle">Prototipo académico · Datos 100 % sintéticos · Sin diagnósticos definitivos</p>
+  <header class="brand-topbar">
+    <div class="topbar-inner">
+      <div class="brand-identity">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <span class="brand-kicker">MAZDA POSVENTA</span>
+          <h1>Servicios y Citas de Mantenimiento</h1>
+        </div>
       </div>
-      <div class="session-pill">
-        <span>Sesión:</span>
-        <code id="session-id-label">—</code>
-        <button type="button" id="btn-new-session" class="btn-secondary">Nueva sesión</button>
+      <div class="topbar-actions">
+        <button type="button" id="btn-open-assistant-top" class="btn-ghost">
+          Asistente en línea
+        </button>
+        <button type="button" id="btn-new-session" class="btn-topbar-outline">
+          Nueva consulta
+        </button>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <main class="chat-layout">
-      <aside class="context-panel" aria-label="Datos de la solicitud sintética">
-        <h2>Sucursal, servicio y datos sintéticos</h2>
-        <p class="hint">Consulta sucursales, servicios y disponibilidad real local antes de apartar tu horario.</p>
+  <section class="hero-strip" aria-label="Información de servicio">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="hero-eyebrow">PROGRAMA DE MANTENIMIENTO</p>
+        <h2>Reserva tu cita de servicio en tres pasos</h2>
+        <p class="hero-lead">
+          Elige tu distribuidor autorizado Mazda, consulta horarios en tiempo real y aparta tu espacio de atención sin complicaciones.
+        </p>
+      </div>
+      <div class="hero-steps" aria-label="Pasos del proceso">
+        <div class="step-chip">
+          <span class="step-num">1</span>
+          <span>Agencia y servicio</span>
+        </div>
+        <div class="step-chip">
+          <span class="step-num">2</span>
+          <span>Fecha y horario</span>
+        </div>
+        <div class="step-chip">
+          <span class="step-num">3</span>
+          <span>Tus datos y tu Mazda</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="booking-container">
+    <div class="booking-grid">
+      <!-- Paso 1 y Paso 2: Sucursal, Servicio y Horarios -->
+      <section class="card booking-card" aria-labelledby="step-branch-title">
+        <div class="card-step-header">
+          <span class="step-badge">Paso 1</span>
+          <div>
+            <h2 id="step-branch-title">Distribuidor y servicio</h2>
+            <p class="card-subtitle">Selecciona la agencia Mazda de tu preferencia y el tipo de atención.</p>
+          </div>
+        </div>
 
         <div class="field">
-          <label for="dealer-code">Sucursal (desde /api/v1/branches)</label>
+          <label for="dealer-code">Distribuidor autorizado Mazda</label>
           <select id="dealer-code">
-            <option value="">Cargando sucursales...</option>
+            <option value="">Cargando sucursales disponibles...</option>
           </select>
+          <p id="branch-address-hint" class="field-helper hidden"></p>
         </div>
 
         <div class="field">
-          <label for="service-code">Servicio (desde /api/v1/branches/{id}/services)</label>
+          <label for="service-code">Servicio requerido</label>
           <select id="service-code">
-            <option value="">Selecciona una sucursal</option>
+            <option value="">Selecciona primero un distribuidor</option>
           </select>
         </div>
 
-        <div class="grid-2">
+        <hr class="section-divider">
+
+        <div class="card-step-header">
+          <span class="step-badge">Paso 2</span>
+          <div>
+            <h2>Fecha y horario de visita</h2>
+            <p class="card-subtitle">Consulta los espacios disponibles y selecciona la hora que mejor te convenga.</p>
+          </div>
+        </div>
+
+        <div class="date-row">
           <div class="field">
-            <label for="availability-date">Fecha</label>
+            <label for="availability-date">Fecha de visita</label>
             <input id="availability-date" type="date">
           </div>
           <div class="field">
-            <label for="availability-tz">Zona horaria</label>
-            <input id="availability-tz" type="text" readonly placeholder="America/Mexico_City">
+            <span class="field-label-static">Zona horaria</span>
+            <p id="availability-tz-label" class="tz-pill">Hora del Centro de México</p>
           </div>
         </div>
 
-        <button type="button" id="btn-check-availability" class="btn-secondary full-width">
+        <button type="button" id="btn-check-availability" class="btn-dark full-width">
           Consultar horarios disponibles
         </button>
 
         <div id="availability-box" class="availability-box">
-          <p class="hint" id="availability-status">Selecciona fecha y servicio para consultar horarios.</p>
-          <div id="slots-list" class="slots-list"></div>
-          <div id="hold-summary" class="hold-summary hidden"></div>
-          <button type="button" id="btn-confirm-appointment" class="btn-primary full-width hidden">
-            Confirmar cita (solicitud aprobada)
-          </button>
+          <p class="availability-status" id="availability-status">
+            Elige un servicio y presiona "Consultar horarios disponibles".
+          </p>
+          <div id="slots-list" class="slots-grid" role="radiogroup" aria-label="Horarios disponibles"></div>
         </div>
+      </section>
 
-        <hr class="divider">
-
-        <div class="field">
-          <label for="cust-first-name">Nombre</label>
-          <input id="cust-first-name" type="text" maxlength="80" value="Cliente Web" placeholder="Ej. Laura">
-        </div>
-        <div class="field">
-          <label for="cust-last-name">Apellido</label>
-          <input id="cust-last-name" type="text" maxlength="80" value="Sintetica" placeholder="Ej. Perez">
-        </div>
-        <div class="field">
-          <label for="cust-phone">Teléfono de contacto</label>
-          <input id="cust-phone" type="text" maxlength="20" placeholder="Ej. 5512345678">
+      <!-- Paso 3: Datos de contacto, Vehículo y Confirmación -->
+      <section class="card booking-card" aria-labelledby="step-vehicle-title">
+        <div class="card-step-header">
+          <span class="step-badge">Paso 3</span>
+          <div>
+            <h2 id="step-vehicle-title">Tus datos y tu Mazda</h2>
+            <p class="card-subtitle">Necesitamos esta información para apartar tu horario y preparar tu recepción.</p>
+          </div>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="veh-model">Modelo del vehículo</label>
-            <input id="veh-model" type="text" maxlength="60" placeholder="Ej. Mazda 3">
+            <label for="cust-first-name">Nombre</label>
+            <input id="cust-first-name" type="text" maxlength="80" autocomplete="given-name" placeholder="Ej. Laura">
           </div>
           <div class="field">
-            <label for="veh-year">Año</label>
-            <input id="veh-year" type="number" min="1980" max="2100" placeholder="Ej. 2023">
+            <label for="cust-last-name">Apellido</label>
+            <input id="cust-last-name" type="text" maxlength="80" autocomplete="family-name" placeholder="Ej. Pérez">
           </div>
         </div>
+
         <div class="field">
-          <label for="veh-km">Kilometraje</label>
-          <input id="veh-km" type="number" min="0" max="1000000" placeholder="Ej. 20000">
+          <label for="cust-phone">Teléfono de contacto</label>
+          <input id="cust-phone" type="tel" maxlength="20" autocomplete="tel" placeholder="10 dígitos (ej. 5512345678)">
+        </div>
+
+        <div class="field combo-field">
+          <label for="veh-model">Modelo Mazda</label>
+          <div class="combo-wrap">
+            <input
+              id="veh-model"
+              type="text"
+              maxlength="60"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="veh-model-listbox"
+              placeholder="Escribe para buscar (ej. Mazda 3, CX-5)..."
+            >
+            <button type="button" id="btn-model-toggle" class="combo-caret" aria-label="Mostrar lista de modelos Mazda" tabindex="-1">
+              ▾
+            </button>
+            <ul id="veh-model-listbox" class="combo-listbox hidden" role="listbox" aria-label="Modelos Mazda disponibles"></ul>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="veh-year">Año del vehículo</label>
+            <select id="veh-year">
+              <option value="">Selecciona el año</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="veh-km">Kilometraje actual</label>
+            <select id="veh-km">
+              <option value="">Selecciona un rango</option>
+              <option value="10000">0 a 10,000 km (o 12 meses)</option>
+              <option value="15000">10,001 a 15,000 km (o 18 meses)</option>
+              <option value="20000">15,001 a 20,000 km (o 24 meses)</option>
+              <option value="30000">20,001 a 30,000 km (o 36 meses)</option>
+              <option value="40000">30,001 a 40,000 km (o 48 meses)</option>
+              <option value="60000">40,001 a 60,000 km (o 60–72 meses)</option>
+              <option value="80000">60,001 a 80,000 km (o 84–96 meses)</option>
+              <option value="100000">80,001 a 100,000 km (o 108–120 meses)</option>
+              <option value="120000">Más de 100,000 km</option>
+            </select>
+          </div>
         </div>
 
         <label class="checkbox-row">
-          <input id="privacy-accepted" type="checkbox" checked>
-          <span>Acepto aviso de privacidad académico (solo datos sintéticos)</span>
+          <input id="privacy-accepted" type="checkbox">
+          <span>Acepto el aviso de privacidad para gestionar esta solicitud de servicio.</span>
         </label>
-      </aside>
 
-      <section class="conversation-panel" aria-label="Conversación">
-        <div id="chat-messages" class="chat-messages" role="log" aria-live="polite"></div>
+        <div id="selected-slot-banner" class="selected-slot-banner hidden"></div>
 
-        <div id="chat-status" class="chat-status hidden" role="status">
-          Procesando tu solicitud en el orquestador...
+        <div id="booking-feedback" class="booking-feedback hidden" role="alert"></div>
+
+        <button type="button" id="btn-reserve-slot" class="btn-primary full-width">
+          Apartar horario por 15 min y solicitar cita
+        </button>
+
+        <div id="hold-summary" class="hold-summary hidden" aria-live="polite"></div>
+
+        <button type="button" id="btn-confirm-appointment" class="btn-dark full-width hidden">
+          Confirmar cita autorizada
+        </button>
+
+        <div class="assistant-inline-nudge">
+          <p>¿No sabes qué servicio corresponde o buscas la agencia más cercana a tu código postal?</p>
+          <button type="button" id="btn-open-assistant-inline" class="btn-link">
+            Preguntar al Asistente Virtual Mazda →
+          </button>
         </div>
-
-        <div id="chat-error" class="chat-error hidden" role="alert">
-          <span id="chat-error-text"></span>
-          <button type="button" id="btn-retry-last" class="btn-retry">Reintentar</button>
-        </div>
-
-        <form id="chat-form" class="chat-form" autocomplete="off">
-          <label class="sr-only" for="chat-input">Escribe tu mensaje</label>
-          <textarea id="chat-input" rows="2" maxlength="1000" placeholder="Describe tu mantenimiento preventivo o síntoma orientativo..."></textarea>
-          <button type="submit" id="btn-send" class="btn-primary">Enviar</button>
-        </form>
       </section>
-    </main>
+    </div>
+  </main>
+
+  <footer class="legal-footer">
+    <p>
+      Prototipo académico de posventa Mazda · Datos de demostración · La orientación en línea es preliminar y no sustituye una revisión mecánica presencial.
+    </p>
+  </footer>
+
+  <!-- Lanzador flotante del Asistente Virtual Mazda (colapsado por defecto) -->
+  <div id="assistant-launcher-wrap" class="assistant-launcher-wrap">
+    <button
+      type="button"
+      id="assistant-callout"
+      class="assistant-callout"
+      aria-label="Abrir asistente virtual Mazda"
+    >
+      <span class="callout-dot" aria-hidden="true"></span>
+      <span class="callout-text">
+        <strong>Asistente Mazda</strong>
+        <span>¿Dudas de sucursales o servicios?</span>
+      </span>
+    </button>
+    <button
+      type="button"
+      id="btn-toggle-chat"
+      class="assistant-fab"
+      aria-expanded="false"
+      aria-controls="assistant-drawer"
+      aria-label="Abrir chat de asistencia Mazda"
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 5.5C4 4.12 5.12 3 6.5 3H17.5C18.88 3 20 4.12 20 5.5V14.5C20 15.88 18.88 17 17.5 17H9L4.6 20.3C4.27 20.55 3.8 20.31 3.8 19.9V17C3.93 16.51 4 5.99 4 5.5Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+        <circle cx="8.5" cy="10" r="1.1" fill="currentColor"/>
+        <circle cx="12" cy="10" r="1.1" fill="currentColor"/>
+        <circle cx="15.5" cy="10" r="1.1" fill="currentColor"/>
+      </svg>
+    </button>
   </div>
+
+  <!-- Drawer / Ventana del Asistente Virtual Mazda -->
+  <aside
+    id="assistant-drawer"
+    class="assistant-drawer hidden"
+    role="dialog"
+    aria-modal="false"
+    aria-labelledby="assistant-drawer-title"
+    aria-hidden="true"
+  >
+    <header class="drawer-header">
+      <div class="drawer-brand">
+        <span class="brand-mark-sm" aria-hidden="true">M</span>
+        <div>
+          <h2 id="assistant-drawer-title">Asistente Virtual Mazda</h2>
+          <p>Sucursales, mantenimiento y orientación</p>
+        </div>
+      </div>
+      <button type="button" id="btn-close-chat" class="btn-icon-close" aria-label="Minimizar asistente">
+        ✕
+      </button>
+    </header>
+
+    <div class="quick-chips" aria-label="Consultas rápidas sugeridas">
+      <button type="button" class="quick-chip" data-prompt="¿Qué sucursales Mazda tienen disponibles en Jalisco?">
+        Sucursales en Jalisco
+      </button>
+      <button type="button" class="quick-chip" data-prompt="¿Cuál es la sucursal Mazda más cercana al código postal 54000?">
+        Agencia por C.P.
+      </button>
+      <button type="button" class="quick-chip" data-prompt="¿Qué servicio de mantenimiento preventivo necesita mi vehículo?">
+        ¿Qué servicio me toca?
+      </button>
+      <button type="button" class="quick-chip" data-prompt="Tengo una duda sobre un ruido o testigo en mi vehículo">
+        Reportar una falla
+      </button>
+    </div>
+
+    <div id="chat-messages" class="chat-messages" role="log" aria-live="polite"></div>
+
+    <div id="chat-status" class="chat-status hidden" role="status">
+      Consultando asistente Mazda...
+    </div>
+
+    <div id="chat-error" class="chat-error hidden" role="alert">
+      <span id="chat-error-text"></span>
+      <button type="button" id="btn-retry-last" class="btn-retry">Reintentar</button>
+    </div>
+
+    <form id="chat-form" class="chat-form" autocomplete="off">
+      <label class="sr-only" for="chat-input">Escribe tu consulta para el asistente Mazda</label>
+      <textarea
+        id="chat-input"
+        rows="2"
+        maxlength="1000"
+        placeholder="Pregunta por sucursales, códigos postales, mantenimiento o síntomas..."
+      ></textarea>
+      <button type="submit" id="btn-send" class="btn-send" aria-label="Enviar mensaje">
+        Enviar
+      </button>
+    </form>
+  </aside>
+
   <script type="module" src="js/chat.js"></script>
 </body>
 </html>

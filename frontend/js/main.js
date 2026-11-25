@@ -91,6 +91,16 @@ function syncConfigInputs() {
   dom.cfgSupabaseUrl.value = config.supabaseUrl;
   dom.cfgAnonKey.value = config.supabaseAnonKey;
   dom.cfgWebhookUrl.value = config.n8nApprovalWebhookUrl;
+
+  const detailsEl = document.getElementById('local-config-details');
+  if (detailsEl && typeof window !== 'undefined') {
+    const host = window.location.hostname || '';
+    const isLocalHost = host === '127.0.0.1' || host === 'localhost';
+    const hasDebugParam = new URLSearchParams(window.location.search).get('debug') === '1';
+    if (!isLocalHost && !hasDebugParam) {
+      detailsEl.classList.add('hidden');
+    }
+  }
 }
 
 function clearAdvisorUIState() {
