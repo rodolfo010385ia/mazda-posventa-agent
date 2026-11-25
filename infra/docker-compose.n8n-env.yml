@@ -23,6 +23,8 @@ services:
       N8N_PROTOCOL: https
       WEBHOOK_URL: https://rodolfo010385ia.taila7fe53.ts.net:8443/
       GENERIC_TIMEZONE: America/Mexico_City
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_PROXY_HOPS: "1"
     ports:
       - "127.0.0.1:5679:5678"
     volumes:
@@ -41,6 +43,8 @@ services:
       N8N_PROTOCOL: https
       WEBHOOK_URL: https://rodolfo010385ia.taila7fe53.ts.net/
       GENERIC_TIMEZONE: America/Mexico_City
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_PROXY_HOPS: "1"
     ports:
       - "127.0.0.1:5680:5678"
     volumes:
