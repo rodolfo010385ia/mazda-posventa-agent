@@ -893,6 +893,36 @@ async function sendChatPayload(payload, isRetry = false) {
       return;
     }
 
+    const extCtx = (body.extracted_context && typeof body.extracted_context === 'object') ? body.extracted_context : null;
+    if (extCtx) {
+      if (extCtx.dealer_code && els.dealerCode && els.dealerCode.value !== extCtx.dealer_code && typeof selectBranchByCode === 'function') {
+        selectBranchByCode(extCtx.dealer_code);
+      }
+      if (extCtx.service_code && els.serviceCode) {
+        const hasOpt = Array.from(els.serviceCode.options || []).some((o) => o.value === extCtx.service_code);
+        if (hasOpt) els.serviceCode.value = extCtx.service_code;
+      }
+      const c = extCtx.customer || {};
+      if (c.first_name && els.firstName && (!els.firstName.value.trim() || els.firstName.value.trim().toLowerCase() === 'cliente')) {
+        els.firstName.value = c.first_name;
+      }
+      if (c.last_name && els.lastName && !els.lastName.value.trim()) els.lastName.value = c.last_name;
+      if (c.phone && els.phone && !els.phone.value.trim()) els.phone.value = c.phone;
+      if (extCtx.privacy_notice_accepted === true && els.privacyAccepted && !els.privacyAccepted.checked) {
+        els.privacyAccepted.checked = true;
+      }
+      const v = extCtx.vehicle || {};
+      if (v.model && els.vehModel && !els.vehModel.value.trim()) els.vehModel.value = v.model;
+      if (v.model_year && els.vehYear && !els.vehYear.value) els.vehYear.value = String(v.model_year);
+      if (v.odometer_km !== undefined && v.odometer_km !== null && els.vehKm && !els.vehKm.value) {
+        const kmNum = Number(v.odometer_km);
+        const kmRanges = [10000, 15000, 20000, 30000, 40000, 60000, 80000, 100000, 120000];
+        const closestKm = kmRanges.reduce((best, cur) => (Math.abs(cur - kmNum) < Math.abs(best - kmNum) ? cur : best), kmRanges[0]);
+        const hasKmOpt = Array.from(els.vehKm.options || []).some((o) => o.value === String(closestKm));
+        if (hasKmOpt) els.vehKm.value = String(closestKm);
+      }
+    }
+
     const hasExistingHold = Boolean(state.activeHold && state.activeHold.hold_id && state.lastRequestId);
     if (body.request_id && (!hasExistingHold || body.request_id === state.lastRequestId || (body.hold_id && body.hold_token))) {
       state.lastRequestId = body.request_id;
@@ -902,16 +932,21 @@ async function sendChatPayload(payload, isRetry = false) {
     }
 
     if (body.hold_id && body.hold_token) {
+      const slotLabel = (extCtx && extCtx.slot_label) ? String(extCtx.slot_label) : '';
+      const dateMatch = slotLabel.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      const timeMatch = slotLabel.match(/\b(\d{2}:\d{2})\b/);
+      const cardDate = (state.selectedSlot && state.selectedSlot.local_date) || (dateMatch ? dateMatch[1] : null);
+      const cardTime = (state.selectedSlot && String(state.selectedSlot.local_starts_at).slice(0, 5)) || (timeMatch ? timeMatch[1] : null);
       state.activeHold = {
         hold_id: body.hold_id,
         hold_token: body.hold_token,
-        slot_id: (state.selectedSlot && state.selectedSlot.slot_id) || (state.activeHold && state.activeHold.slot_id) || null,
+        slot_id: (state.selectedSlot && state.selectedSlot.slot_id) || (extCtx && extCtx.slot_id) || (state.activeHold && state.activeHold.slot_id) || null,
         expires_at: body.expires_at || null,
         request_id: state.lastRequestId || body.request_id || null,
       };
       renderFriendlyHoldCard({
-        slotDate: state.selectedSlot ? state.selectedSlot.local_date : null,
-        startTime: state.selectedSlot ? String(state.selectedSlot.local_starts_at).slice(0, 5) : null,
+        slotDate: cardDate,
+        startTime: cardTime,
         expiresAt: body.expires_at,
         requestNumber: state.lastRequestNumber || body.request_number || null,
       });

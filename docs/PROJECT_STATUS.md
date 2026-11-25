@@ -3,6 +3,56 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### TO DO — Mejoras pendientes en Portal Cliente (`frontend/chat.html`) (registrado 2026-11-25)
+
+1. **Reordenar flujo de captura en 3 pasos:**
+   - **Paso 1:** Datos del cliente (incluyendo vehículo y kilometraje).
+   - **Paso 2:** Distribuidor y servicio.
+   - **Paso 3:** Fecha y horario de visita.
+2. **Correo electrónico en Paso 1 (Datos del cliente):**
+   - Agregar campo obligatorio/validado de correo electrónico para confirmación de cita y comunicación con el cliente (`DraftCustomerInput.email` ya existe en `api/schemas.py` y `api/routers/requests.py`; integrarlo en `frontend/chat.html`, `frontend/js/chat.js`, puente n8n y notificaciones).
+3. **Filtro escalonado Estado → Concesionario (Paso 2):**
+   - Primero seleccionar el **Estado** y, en función del estado elegido, filtrar el combo de concesionarios disponibles.
+4. **Mapa interactivo mejorado de concesionarias:**
+   - Reemplazar o mejorar el mapa SVG actual (`#mexico-map-svg` en `frontend/js/dealer-map.js`) con un servicio de mapas gratuito (ej. Leaflet + OpenStreetMap o integración Google Maps sin costos y compatible con CSP) para visualizar ubicaciones reales/referenciales de las concesionarias.
+5. **Color del botón `"Ubicar en el mapa"` (`#btn-open-map`):**
+   - Cambiar el estilo rojo actual (se percibe como error) por un color insignia elegante acorde a Mazda (plata, azul o morado pastel).
+6. **Radio botón en "Servicio requerido" (`Mantenimiento Preventivo` vs `General / Correctivo`):**
+   - Separar mediante radio botones entre **Mantenimiento Preventivo** (incluyendo modalidad estándar ~60 min y **Servicio Express Mazda** de 45 min) y **General / Correctivo** (duración variable según el servicio: alineación y balanceo, revisión/servicio de frenos, diagnóstico, etc.).
+7. **Concordancia kilometraje/meses ↔ servicio preventivo y tabulador de precios estimados:**
+   - Alinear y sugerir automáticamente el servicio preventivo correspondiente (`S1` a `S12`) según los km o meses declarados por el cliente en el Paso 1 (ej. `55,000 km` → `S5/S6`, o `12 meses` → `S1`), considerando la tolerancia oficial de **±1,000 km o ±1 mes**.
+   - Incorporar tabulador de precios estimados en `services` / `maintenance_catalog` / `dealer_services`, API y UI (con barra/resumen de monto estimado), aclarando explícitamente que es un **dato informativo aproximado** (no incluye piezas de desgaste como balatas, pastillas o bujías, ni variación fronteriza de IVA) y que el costo final lo confirma el asesor o la concesionaria.
+8. **Enriquecimiento de datos sintéticos para `TEST` (referencia pública inspeccionada el 2026-11-25 en `https://www.mazda.mx/distribuidores/mazda-zapata-queretaro/servicios/servicios-y-mantenimiento` y captura de `Cita de Servicio`):**
+   - **Catálogo de modelos vigentes:** `Mazda 2 Sedán`, `Mazda 2 Hatchback`, `Mazda 3 Sedán`, `Mazda 3 Hatchback`, `Mazda CX-3`, `Mazda CX-30`, `Mazda CX-5`, `Mazda CX-50`, `Mazda CX-70`, `Mazda CX-90` (y PHEV), `Mazda MX-5` (y RF), `Mazda BT-50` (esquema propio aparte).
+   - **Esquema oficial de Mantenimiento Programado (`S1`–`S12`, cada 10,000 km o 12 meses, tolerancia ±1,000 km o ±1 mes):**
+     - **Nivel Impar (`S1` 10k/12m, `S3` 30k/36m, `S5` 50k/60m, `S7` 70k/84m, `S9` 90k/108m, `S11` 110k/132m):** ref. **`$3,050.00 MXN`** (semi-sintético) / **`$3,350.00 MXN`** (aceite sintético o *upgrade*). Actividades: cambio de aceite y filtro de aceite; limpieza de filtro de aire; lubricación de chapas y bisagras; revisión de frenos, niveles y presión de llantas; rotación de llantas.
+     - **Nivel Par Intermedio (`S2` 20k/24m, `S6` 60k/72m, `S10` 100k/120m):** ref. **`$4,950.00 MXN`** (confirmado también en captura para `MAZDA2 SEDÁN 2026 · 20,000 km o 24 meses`) / **`$5,350.00 MXN`** (aceite sintético). Actividades: todo `S1` + cambio de filtro de aire y filtro de cabina; revisión de cubrepolvos de semiejes, líneas de combustible/mangueras, escape/deflectores, suspensión/rótulas/baleros y bujías.
+     - **Nivel Par Mayor (`S4` 40k/48m, `S8` 80k/96m, `S12` 120k/144m):** ref. **`$5,650.00 MXN`** / **`$6,100.00 MXN`** (aceite sintético). Actividades: todo `S2` + cambio de líquido de frenos; revisión de líneas/mangueras de frenos, emisiones, enfriamiento, bandas y varillaje de dirección.
+   - **Modalidades y servicios adicionales para simular en `TEST`:**
+     - **Servicio Express Mazda:** mantenimiento programado hasta 120,000 km en **45 minutos** (con lavado de cortesía, previa cita y entrega en distribuidor).
+     - **Cambio de aceite y filtro aislado:** a solicitud o por testigo en tablero (aplica en `CX-50`, `CX-70`, `CX-90`, `CX-30` y `Mazda 3` 2019+).
+     - **Mazda To Go** (recolección/entrega dentro de 10 km del distribuidor) y servicios correctivos/generales (`SRV-CORR-ALIN`, `SRV-CORR-FRENOS`, `SRV-CORR-DIAG`, higiene A/C).
+   - **Acción en BD/Seeds (`TEST`):** poblar `public.maintenance_catalog` (tabla ya existente desde migración `001` con `model`, `interval_km`, `interval_months`, `included_activities`, `displayed_price`, `currency`, `source_url`) y ampliar `public.services` (`S1`–`S12` + Express + generales) con precios de referencia sintéticos para que tanto el Portal Web como las herramientas de `IA_agentTools` respondan con cifras realistas y transparentes.
+
+### 2026-11-25 — Captura conversacional y apartado temporal directo desde el chat (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - `n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json`: prompt conversacional actualizado para recabar paso a paso desde el chat los datos de cita (sucursal, servicio, hora exacta con `extracted_slot_id`/`extracted_slot_label`, vehículo, nombre, teléfono y `"ACEPTO"` explícito de privacidad) sin obligar a llenar el formulario web y prohibiendo declarar citas como definitivas sin revisión de un asesor; esquema `Structured Output Parser` con tipos escalares JSON Schema compatibles con Gemini `function_declarations`; `Validar Decision y Reglas Negocio` propaga `data.extracted`.
+  - `n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json`: memoria de sesión web en `staticData.webSessions` dentro de `Normalizar Contrato Multicanal` y `Evaluar Persistencia`, fusión determinista de datos conversacionales con controles del formulario sin forzar consentimiento implícito, disparo automático de `Draft` + `Hold` por 15 min al completar los datos requeridos en chat, recuperación robusta del folio en `Formatear Respuesta Canal` y devolución de `extracted_context`.
+  - `frontend/js/chat.js`: sincronización automática del formulario web con `body.extracted_context` (distribuidor, servicio, nombre, apellido, teléfono, modelo, año, rango de kilometraje y checkbox de privacidad únicamente tras consentimiento explícito) y soporte de tarjeta amigable de apartado de 15 min usando `extracted_context.slot_label` cuando la cita se aparta desde el chat.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/chat.js`: sintaxis válida (`exit 0`).
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **67/67 pruebas en OK**.
+  - Promoción a `n8n-test` (`http://127.0.0.1:5679`) vía `scripts/promote_n8n_workflows.py` (`6/6` workflows actualizados y activos).
+  - Prueba conversacional en vivo de 4 turnos contra `/webhook/v1/mazda-posventa/chat`:
+    - Turno 1 (`"me puedes ayudar a agendar mi cita?"`): `HTTP 200` (5.73 s), solicita servicio y fecha sin enviar al formulario.
+    - Turno 2 (`"mi auto es un mazda 3 2021 con 30000 km, quiero mañana después de las 2 pm en SYN-064"`): `HTTP 200` (9.50 s), resuelve `SRV-PREV-20K`, conserva `privacy_notice_accepted: false` y pide teléfono + `"ACEPTO"`.
+    - Turno 3 (`"a las 16:00 hrs está perfecto"`): `HTTP 200` (1.69 s), confirma apartado contemplado para `2026-11-26 16:00–17:00` y pide teléfono + `"ACEPTO"`.
+    - Turno 4 (`"me llamo Laura Pérez, teléfono 5512345678 y ACEPTO el aviso de privacidad"`): `HTTP 200` (3.27 s), crea borrador `request_id=2c05ed96-c472-4e3d-9d5b-69af13526b33`, folio `REQ-DRF-2C05ED96`, `hold_id=9f31211a-e83b-430e-82a6-68ae4ac6e1a7`, `internal_status=pending_approval` y mensaje explícito de apartado temporal por 15 min sujeto a aprobación humana.
+- **Pendientes y siguiente paso:**
+  - Redesplegar `proyectoservicioposventa-web-test` en Cloud Run para publicar `frontend/js/chat.js` y probar en vivo desde `chat.html`.
+  - Continuar validación E2E en `TEST` (Panel Asesor, worker outbox, Telegram `TEST` y Slack `TEST`) antes de `PROD` y PR a `main`.
+
 ### 2026-11-25 — Orquestador oficial `IA_agentTools` con AI Agent + herramientas FastAPI (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**
