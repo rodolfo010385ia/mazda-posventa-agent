@@ -30,6 +30,7 @@ DEFAULT_WORKFLOWS = (
     "n8n/workflows/mazda-posventa-request-persistence-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json",
     "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json",
+    "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json",
 )
 
 SUBWORKFLOW_ID_TO_NAME = {

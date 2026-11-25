@@ -10,10 +10,13 @@ const API_BASE = typeof RUNTIME_CONFIG.apiBaseUrl === 'string'
 const CHAT_ENDPOINT = (typeof RUNTIME_CONFIG.chatWebhookUrl === 'string' && RUNTIME_CONFIG.chatWebhookUrl.trim())
   ? RUNTIME_CONFIG.chatWebhookUrl.trim()
   : '/api/v1/chat';
-const DRAFT_ENDPOINT = `${API_BASE}/api/v1/requests/draft`;
+const N8N_WEBHOOK_BASE = (CHAT_ENDPOINT.startsWith('http://') || CHAT_ENDPOINT.startsWith('https://')) && CHAT_ENDPOINT.endsWith('/chat')
+  ? CHAT_ENDPOINT.slice(0, -'/chat'.length)
+  : '';
+const DRAFT_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/request-draft` : `${API_BASE}/api/v1/requests/draft`;
 const BRANCHES_ENDPOINT = `${API_BASE}/api/v1/branches`;
-const HOLDS_ENDPOINT = `${API_BASE}/api/v1/availability/holds`;
-const APPOINTMENTS_ENDPOINT = `${API_BASE}/api/v1/appointments`;
+const HOLDS_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/availability-hold` : `${API_BASE}/api/v1/availability/holds`;
+const APPOINTMENTS_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/appointment-confirm` : `${API_BASE}/api/v1/appointments`;
 
 function makeId(prefix) {
   const rnd = Math.random().toString(36).slice(2, 10);
@@ -279,8 +282,11 @@ async function ensureDraftRequest() {
   const kmNum = Number.parseInt(els.vehKm.value, 10);
   const privacyAccepted = Boolean(els.privacyAccepted.checked);
 
+  const phoneDigits = phone.replace(/\D/g, '');
   const missing = [];
-  if (!phone || phone.replace(/\D/g, '').length < 10) missing.push('tu teléfono de contacto (al menos 10 dígitos)');
+  if (!phone || phoneDigits.length < 10 || phoneDigits.length > 15) {
+    missing.push('un teléfono válido de 10 a 15 dígitos (ej. 5512345678)');
+  }
   if (!model) missing.push('el modelo de tu vehículo (ej. Mazda 3)');
   if (!privacyAccepted) missing.push('aceptar el aviso de privacidad');
 
