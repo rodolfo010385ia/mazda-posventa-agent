@@ -197,7 +197,7 @@ class TestE2EInfra(unittest.TestCase):
         self.assertEqual(len(gemini_nodes), 2)
         for gn in gemini_nodes:
             self.assertEqual(gn["credentials"]["googlePalmApi"]["id"], "gemini-cred-999")
-            self.assertEqual(gn["parameters"]["modelName"], "models/gemini-3.5-flash")
+            self.assertEqual(gn["parameters"]["modelName"], "models/gemini-flash-lite-latest")
 
         adapter_mock = {
             "name": "Adapter",

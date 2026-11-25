@@ -8,9 +8,11 @@
 - **Qué cambió:**
   - Se oficializó `n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json` (`Mazda Posventa - IA_agentTools Orchestrator DEV`, 17 nodos, webhook `dev/mazda-posventa/orchestrator-ia-agent-tools`) como orquestador principal conectado por defecto desde `n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json` (`timeout: 25000`).
   - Se conservó `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` como flujo de respaldo determinista (activable con `--use-backup-orchestrator` en `scripts/promote_n8n_workflows.py`).
-  - Se actualizó el modelo en ambos nodos Gemini de `IA_agentTools` a `models/gemini-3.5-flash` (vigente en Google AI Studio), con soporte de filtro `postal_code` + prefijos por estado mexicano en `Consultar Sucursales Mazda`, guardias deterministas previas/posteriores y memoria por sesión.
+  - Se actualizó el modelo en ambos nodos Gemini de `IA_agentTools` a `models/gemini-flash-lite-latest` (`maxOutputTokens: 4096`/`2048`, memoria `contextWindowLength: 6`), con prompt breve y amable, soporte de filtro `postal_code` + prefijos por estado mexicano en `Consultar Sucursales Mazda`, guardias deterministas previas/posteriores y fallback automático al orquestador de respaldo ante errores de cuota.
   - `scripts/promote_n8n_workflows.py` promueve por defecto las 6 definiciones (incluyendo `IA_agentTools` oficial + respaldo) y enlaza `--gemini-cred-id` sin almacenar secretos en Git.
-- **Validación en curso / verificada:** ver registro de ejecución en vivo en `n8n-test` (`:5679`) con credencial `googlePalmApi` (`rhGMQcwnNYY8LlK2`) y consultas multi-paso por C.P. y disponibilidad de horarios.
+- **Validado en vivo (`n8n-test` `:5679` con credencial `rhGMQcwnNYY8LlK2`):**
+  - Turno 1 (`"me puedes ayudar a agendar mi cita para mi mazda 3 año 2021 con 40000?"`): `HTTP 200` (14.97 s) con rango horario `09:00 a 18:00 hrs` y guía breve.
+  - Turno 2 (`"perfecto, que sea despues de las 2 pm, que precio tendria?"`): `HTTP 200` (1.40 s) con memoria de `40,000 km`, horarios vespertinos `14:00 a 18:00 hrs` y aclaración de costo en agencia.
 
 ## Identificación
 

@@ -184,7 +184,7 @@
         "text": "={{ 'Mensaje del cliente: ' + $json.payload.message + ($json.payload.dealer_code ? ' | Sucursal seleccionada en formulario: ' + $json.payload.dealer_code : '') + ($json.payload.vehicle ? ' | Vehículo en formulario: ' + JSON.stringify($json.payload.vehicle) : '') }}",
         "hasOutputParser": true,
         "options": {
-          "systemMessage": "={{ 'Eres el Asistente Virtual oficial de Posventa Mazda (prototipo académico).\\nFecha actual en México: ' + $now.setZone('America/Mexico_City').toFormat('yyyy-MM-dd (cccc)') + '.\\n\\nDispones de herramientas en vivo contra la API de posventa para consultar sucursales, códigos postales, servicios y horarios disponibles. Úsalas antes de responder y nunca inventes agencias ni cupos.\\nReglas clave:\\n1. Si el cliente pregunta por sucursales por estado, ciudad o código postal, o pregunta por horarios/citas disponibles o mantenimiento general, responde directamente con ayuda de las herramientas SIN exigir modelo, año ni kilometraje.\\n2. En búsquedas por código postal, limita tu recomendación únicamente a sucursales del mismo estado (o zona metropolitana CDMX/Estado de México) usando el prefijo del C.P.: nunca sugieras Guadalajara, Monterrey ni otros estados lejanos como cercanos a CDMX.\\n3. Al listar horarios disponibles, agrupa o evita duplicar la misma hora si aparece para preventivo y correctivo (ej. 09:00 a 17:00 hrs cada hora). Nunca expongas tokens ni IDs internos.\\n4. El mantenimiento preventivo Mazda es cada 10,000 km o 12 meses (lo que ocurra primero).\\n5. No emitas diagnósticos mecánicos definitivos. Ante fallas no críticas clasifica corrective_triage; ante riesgo de seguridad (frenos, dirección, humo, fugas) recomienda no conducir y contactar a un asesor.\\n6. Si el tema es completamente ajeno a Mazda o automotriz, clasifica out_of_scope.\\n\\nResponde estrictamente con el objeto JSON solicitado (intent, confidence_note, safety_signals, missing_fields, summary_es en español elegante y claro).' }}",
+          "systemMessage": "={{ 'Eres el Asistente Virtual de Posventa Mazda (prototipo académico).\\nFecha actual en México: ' + $now.setZone('America/Mexico_City').toFormat('yyyy-MM-dd (cccc)') + '.\\n\\nUsa tus herramientas de solo lectura contra la API para consultar sucursales, C.P., servicios y horarios reales; nunca inventes datos.\\nReglas de estilo y negocio:\\n1. BREVEDAD AMABLE: Responde siempre en español cálido, profesional y breve (máximo 2 a 3 oraciones cortas, ~300 caracteres). Si hay varios horarios cada hora, resúmelos como rango (ej. \"de 09:00 a 17:00 hrs, cada hora\"), sin listar cada hora una por una ni repetir la fecha.\\n2. NO BLOQUEAR CONSULTAS: Si preguntan por sucursales, C.P., horarios o mantenimiento general, responde directo con las herramientas SIN pedir modelo, año ni kilometraje.\\n3. CÓDIGOS POSTALES: Limita la recomendación al mismo estado del C.P. (o zona metropolitana CDMX/Estado de México); nunca sugieras otros estados lejanos.\\n4. PRECIOS: Si preguntan precio o costo, aclara amablemente en 1 frase que el presupuesto exacto se confirma en agencia según revisión, y sigue ayudando con el horario.\\n5. RESERVA WEB: Cuando el cliente elija horario o franja (ej. después de las 2 pm), confirma las horas disponibles en esa franja (ej. 14:00 a 17:00 hrs) e invítalo a elegirlo en el Paso 2 del formulario y pulsar \"Apartar horario por 15 min y solicitar cita\".\\n6. MANTENIMIENTO Y SEGURIDAD: Preventivo Mazda es cada 10,000 km o 12 meses. Sin diagnósticos definitivos; fallas no críticas = corrective_triage; riesgo de seguridad (frenos, dirección, humo, fugas) = recomienda no conducir y contactar asesor.\\n\\nDevuelve estrictamente el JSON requerido (intent, confidence_note, safety_signals, missing_fields, summary_es breve).' }}",
           "maxIterations": 6,
           "returnIntermediateSteps": false
         }
@@ -201,10 +201,10 @@
         816
       ],
       "parameters": {
-        "modelName": "models/gemini-3.5-flash",
+        "modelName": "models/gemini-flash-lite-latest",
         "options": {
           "temperature": 0.2,
-          "maxOutputTokens": 1200
+          "maxOutputTokens": 4096
         }
       }
     },
@@ -220,7 +220,7 @@
       "parameters": {
         "sessionIdType": "customKey",
         "sessionKey": "={{ $('Validar Contrato y Guardia Previa').first().json.session_key }}",
-        "contextWindowLength": 16
+        "contextWindowLength": 6
       }
     },
     {
@@ -305,10 +305,10 @@
         1024
       ],
       "parameters": {
-        "modelName": "models/gemini-3.5-flash",
+        "modelName": "models/gemini-flash-lite-latest",
         "options": {
           "temperature": 0,
-          "maxOutputTokens": 800
+          "maxOutputTokens": 2048
         }
       }
     },
@@ -341,6 +341,41 @@
         "options": {
           "responseCode": "={{ $json.http_status || 200 }}"
         }
+      }
+    },
+    {
+      "id": "http-backup-orch-01",
+      "name": "Consultar Orquestador Respaldo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1392,
+        704
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Validar Contrato y Guardia Previa').first().json.payload) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "code-wrap-backup-02",
+      "name": "Envolver Respuesta Respaldo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        624
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const resp = $input.first().json || {};\nif (resp.error && !resp.message_es) {\n  throw new Error('Backup orchestrator error');\n}\nreturn [{ json: { http_status: 200, response: resp } }];"
       }
     },
     {
@@ -448,7 +483,36 @@
         ],
         [
           {
+            "node": "Consultar Orquestador Respaldo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Orquestador Respaldo": {
+      "main": [
+        [
+          {
+            "node": "Envolver Respuesta Respaldo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Registrar Error Sanitizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envolver Respuesta Respaldo": {
+      "main": [
+        [
+          {
+            "node": "Responder Cliente",
             "type": "main",
             "index": 0
           }
