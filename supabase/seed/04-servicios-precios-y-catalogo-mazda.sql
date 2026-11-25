@@ -1,6 +1,9 @@
 -- Dataset académico sintético/referencial de servicios S1–S12, Express, Generales y maintenance_catalog.
 -- Basado en estructura pública de mantenimiento programado cada 10,000 km o 12 meses (±1,000 km / ±1 mes).
--- Ejecutar de forma idempotente después de la migración 018 y seeds 02–03.
+-- Envuelto en bloque DO único para compatibilidad con `supabase db query` (prepared statements) y SQL Editor.
+
+DO $seed$
+BEGIN
 
 -- 1. Ampliar y actualizar catálogo maestro de servicios (public.services)
 INSERT INTO public.services (
@@ -392,3 +395,5 @@ SELECT
   true
 FROM modelos AS m
 CROSS JOIN niveles AS n;
+
+END $seed$;
