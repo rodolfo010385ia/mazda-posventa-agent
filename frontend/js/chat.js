@@ -258,22 +258,34 @@ async function checkAvailability() {
   }
 }
 
+function normalizePhone(rawPhone) {
+  const cleaned = String(rawPhone || '').replace(/[\s\-()]/g, '').trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('+')) return cleaned;
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length === 10) return `+52${digits}`;
+  if (digits.length >= 11 && digits.length <= 15) return `+${digits}`;
+  return cleaned;
+}
+
 async function ensureDraftRequest() {
   if (state.lastRequestId) return state.lastRequestId;
 
   const firstName = (els.firstName.value || '').trim() || 'Cliente Web';
   const lastName = (els.lastName.value || '').trim();
-  const phone = (els.phone.value || '').trim();
+  const phone = normalizePhone(els.phone.value);
   const model = (els.vehModel.value || '').trim();
   const yearNum = Number.parseInt(els.vehYear.value, 10);
   const kmNum = Number.parseInt(els.vehKm.value, 10);
   const privacyAccepted = Boolean(els.privacyAccepted.checked);
 
-  if (!privacyAccepted || phone.length < 8 || !model) {
-    showError(
-      'Para apartar un horario en V2.7 indica teléfono E.164, modelo Mazda y acepta el aviso de privacidad.',
-      false
-    );
+  const missing = [];
+  if (!phone || phone.replace(/\D/g, '').length < 10) missing.push('tu teléfono de contacto (al menos 10 dígitos)');
+  if (!model) missing.push('el modelo de tu vehículo (ej. Mazda 3)');
+  if (!privacyAccepted) missing.push('aceptar el aviso de privacidad');
+
+  if (missing.length > 0) {
+    showError(`Para apartar un horario, por favor completa: ${missing.join(', ')}.`, false);
     return null;
   }
 
@@ -440,7 +452,7 @@ function buildPayload(messageText, existingMessageId = null) {
   const msgId = existingMessageId || makeId('msg');
   const firstName = (els.firstName.value || '').trim() || 'Cliente';
   const lastName = (els.lastName.value || '').trim();
-  const phone = (els.phone.value || '').trim();
+  const phone = normalizePhone(els.phone.value);
   const model = (els.vehModel.value || '').trim();
   const yearNum = Number.parseInt(els.vehYear.value, 10);
   const kmNum = Number.parseInt(els.vehKm.value, 10);
