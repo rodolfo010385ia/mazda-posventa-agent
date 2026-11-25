@@ -67,7 +67,12 @@
         </div>
 
         <div class="field">
-          <label for="dealer-code">Distribuidor autorizado Mazda</label>
+          <div class="label-row">
+            <label for="dealer-code">Distribuidor autorizado Mazda</label>
+            <button type="button" id="btn-open-map" class="btn-map-trigger">
+              Ubicar en el mapa
+            </button>
+          </div>
           <select id="dealer-code">
             <option value="">Cargando sucursales disponibles...</option>
           </select>
@@ -87,19 +92,13 @@
           <span class="step-badge">Paso 2</span>
           <div>
             <h2>Fecha y horario de visita</h2>
-            <p class="card-subtitle">Consulta los espacios disponibles y selecciona la hora que mejor te convenga.</p>
+            <p class="card-subtitle">Consulta los espacios disponibles (horario local de la sucursal) y elige tu horario.</p>
           </div>
         </div>
 
-        <div class="date-row">
-          <div class="field">
-            <label for="availability-date">Fecha de visita</label>
-            <input id="availability-date" type="date">
-          </div>
-          <div class="field">
-            <span class="field-label-static">Zona horaria</span>
-            <p id="availability-tz-label" class="tz-pill">Hora del Centro de México</p>
-          </div>
+        <div class="field">
+          <label for="availability-date">Fecha de visita</label>
+          <input id="availability-date" type="date">
         </div>
 
         <button type="button" id="btn-check-availability" class="btn-dark full-width">
@@ -219,6 +218,51 @@
       Prototipo académico de posventa Mazda · Datos de demostración · La orientación en línea es preliminar y no sustituye una revisión mecánica presencial.
     </p>
   </footer>
+
+  <!-- Modal Mapa Visual de Distribuidores Mazda -->
+  <div
+    id="dealer-map-modal"
+    class="map-modal-backdrop hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="map-modal-title"
+    aria-hidden="true"
+  >
+    <div class="map-modal-card">
+      <header class="map-modal-header">
+        <div>
+          <h2 id="map-modal-title">Localiza tu distribuidor Mazda</h2>
+          <p>Busca por ciudad, estado o código postal y selecciona tu agencia en el mapa.</p>
+        </div>
+        <button type="button" id="btn-close-map" class="btn-icon-close" aria-label="Cerrar mapa de distribuidores">
+          ✕
+        </button>
+      </header>
+      <div class="map-modal-body">
+        <div class="map-sidebar">
+          <div class="field">
+            <label class="sr-only" for="map-search">Buscar distribuidor</label>
+            <input id="map-search" type="search" placeholder="Buscar ciudad, estado o C.P. (ej. 03300)...">
+          </div>
+          <div class="field">
+            <label class="sr-only" for="map-state-filter">Filtrar por estado</label>
+            <select id="map-state-filter">
+              <option value="">Todos los estados</option>
+            </select>
+          </div>
+          <p id="map-results-count" class="map-results-count">Cargando...</p>
+          <ul id="map-dealer-list" class="map-dealer-list"></ul>
+        </div>
+        <div class="map-canvas-pane">
+          <div class="map-toolbar">
+            <button type="button" id="btn-map-reset" class="btn-map-reset">Ver todo México</button>
+          </div>
+          <svg id="mexico-map-svg" class="mexico-map-svg" viewBox="0 0 800 520" role="img" aria-label="Mapa de distribuidores Mazda en México"></svg>
+          <div id="map-preview-card" class="map-preview-card hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Lanzador flotante del Asistente Virtual Mazda (colapsado por defecto) -->
   <div id="assistant-launcher-wrap" class="assistant-launcher-wrap">

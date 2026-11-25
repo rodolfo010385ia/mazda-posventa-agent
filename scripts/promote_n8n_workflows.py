@@ -73,8 +73,8 @@ def prepare_workflow_for_env(
             url = params.get("url")
             if isinstance(url, str):
                 for local_base in LOCAL_API_BASES:
-                    if url.startswith(local_base):
-                        params["url"] = target_api + url[len(local_base) :]
+                    if local_base in url:
+                        params["url"] = url.replace(local_base, target_api)
                         break
 
         if (

@@ -3,6 +3,7 @@
 // y ejecuta apartados/citas/chat vía n8n sin exponer secretos en el navegador.
 
 import { RUNTIME_CONFIG } from './runtime-config.js';
+import { initDealerMapController } from './dealer-map.js';
 
 const API_BASE = typeof RUNTIME_CONFIG.apiBaseUrl === 'string'
   ? RUNTIME_CONFIG.apiBaseUrl.trim().replace(/\/+$/, '')
@@ -79,10 +80,10 @@ const state = {
 
 const els = {
   dealerCode: document.getElementById('dealer-code'),
+  btnOpenMap: document.getElementById('btn-open-map'),
   branchAddressHint: document.getElementById('branch-address-hint'),
   serviceCode: document.getElementById('service-code'),
   availDate: document.getElementById('availability-date'),
-  availTzLabel: document.getElementById('availability-tz-label'),
   btnCheckAvail: document.getElementById('btn-check-availability'),
   availStatus: document.getElementById('availability-status'),
   slotsList: document.getElementById('slots-list'),
@@ -153,10 +154,21 @@ function formatTimezoneLabel(tz) {
   return TIMEZONE_LABELS[clean] || clean.replace(/_/g, ' ');
 }
 
+function todayLocalIso() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function defaultTomorrowIso() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function populateYearOptions() {
@@ -350,7 +362,6 @@ async function loadBranches() {
     if (defaultBranch) {
       els.dealerCode.value = defaultBranch.code;
       state.selectedBranch = defaultBranch;
-      els.availTzLabel.textContent = formatTimezoneLabel(defaultBranch.timezone);
       renderSelectedBranchHint();
       await loadServicesForBranch(defaultBranch.code);
     }
@@ -385,9 +396,13 @@ async function loadServicesForBranch(branchCode) {
     els.serviceCode.textContent = '';
     for (const svc of body) {
       const opt = document.createElement('option');
-      opt.value = svc.code;
+      const svcCode = svc.service_code || svc.code || '';
+      const svcName = cleanServiceName(svc.service_name || svc.name || svcCode);
+      const durMin = svc.effective_duration_minutes ?? svc.default_duration_minutes ?? svc.duration_minutes;
+      opt.value = svcCode;
       const typeLabel = svc.service_category === 'corrective' ? 'Correctivo' : 'Preventivo';
-      opt.textContent = `${cleanServiceName(svc.name)} · ${typeLabel} (${svc.duration_minutes} min)`;
+      const durTxt = durMin ? ` · ${durMin} min` : '';
+      opt.textContent = `${svcName} (${typeLabel}${durTxt})`;
       els.serviceCode.appendChild(opt);
     }
     state.selectedService = body[0] || null;
@@ -401,11 +416,20 @@ async function loadAvailability() {
   clearBookingFeedback();
   const branchCode = els.dealerCode.value;
   const serviceCode = els.serviceCode.value;
+  const minDate = todayLocalIso();
   const dateVal = els.availDate.value || defaultTomorrowIso();
   const tzVal = (state.selectedBranch && state.selectedBranch.timezone) || 'America/Mexico_City';
 
   if (!branchCode) {
     els.availStatus.textContent = 'Selecciona un distribuidor para consultar disponibilidad.';
+    return;
+  }
+
+  if (dateVal < minDate) {
+    els.availStatus.textContent = 'Por favor selecciona la fecha de hoy o un día futuro.';
+    els.slotsList.textContent = '';
+    state.selectedSlot = null;
+    if (els.selectedSlotBanner) els.selectedSlotBanner.classList.add('hidden');
     return;
   }
 
@@ -438,7 +462,7 @@ async function loadAvailability() {
       return;
     }
 
-    const bookableSlots = (body.slots || []).filter((s) => s.bookable);
+    const bookableSlots = (body.slots || []).filter((s) => Boolean(s.is_bookable ?? s.bookable));
     if (bookableSlots.length === 0) {
       els.availStatus.textContent = 'No encontramos horarios disponibles para esta fecha. Prueba con otro día.';
       return;
@@ -947,18 +971,37 @@ function resetSession() {
 }
 
 /* Eventos */
-els.dealerCode.addEventListener('change', async () => {
-  const code = els.dealerCode.value;
+async function selectBranchByCode(code) {
+  els.dealerCode.value = code;
   state.selectedBranch = state.branches.find((b) => b.code === code) || null;
-  els.availTzLabel.textContent = formatTimezoneLabel(state.selectedBranch && state.selectedBranch.timezone);
   renderSelectedBranchHint();
   await loadServicesForBranch(code);
   await loadAvailability();
+}
+
+const dealerMapController = initDealerMapController({
+  branchesProvider: () => state.branches,
+  selectedCodeProvider: () => els.dealerCode.value,
+  onSelectBranch: (branch) => {
+    if (branch && branch.code) {
+      void selectBranchByCode(branch.code);
+    }
+  },
+});
+
+if (els.btnOpenMap) {
+  els.btnOpenMap.addEventListener('click', () => {
+    dealerMapController.open();
+  });
+}
+
+els.dealerCode.addEventListener('change', async () => {
+  await selectBranchByCode(els.dealerCode.value);
 });
 
 els.serviceCode.addEventListener('change', () => {
   const code = els.serviceCode.value;
-  state.selectedService = state.services.find((s) => s.code === code) || null;
+  state.selectedService = state.services.find((s) => (s.service_code || s.code) === code) || null;
 });
 
 els.btnCheckAvail.addEventListener('click', () => {
@@ -1056,6 +1099,7 @@ els.btnRetry.addEventListener('click', () => {
 
 els.btnNewSession.addEventListener('click', resetSession);
 
+els.availDate.min = todayLocalIso();
 els.availDate.value = defaultTomorrowIso();
 populateYearOptions();
 resetSession();
