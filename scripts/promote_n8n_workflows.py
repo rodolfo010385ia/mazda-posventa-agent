@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Promueve workflows sanitizados de n8n/workflows/ hacia una instancia n8n (DEV, TEST o PROD).
+
+Lee los archivos JSON del repositorio sin modificarlos, adapta la URL base de FastAPI
+para el ambiente destino, asocia opcionalmente el ID de la credencial `httpHeaderAuth`
+y los crea o actualiza mediante la API REST de n8n (`/api/v1/workflows`).
+Nunca imprime claves ni tokens en consola.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.e2e_infra import parse_env_file
+
+DEFAULT_WORKFLOWS = (
+    "n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json",
+    "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json",
+)
+
+LOCAL_API_BASES = (
+    "http://host.docker.internal:8000",
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+)
+
+
+def prepare_workflow_for_env(
+    workflow: dict[str, Any],
+    *,
+    api_base_url: str,
+    http_header_cred_id: str | None = None,
+    http_header_cred_name: str = "X-API-Key",
+    telegram_cred_id: str | None = None,
+    telegram_cred_name: str = "Telegram Bot",
+) -> dict[str, Any]:
+    """Devuelve una copia del workflow adaptada al ambiente destino sin alterar el JSON fuente."""
+    target_api = api_base_url.strip().rstrip("/")
+    if not target_api.startswith(("http://", "https://")):
+        raise ValueError(f"api_base_url inválida: {api_base_url}")
+
+    cloned: dict[str, Any] = {
+        "name": workflow["name"],
+        "nodes": copy.deepcopy(workflow.get("nodes", [])),
+        "connections": copy.deepcopy(workflow.get("connections", {})),
+        "settings": copy.deepcopy(workflow.get("settings") or {"executionOrder": "v1"}),
+    }
+
+    for node in cloned["nodes"]:
+        params = node.get("parameters")
+        if isinstance(params, dict):
+            url = params.get("url")
+            if isinstance(url, str):
+                for local_base in LOCAL_API_BASES:
+                    if url.startswith(local_base):
+                        params["url"] = target_api + url[len(local_base) :]
+                        break
+
+        if (
+            http_header_cred_id
+            and isinstance(params, dict)
+            and params.get("genericAuthType") == "httpHeaderAuth"
+        ):
+            creds = node.setdefault("credentials", {})
+            creds["httpHeaderAuth"] = {
+                "id": http_header_cred_id,
+                "name": http_header_cred_name,
+            }
+
+        if telegram_cred_id and node.get("type") == "n8n-nodes-base.telegram":
+            creds = node.setdefault("credentials", {})
+            creds["telegramApi"] = {
+                "id": telegram_cred_id,
+                "name": telegram_cred_name,
+            }
+
+    return cloned
+
+
+def _n8n_request(method: str, url: str, api_key: str, payload: dict[str, Any] | None = None) -> Any:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "Accept": "application/json",
+        "X-N8N-API-KEY": api_key,
+    }
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"n8n API {method} {url} -> HTTP {exc.code}: {body[:300]}") from exc
+
+
+def promote_workflows(
+    *,
+    n8n_url: str,
+    n8n_api_key: str,
+    api_base_url: str,
+    workflow_paths: list[Path],
+    http_header_cred_id: str | None = None,
+    telegram_cred_id: str | None = None,
+    activate: bool = False,
+) -> list[dict[str, Any]]:
+    base = n8n_url.strip().rstrip("/")
+    existing_resp = _n8n_request("GET", f"{base}/api/v1/workflows?limit=200", n8n_api_key)
+    existing_by_name = {
+        item["name"]: item["id"]
+        for item in existing_resp.get("data", [])
+        if isinstance(item, dict) and item.get("name") and item.get("id")
+    }
+
+    results: list[dict[str, Any]] = []
+    for wf_path in workflow_paths:
+        raw_wf = json.loads(wf_path.read_text(encoding="utf-8"))
+        prepared = prepare_workflow_for_env(
+            raw_wf,
+            api_base_url=api_base_url,
+            http_header_cred_id=http_header_cred_id,
+            telegram_cred_id=telegram_cred_id,
+        )
+        wf_name = prepared["name"]
+        existing_id = existing_by_name.get(wf_name)
+        if existing_id:
+            resp = _n8n_request("PUT", f"{base}/api/v1/workflows/{existing_id}", n8n_api_key, prepared)
+            action = "updated"
+            wf_id = resp.get("id") or existing_id
+        else:
+            resp = _n8n_request("POST", f"{base}/api/v1/workflows", n8n_api_key, prepared)
+            action = "created"
+            wf_id = resp["id"]
+
+        active_state = False
+        if activate:
+            act_resp = _n8n_request("POST", f"{base}/api/v1/workflows/{wf_id}/activate", n8n_api_key, {})
+            active_state = bool(act_resp.get("active", True))
+
+        results.append({"name": wf_name, "id": wf_id, "action": action, "active": active_state})
+    return results
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Promover workflows sanitizados a n8n (DEV/TEST/PROD).")
+    parser.add_argument("--n8n-url", required=True, help="URL base de n8n (ej. http://127.0.0.1:5679)")
+    parser.add_argument("--api-url", required=True, help="URL base de FastAPI del ambiente destino")
+    parser.add_argument("--env-file", default="", help="Archivo .env opcional para leer N8N_API_KEY")
+    parser.add_argument("--http-header-cred-id", default="", help="ID de la credencial httpHeaderAuth en n8n")
+    parser.add_argument("--telegram-cred-id", default="", help="ID opcional de la credencial telegramApi en n8n")
+    parser.add_argument("--activate", action="store_true", help="Activar los workflows tras crearlos/actualizarlos")
+    parser.add_argument("workflows", nargs="*", help="Rutas de workflows JSON (por defecto Orchestrator + Multichannel)")
+    args = parser.parse_args()
+
+    n8n_key = os.environ.get("N8N_API_KEY", "").strip()
+    if not n8n_key and args.env_file:
+        n8n_key = parse_env_file(Path(args.env_file)).get("N8N_API_KEY", "").strip()
+    if not n8n_key:
+        sys.stderr.write("Error: define N8N_API_KEY en tu entorno o en --env-file.\n")
+        return 1
+
+    paths = [REPO_ROOT / p for p in (args.workflows or DEFAULT_WORKFLOWS)]
+    results = promote_workflows(
+        n8n_url=args.n8n_url,
+        n8n_api_key=n8n_key,
+        api_base_url=args.api_url,
+        workflow_paths=paths,
+        http_header_cred_id=args.http_header_cred_id.strip() or None,
+        telegram_cred_id=args.telegram_cred_id.strip() or None,
+        activate=args.activate,
+    )
+    print(json.dumps({"ok": True, "promoted": results}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

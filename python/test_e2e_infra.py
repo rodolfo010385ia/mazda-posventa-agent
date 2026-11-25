@@ -16,6 +16,7 @@ from scripts.e2e_infra import (
     render_env_from_template,
     validate_preflight_env,
 )
+from scripts.promote_n8n_workflows import prepare_workflow_for_env
 from scripts.simulate_slack_callback import build_signed_slack_request, build_slack_payload
 
 
@@ -134,6 +135,41 @@ class TestE2EInfra(unittest.TestCase):
         gw_legacy = SupabaseGateway(Settings(supabase_service_role_key="eyJlegacy.token", **base))
         headers_legacy = gw_legacy._service_headers()
         self.assertEqual(headers_legacy["Authorization"], "Bearer eyJlegacy.token")
+
+    def test_promote_n8n_workflow_rewrites_api_urls_and_attaches_credential_id(self) -> None:
+        raw_wf = {
+            "name": "Demo Workflow",
+            "nodes": [
+                {
+                    "name": "Llamar FastAPI",
+                    "type": "n8n-nodes-base.httpRequest",
+                    "parameters": {
+                        "url": "http://host.docker.internal:8000/api/v1/requests/draft",
+                        "genericAuthType": "httpHeaderAuth",
+                    },
+                },
+                {
+                    "name": "Llamar Orquestador",
+                    "type": "n8n-nodes-base.httpRequest",
+                    "parameters": {"url": "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator"},
+                },
+            ],
+            "connections": {},
+        }
+        promoted = prepare_workflow_for_env(
+            raw_wf,
+            api_base_url="https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/",
+            http_header_cred_id="cred-test-123",
+        )
+        self.assertEqual(
+            promoted["nodes"][0]["parameters"]["url"],
+            "https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/api/v1/requests/draft",
+        )
+        self.assertEqual(promoted["nodes"][0]["credentials"]["httpHeaderAuth"]["id"], "cred-test-123")
+        self.assertEqual(
+            promoted["nodes"][1]["parameters"]["url"],
+            "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator",
+        )
 
 
 if __name__ == "__main__":
