@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, datetime
+import logging
 from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,6 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, Query, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
+from api.email_service import build_preventive_confirmation_email, generate_confirmation_token, send_smtp_email_sync
 from api.routers.branches import resolve_branch
 from api.schemas import (
     AvailabilitySlotItem,
@@ -22,6 +25,116 @@ from api.schemas import (
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 router = APIRouter(tags=["Disponibilidad y Apartados"])
+logger = logging.getLogger("api.routers.availability")
+
+
+async def _dispatch_preventive_email_confirmation(
+    gateway: SupabaseGateway,
+    hold_row: dict[str, Any],
+    ttl_minutes: int,
+) -> tuple[bool, int | None, str | None]:
+    """Genera token y envía correo de confirmación si el hold corresponde a mantenimiento preventivo."""
+    req_id = hold_row.get("request_id")
+    if not req_id:
+        return False, None, None
+
+    try:
+        req_rows = await gateway.rest_get(
+            "service_requests",
+            params={
+                "select": "id,request_number,service_type,is_safety_critical,dealer_id,service_id,customer_id,customers(first_name,last_name,email)",
+                "id": f"eq.{req_id}",
+                "limit": "1",
+            },
+        )
+        if not req_rows:
+            return False, None, None
+        sr = req_rows[0]
+        if sr.get("service_type") != "preventive" or bool(sr.get("is_safety_critical")):
+            return False, None, None
+
+        cust = sr.get("customers") or {}
+        email_to = str(cust.get("email") or "").strip()
+        if not email_to or "@" not in email_to:
+            return True, ttl_minutes, "skipped"
+
+        raw_token, token_hash = generate_confirmation_token()
+        conf_rows = await gateway.rest_insert(
+            "customer_email_confirmations",
+            {
+                "request_id": str(sr["id"]),
+                "hold_id": str(hold_row["id"]),
+                "dealer_id": str(hold_row["dealer_id"]),
+                "email_to": email_to,
+                "token_hash": token_hash,
+                "expires_at": hold_row["expires_at"],
+                "delivery_status": "pending",
+            },
+        )
+        conf_id = conf_rows[0]["id"] if conf_rows else None
+
+        dealer_rows = await gateway.rest_get(
+            "dealers",
+            params={"select": "name,address,city,state,timezone", "id": f"eq.{hold_row['dealer_id']}", "limit": "1"},
+        )
+        dealer = dealer_rows[0] if dealer_rows else {}
+        tz_name = str(dealer.get("timezone") or "America/Mexico_City")
+        try:
+            tz = ZoneInfo(tz_name)
+        except ZoneInfoNotFoundError:
+            tz = ZoneInfo("America/Mexico_City")
+
+        slot_rows = await gateway.rest_get(
+            "availability_slots",
+            params={"select": "starts_at,ends_at", "id": f"eq.{hold_row['slot_id']}", "limit": "1"},
+        )
+        slot = slot_rows[0] if slot_rows else {}
+        slot_date = "Fecha por confirmar"
+        slot_time = "Horario apartado"
+        if slot.get("starts_at"):
+            start_local = datetime.fromisoformat(str(slot["starts_at"]).replace("Z", "+00:00")).astimezone(tz)
+            slot_date = start_local.strftime("%Y-%m-%d")
+            slot_time = start_local.strftime("%H:%M")
+
+        exp_dt = datetime.fromisoformat(str(hold_row["expires_at"]).replace("Z", "+00:00")).astimezone(tz)
+        exp_label = exp_dt.strftime("%H:%M hrs")
+
+        svc_name = "Mantenimiento preventivo Mazda"
+        svc_id = hold_row.get("service_id") or sr.get("service_id")
+        if svc_id:
+            svc_rows = await gateway.rest_get("services", params={"select": "name", "id": f"eq.{svc_id}", "limit": "1"})
+            if svc_rows and svc_rows[0].get("name"):
+                svc_name = str(svc_rows[0]["name"])
+
+        base_public = (gateway.settings.api_public_url or gateway.settings.api_base_url).rstrip("/")
+        confirm_url = f"{base_public}/api/v1/appointments/confirm-email?token={raw_token}"
+        customer_name = " ".join(p for p in [cust.get("first_name"), cust.get("last_name")] if p).strip() or "Cliente Mazda"
+        dealer_addr = ", ".join(p for p in [dealer.get("address"), dealer.get("city"), dealer.get("state")] if p) or "Distribuidor autorizado"
+
+        email_msg = build_preventive_confirmation_email(
+            to_email=email_to,
+            from_email=gateway.settings.smtp_from,
+            customer_name=customer_name,
+            request_number=str(sr.get("request_number") or req_id),
+            dealer_name=str(dealer.get("name") or "Distribuidor Mazda"),
+            dealer_address=dealer_addr,
+            service_name=svc_name,
+            slot_date=slot_date,
+            slot_time=slot_time,
+            expires_at_label=exp_label,
+            confirm_url=confirm_url,
+        )
+        delivery_status, delivery_error = await asyncio.to_thread(send_smtp_email_sync, gateway.settings, email_msg)
+        if conf_id:
+            await gateway.rest_patch(
+                "customer_email_confirmations",
+                params={"id": f"eq.{conf_id}"},
+                payload={"delivery_status": delivery_status, "delivery_error": delivery_error},
+            )
+        return True, ttl_minutes, delivery_status
+    except Exception as exc:
+        logger.warning("No se pudo registrar/enviar confirmación por correo preventivo: %s", type(exc).__name__)
+        return True, ttl_minutes, "failed"
 
 
 @router.get(
@@ -231,6 +344,11 @@ async def create_availability_hold(
         raise SupabaseAPIError(status.HTTP_500_INTERNAL_SERVER_ERROR, "HOLD_FETCH_ERROR", "No se pudo recuperar el hold creado.")
 
     row = hold_rows[0]
+    req_email_conf, conf_window, delivery_status = await _dispatch_preventive_email_confirmation(
+        gateway,
+        row,
+        body.ttl_minutes,
+    )
     return HoldResponse(
         hold_id=row["id"],
         slot_id=row["slot_id"],
@@ -244,6 +362,9 @@ async def create_availability_hold(
         released_at=row.get("released_at"),
         converted_at=row.get("converted_at"),
         created_at=row["created_at"],
+        requires_customer_email_confirmation=req_email_conf,
+        confirmation_window_minutes=conf_window,
+        email_delivery_status=delivery_status,
     )
 
 

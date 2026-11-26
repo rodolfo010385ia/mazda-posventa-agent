@@ -55,7 +55,8 @@
 - [x] Crear bot de Telegram para pruebas.
 - [x] Conectar los canales al flujo de n8n.
 - [x] Despliegue en `TEST` del Portal Cliente v2 (`chat.html`: 3 pasos, correo electrónico, Estado → Concesionario, mapa Leaflet + SVG, radio Preventivo/General, concordancia `S1`–`S12` y precios referenciales en Supabase `TEST` + Cloud Run `TEST`, 2026-11-25).
-- [ ] UX y nuevo flujo Preventivo por correo (registrado 2026-11-25): icono de **minimizar/ocultar** en el Asistente (en lugar de `✕`), limpieza de disclaimer duplicado en tarjeta de precio, flujo de **confirmación por correo del cliente con enlace/botón y vigencia de 1 hora** para mantenimiento preventivo (sin paso por asesor; liberando espacio tras 60 min si no confirma y avisando en Web, Chat y Telegram), y **auditoría final UX/UI centrada en el ser humano** (`Mazda Inspiration` / `SKYACTIV`). Ver detalle en `docs/PROJECT_STATUS.md`.
+- [x] UX y flujo Preventivo por correo implementado en código y pruebas locales (2026-11-26): icono de **minimizar/ocultar** en el Asistente (`−`), limpieza de disclaimer duplicado en tarjeta de precio, migración `019` + SMTP + endpoints `GET/POST /api/v1/appointments/confirm-email` (vigencia 1 h para preventivo sin paso por asesor; correctivos/críticos mantienen HITL) y aviso de 1 hora en Web, Chat y Telegram (`75/75 unittest OK`).
+- [ ] Despliegue en `TEST` de migración `019` + flujo preventivo por correo (incl. `SMTP_*` en Cloud Run) y **auditoría final UX/UI centrada en el ser humano** (`Mazda Inspiration` / `SKYACTIV`). Ver detalle en `docs/PROJECT_STATUS.md`.
 
 **Estado:** prototipo desplegado en `TEST` (`91fa735` / `fa9f859` / `8ea2434`); nuevo flujo de confirmación preventiva por correo (1 h) y ajustes UX documentados en `TO DO`.
 

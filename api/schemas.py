@@ -152,6 +152,9 @@ class HoldResponse(BaseModel):
     released_at: datetime | None = None
     converted_at: datetime | None = None
     created_at: datetime
+    requires_customer_email_confirmation: bool = False
+    confirmation_window_minutes: int | None = None
+    email_delivery_status: Literal["pending", "sent", "failed", "skipped"] | None = None
 
 
 class ReleaseHoldResponse(BaseModel):

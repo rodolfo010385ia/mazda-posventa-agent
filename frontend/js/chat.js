@@ -438,10 +438,26 @@ function renderServiceEstimateCard(svc) {
   els.estimateServiceTitle.textContent = cleanServiceName(svc.service_name || svc.name || svcCode);
   els.estimatePriceValue.textContent = formatMxn(estPrice);
   els.estimateServiceDesc.textContent = svc.description || (lvlMeta && lvlMeta.summary) || 'Revisión y atención conforme a pauta técnica Mazda.';
-  els.estimatePriceDisclaimer.textContent =
-    (svc.price_notes || (fbMeta && fbMeta.note) || 'Precio informativo de referencia (MXN).') +
-    ' No incluye piezas de desgaste ni variación de IVA fronterizo; el monto final se confirma en distribuidor.';
+  const rawNote = svc.price_notes || (fbMeta && fbMeta.note) || 'Precio informativo de referencia (MXN).';
+  const hasWarrantyDisclaimer = /piezas de desgaste|iva/i.test(rawNote);
+  els.estimatePriceDisclaimer.textContent = hasWarrantyDisclaimer
+    ? (rawNote.includes('distribuidor') ? rawNote : `${rawNote} El costo definitivo se confirma en distribuidor.`)
+    : `${rawNote} No incluye piezas de desgaste ni variación de IVA fronterizo; el monto final se confirma en distribuidor.`;
   els.serviceEstimateCard.classList.remove('hidden');
+}
+
+function isCurrentServicePreventive() {
+  if (state.selectedService && state.selectedService.service_category) {
+    return state.selectedService.service_category !== 'corrective';
+  }
+  return state.selectedCategory !== 'corrective';
+}
+
+function updateReserveButtonLabel() {
+  if (!els.btnReserveSlot || state.isReserving) return;
+  els.btnReserveSlot.textContent = isCurrentServicePreventive()
+    ? 'Reservar espacio (1 hora para confirmar por correo)'
+    : 'Apartar horario por 15 min y solicitar asesor';
 }
 
 function updateCategoryRadioUI() {
@@ -454,6 +470,7 @@ function updateCategoryRadioUI() {
       card.classList.remove('active');
     }
   }
+  updateReserveButtonLabel();
 }
 
 function findBestPreventiveMatch(preventiveServices, targetCode) {
@@ -755,7 +772,7 @@ function stopHoldCountdown() {
   }
 }
 
-function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber }) {
+function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber, isPreventive = true, emailSentTo = null }) {
   if (!els.holdSummary) return;
   stopHoldCountdown();
 
@@ -765,15 +782,18 @@ function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber 
 
   const title = document.createElement('span');
   title.className = 'hold-summary-title';
-  title.textContent = 'Horario apartado temporalmente por 15 minutos';
+  title.textContent = isPreventive
+    ? 'Espacio reservado — Tienes 1 hora para confirmar por correo'
+    : 'Horario apartado temporalmente por 15 minutos';
   els.holdSummary.appendChild(title);
 
   const desc = document.createElement('div');
   const slotInfo = slotDate && startTime ? `${slotDate} a las ${startTime} hrs` : 'el horario seleccionado';
   const folioTxt = requestNumber ? ` Folio de seguimiento: ${requestNumber}.` : '';
-  desc.textContent =
-    `Reservamos ${slotInfo} hasta las ${expTime} mientras un asesor valida tu solicitud.${folioTxt} ` +
-    'Tu cita aún no es definitiva hasta recibir confirmación.';
+  const emailTxt = emailSentTo ? ` a ${emailSentTo}` : '';
+  desc.textContent = isPreventive
+    ? `Reservamos ${slotInfo} hasta las ${expTime}.${folioTxt} Te enviaremos un correo${emailTxt} con el detalle de tu cita y un enlace de confirmación: solo dispones de 1 hora para confirmarla o el espacio se liberará y deberás generar una nueva cita.`
+    : `Reservamos ${slotInfo} hasta las ${expTime} mientras un asesor valida tu solicitud.${folioTxt} Tu cita aún no es definitiva hasta recibir confirmación.`;
   els.holdSummary.appendChild(desc);
 
   if (expiresAt) {
@@ -889,9 +909,11 @@ async function requestHoldForSlot(slot) {
     return;
   }
 
+  const isPreventive = isCurrentServicePreventive();
+  const ttlMinutes = isPreventive ? 60 : 15;
   state.isReserving = true;
   els.btnReserveSlot.disabled = true;
-  els.btnReserveSlot.textContent = 'Apartando horario...';
+  els.btnReserveSlot.textContent = 'Reservando horario...';
 
   try {
     const reqId = await ensureDraftRequest();
@@ -908,7 +930,7 @@ async function requestHoldForSlot(slot) {
       hold_token: holdToken,
       service_id: state.selectedService ? state.selectedService.service_id : null,
       request_id: reqId,
-      ttl_minutes: 15,
+      ttl_minutes: ttlMinutes,
     };
 
     const res = await fetch(HOLDS_ENDPOINT, {
@@ -922,27 +944,32 @@ async function requestHoldForSlot(slot) {
       return;
     }
 
+    const emailTo = els.email ? els.email.value.trim() : '';
     state.activeHold = body;
     renderFriendlyHoldCard({
       slotDate: slot.local_date,
       startTime: String(slot.local_starts_at).slice(0, 5),
       expiresAt: body.expires_at,
       requestNumber: state.lastRequestNumber,
+      isPreventive,
+      emailSentTo: emailTo,
     });
 
-    appendMessage(
-      'assistant',
-      `Apartamos temporalmente el horario del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs por 15 minutos` +
-      `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}. ` +
-      'Tu solicitud quedó enviada para revisión de un asesor; si necesitas agregar comentarios o preguntar algo adicional, escríbeme aquí.',
-    );
+    const chatNote = isPreventive
+      ? `Reservamos tu espacio del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs` +
+        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}. ` +
+        `Te llegará un correo${emailTo ? ` a ${emailTo}` : ''} con el detalle de tu cita: solo dispones de 1 hora para confirmarla desde el enlace del correo o el espacio se liberará y deberás generar una nueva cita.`
+      : `Apartamos temporalmente el horario del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs por 15 minutos` +
+        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}. ` +
+        'Tu solicitud quedó enviada para revisión de un asesor; si necesitas agregar comentarios o preguntar algo adicional, escríbeme aquí.';
+    appendMessage('assistant', chatNote);
     updateConfirmButtonVisibility();
   } catch {
     showBookingFeedback('No pudimos completar el apartado en este momento. Intenta nuevamente.');
   } finally {
     state.isReserving = false;
     els.btnReserveSlot.disabled = false;
-    els.btnReserveSlot.textContent = 'Apartar horario por 15 min y solicitar cita';
+    updateReserveButtonLabel();
   }
 }
 
@@ -1181,11 +1208,18 @@ async function sendChatPayload(payload, isRetry = false) {
         expires_at: body.expires_at || null,
         request_id: state.lastRequestId || body.request_id || null,
       };
+      const isPreventiveHold = Boolean(
+        body.confirmation_window_minutes === 60 ||
+        (!body.safety_alert && body.intent !== 'corrective_triage' && isCurrentServicePreventive()),
+      );
+      const holdEmail = (extCtx && extCtx.customer && extCtx.customer.email) || (els.email ? els.email.value.trim() : '');
       renderFriendlyHoldCard({
         slotDate: cardDate,
         startTime: cardTime,
         expiresAt: body.expires_at,
         requestNumber: state.lastRequestNumber || body.request_number || null,
+        isPreventive: isPreventiveHold,
+        emailSentTo: holdEmail || null,
       });
     }
 

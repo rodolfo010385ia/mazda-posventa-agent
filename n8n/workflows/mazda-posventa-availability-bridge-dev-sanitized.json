@@ -13,7 +13,10 @@
       "name": "Webhook Crear Draft",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [220, -60]
+      "position": [
+        220,
+        -60
+      ]
     },
     {
       "parameters": {
@@ -23,19 +26,30 @@
       "name": "Validar Payload Draft",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, -60]
+      "position": [
+        440,
+        -60
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "boolean": [{ "value1": "={{ $json.valid }}", "value2": true }]
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
         }
       },
       "id": "if-draft-valid-03",
       "name": "If Draft Valido",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [660, -60]
+      "position": [
+        660,
+        -60
+      ]
     },
     {
       "parameters": {
@@ -54,7 +68,10 @@
       "name": "Llamar FastAPI Draft",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [900, -140],
+      "position": [
+        900,
+        -140
+      ],
       "retryOnFail": true,
       "maxTries": 2,
       "waitBetweenTries": 1000,
@@ -68,7 +85,10 @@
       "name": "Formatear Respuesta Draft",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1140, -140]
+      "position": [
+        1140,
+        -140
+      ]
     },
     {
       "parameters": {
@@ -82,7 +102,10 @@
       "name": "Responder Draft",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1360, -60]
+      "position": [
+        1360,
+        -60
+      ]
     },
     {
       "parameters": {
@@ -95,7 +118,10 @@
       "name": "Webhook Crear Hold",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [220, 200]
+      "position": [
+        220,
+        200
+      ]
     },
     {
       "parameters": {
@@ -105,19 +131,30 @@
       "name": "Validar Payload Hold",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 200]
+      "position": [
+        440,
+        200
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "boolean": [{ "value1": "={{ $json.valid }}", "value2": true }]
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
         }
       },
       "id": "if-hold-valid-03",
       "name": "If Hold Valido",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [660, 200]
+      "position": [
+        660,
+        200
+      ]
     },
     {
       "parameters": {
@@ -136,18 +173,24 @@
       "name": "Llamar FastAPI Hold",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [900, 120],
+      "position": [
+        900,
+        120
+      ],
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "jsCode": "const res = $input.first().json;\nif (res.error || (res.statusCode && res.statusCode >= 400)) {\n  const code = res.statusCode || (res.error && (res.error.status || res.error.httpCode)) || 503;\n  const errBody = res.body || (res.error && res.error.context && res.error.context.data) || {};\n  const parsedBody = typeof errBody === 'string' ? (() => { try { return JSON.parse(errBody); } catch { return {}; } })() : errBody;\n  const errCode = parsedBody.error_code || (res.error && res.error.code) || 'UPSTREAM_ERROR';\n  const msg = parsedBody.message || (res.error && res.error.message) || 'No fue posible apartar el horario en FastAPI.';\n  return [{ json: { ok: false, http_status: Number(code), error_code: errCode, message_es: msg, appointment_confirmed: false } }];\n}\nreturn [{ json: {\n  ok: true,\n  http_status: 201,\n  hold_id: res.hold_id,\n  slot_id: res.slot_id,\n  dealer_id: res.dealer_id,\n  request_id: res.request_id,\n  hold_token: res.hold_token,\n  status: res.status,\n  expires_at: res.expires_at,\n  appointment_confirmed: false,\n  message_es: 'Apartado temporal registrado (aún no es cita confirmada).'\n} }];"
+        "jsCode": "const res = $input.first().json;\nif (res.error || (res.statusCode && res.statusCode >= 400)) {\n  const code = res.statusCode || (res.error && (res.error.status || res.error.httpCode)) || 503;\n  const errBody = res.body || (res.error && res.error.context && res.error.context.data) || {};\n  const parsedBody = typeof errBody === 'string' ? (() => { try { return JSON.parse(errBody); } catch { return {}; } })() : errBody;\n  const errCode = parsedBody.error_code || (res.error && res.error.code) || 'UPSTREAM_ERROR';\n  const msg = parsedBody.message || (res.error && res.error.message) || 'No fue posible apartar el horario en FastAPI.';\n  return [{ json: { ok: false, http_status: Number(code), error_code: errCode, message_es: msg, appointment_confirmed: false } }];\n}\nreturn [{ json: {\n  ok: true,\n  http_status: 201,\n  hold_id: res.hold_id,\n  slot_id: res.slot_id,\n  dealer_id: res.dealer_id,\n  request_id: res.request_id,\n  hold_token: res.hold_token,\n  status: res.status,\n  expires_at: res.expires_at,\n  appointment_confirmed: false,\n  requires_customer_email_confirmation: Boolean(res.requires_customer_email_confirmation),\n  confirmation_window_minutes: res.confirmation_window_minutes || null,\n  email_delivery_status: res.email_delivery_status || null,\n  message_es: res.requires_customer_email_confirmation\n    ? 'Espacio reservado. Te enviaremos un correo con el detalle y enlace de confirmación (vigencia de 1 hora).'\n    : 'Apartado temporal registrado (aún no es cita confirmada).'\n} }];"
       },
       "id": "code-fmt-hold-05",
       "name": "Formatear Respuesta Hold",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1140, 120]
+      "position": [
+        1140,
+        120
+      ]
     },
     {
       "parameters": {
@@ -161,7 +204,10 @@
       "name": "Responder Hold",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1360, 200]
+      "position": [
+        1360,
+        200
+      ]
     },
     {
       "parameters": {
@@ -174,7 +220,10 @@
       "name": "Webhook Confirmar Cita",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [220, 460]
+      "position": [
+        220,
+        460
+      ]
     },
     {
       "parameters": {
@@ -184,19 +233,30 @@
       "name": "Validar Payload Cita",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 460]
+      "position": [
+        440,
+        460
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "boolean": [{ "value1": "={{ $json.valid }}", "value2": true }]
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
         }
       },
       "id": "if-appt-valid-09",
       "name": "If Cita Valida",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [660, 460]
+      "position": [
+        660,
+        460
+      ]
     },
     {
       "parameters": {
@@ -215,7 +275,10 @@
       "name": "Llamar FastAPI Cita",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [900, 380],
+      "position": [
+        900,
+        380
+      ],
       "onError": "continueErrorOutput"
     },
     {
@@ -226,7 +289,10 @@
       "name": "Formatear Respuesta Cita",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1140, 380]
+      "position": [
+        1140,
+        380
+      ]
     },
     {
       "parameters": {
@@ -240,57 +306,224 @@
       "name": "Responder Cita",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1360, 460]
+      "position": [
+        1360,
+        460
+      ]
     }
   ],
   "connections": {
-    "Webhook Crear Draft": { "main": [[{ "node": "Validar Payload Draft", "type": "main", "index": 0 }]] },
-    "Validar Payload Draft": { "main": [[{ "node": "If Draft Valido", "type": "main", "index": 0 }]] },
+    "Webhook Crear Draft": {
+      "main": [
+        [
+          {
+            "node": "Validar Payload Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Payload Draft": {
+      "main": [
+        [
+          {
+            "node": "If Draft Valido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "If Draft Valido": {
       "main": [
-        [{ "node": "Llamar FastAPI Draft", "type": "main", "index": 0 }],
-        [{ "node": "Responder Draft", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Llamar FastAPI Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Llamar FastAPI Draft": {
       "main": [
-        [{ "node": "Formatear Respuesta Draft", "type": "main", "index": 0 }],
-        [{ "node": "Formatear Respuesta Draft", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Formatear Respuesta Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Respuesta Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Formatear Respuesta Draft": { "main": [[{ "node": "Responder Draft", "type": "main", "index": 0 }]] },
-    "Webhook Crear Hold": { "main": [[{ "node": "Validar Payload Hold", "type": "main", "index": 0 }]] },
-    "Validar Payload Hold": { "main": [[{ "node": "If Hold Valido", "type": "main", "index": 0 }]] },
+    "Formatear Respuesta Draft": {
+      "main": [
+        [
+          {
+            "node": "Responder Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Crear Hold": {
+      "main": [
+        [
+          {
+            "node": "Validar Payload Hold",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Payload Hold": {
+      "main": [
+        [
+          {
+            "node": "If Hold Valido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "If Hold Valido": {
       "main": [
-        [{ "node": "Llamar FastAPI Hold", "type": "main", "index": 0 }],
-        [{ "node": "Responder Hold", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Llamar FastAPI Hold",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Hold",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Llamar FastAPI Hold": {
       "main": [
-        [{ "node": "Formatear Respuesta Hold", "type": "main", "index": 0 }],
-        [{ "node": "Formatear Respuesta Hold", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Formatear Respuesta Hold",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Respuesta Hold",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Formatear Respuesta Hold": { "main": [[{ "node": "Responder Hold", "type": "main", "index": 0 }]] },
-    "Webhook Confirmar Cita": { "main": [[{ "node": "Validar Payload Cita", "type": "main", "index": 0 }]] },
-    "Validar Payload Cita": { "main": [[{ "node": "If Cita Valida", "type": "main", "index": 0 }]] },
+    "Formatear Respuesta Hold": {
+      "main": [
+        [
+          {
+            "node": "Responder Hold",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Confirmar Cita": {
+      "main": [
+        [
+          {
+            "node": "Validar Payload Cita",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Payload Cita": {
+      "main": [
+        [
+          {
+            "node": "If Cita Valida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "If Cita Valida": {
       "main": [
-        [{ "node": "Llamar FastAPI Cita", "type": "main", "index": 0 }],
-        [{ "node": "Responder Cita", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Llamar FastAPI Cita",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Cita",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Llamar FastAPI Cita": {
       "main": [
-        [{ "node": "Formatear Respuesta Cita", "type": "main", "index": 0 }],
-        [{ "node": "Formatear Respuesta Cita", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Formatear Respuesta Cita",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Respuesta Cita",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Formatear Respuesta Cita": { "main": [[{ "node": "Responder Cita", "type": "main", "index": 0 }]] }
+    "Formatear Respuesta Cita": {
+      "main": [
+        [
+          {
+            "node": "Responder Cita",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "meta": {
     "templateCredsSetupCompleted": false,
     "sanitized": true,

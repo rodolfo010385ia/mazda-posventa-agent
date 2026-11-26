@@ -140,6 +140,54 @@ class SupabaseGateway:
         data = resp.json()
         return data if isinstance(data, list) else [data]
 
+    async def rest_insert(self, resource: str, payload: dict[str, Any]) -> list[dict[str, Any]]:
+        url = f"{self.settings.rest_url}/{resource.lstrip('/')}"
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.supabase_timeout_seconds) as client:
+                resp = await client.post(
+                    url,
+                    headers=self._service_headers({"Prefer": "return=representation"}),
+                    json=payload,
+                )
+        except httpx.HTTPError as exc:
+            raise SupabaseAPIError(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "SUPABASE_UNAVAILABLE",
+                "No fue posible conectar con Supabase.",
+            ) from exc
+
+        if resp.status_code >= 400:
+            raise map_postgrest_error(resp)
+        data = resp.json()
+        return data if isinstance(data, list) else [data]
+
+    async def rest_patch(
+        self,
+        resource: str,
+        params: list[tuple[str, str]] | dict[str, str],
+        payload: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        url = f"{self.settings.rest_url}/{resource.lstrip('/')}"
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.supabase_timeout_seconds) as client:
+                resp = await client.patch(
+                    url,
+                    headers=self._service_headers({"Prefer": "return=representation"}),
+                    params=params,
+                    json=payload,
+                )
+        except httpx.HTTPError as exc:
+            raise SupabaseAPIError(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "SUPABASE_UNAVAILABLE",
+                "No fue posible conectar con Supabase.",
+            ) from exc
+
+        if resp.status_code >= 400:
+            raise map_postgrest_error(resp)
+        data = resp.json()
+        return data if isinstance(data, list) else [data]
+
     async def rpc(self, function_name: str, payload: dict[str, Any] | None = None) -> Any:
         url = f"{self.settings.rest_url}/rpc/{function_name}"
         try:

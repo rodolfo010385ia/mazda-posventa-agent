@@ -3,7 +3,27 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
-### TO DO — Ajustes UX y nuevo flujo de confirmación por correo (Preventivo 1 h) (registrado 2026-11-25)
+### 2026-11-26 — Flujo preventivo por correo (1 hora), icono minimizar y limpieza UX (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **Portal Web ([chat.html](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/chat.html), [chat.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/chat.js)):**
+    - Reemplazado el botón `✕` del encabezado del asistente (`#btn-close-chat`) por un icono de **minimizar (`−`)** con tooltip/etiqueta `"Minimizar asistente (conserva tu conversación)"`.
+    - Corregida la duplicación del texto de piezas de desgaste / IVA en `#service-estimate-card`.
+    - Flujo preventivo actualizado a **60 minutos** (`ttl_minutes: 60`) con texto dinámico de botón, tarjeta de apartado y mensaje inmediato avisando que recibirá el correo con el detalle y que **solo dispone de 1 hora para confirmar** antes de que el espacio se libere.
+  - **Base de datos y FastAPI ([20261125001900_preventive_email_confirmation.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261125001900_preventive_email_confirmation.sql), [email_service.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/email_service.py), [config.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/config.py), [schemas.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/schemas.py), [supabase_client.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/supabase_client.py), [availability.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/availability.py), [appointments.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/appointments.py), [.env.example](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/.env.example)):**
+    - Tabla `public.customer_email_confirmations` (tokens SHA-256 de un solo uso y vigencia de 1 h) y RPC transaccional `confirm_preventive_appointment_by_token` que confirma citas preventivas sin señales críticas ni intervención de asesor, bloqueando definitivamente el slot.
+    - Envío SMTP modular (`send_smtp_email_sync`, con degradación segura `skipped` si no hay `SMTP_HOST`) y endpoints `GET` (pantalla anti-prefetch con detalle y botón) + `POST /api/v1/appointments/confirm-email` (idempotente).
+  - **Orquestación n8n (`IA_agentTools`, `Multichannel Adapter DEV`, `Availability Bridge DEV`):**
+    - Exigencia de correo en captura preventiva desde chat/Telegram, `ttl_minutes: 60` para preventivo (conservando `15` min y aprobación humana para correctivo/crítico) y aviso explícito de 1 hora por correo en Web y Telegram.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/chat.js`: sintaxis válida (`exit 0`).
+  - `import api.main`: `API_IMPORTS_OK`.
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py'`: **75/75 OK** (incluyendo 8 pruebas nuevas en [test_preventive_email_confirmation.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_preventive_email_confirmation.py) contra `SmtpQaMockServer` local).
+- **Pendientes:**
+  - Promover a `TEST` con `./secrets/deploy_env.sh test` (migración `019`, API `TEST`, Web `TEST` y `n8n-test`) y configurar credenciales `SMTP_*` + `API_PUBLIC_URL` en Cloud Run `proyectoservicioposventa-api-test` si se desea envío real a bandeja.
+  - Auditoría final UX/UI, Producto y Diseño centrado en el consumidor (`Mazda Inspiration` / `SKYACTIV`).
+
+### TO DO — Ajustes UX y nuevo flujo de confirmación por correo (Preventivo 1 h) (puntos 1–3 implementados y validados localmente el 2026-11-26; pendiente despliegue `TEST` y auditoría final)
 
 1. **Botón de minimizar en lugar de `✕` en el Asistente Virtual (`frontend/chat.html`):**
    - Reemplazar la `✕` de cierre en `#btn-close-chat` por un icono claro de **minimizar / ocultar** (ej. barra horizontal `−` o flecha hacia abajo) con *tooltip* / etiqueta accesible que comunique que la conversación se conserva y no se pierde al ocultarlo.
