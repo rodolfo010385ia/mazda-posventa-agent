@@ -10,7 +10,14 @@ import {
   signOut,
   startIdleMonitor
 } from './auth.js';
-import { ApiError, HISTORY_PAGE_SIZE, fetchAdvisorWorkspaceData, fetchRequestApprovalEvents, sendAdvisorDecision } from './api.js';
+import {
+  ApiError,
+  HISTORY_PAGE_SIZE,
+  fetchAdvisorWorkspaceData,
+  fetchRequestApprovalEvents,
+  sendAdvisorDecision,
+  triggerBookingOutboxWorker
+} from './api.js';
 import { createRequestsStore } from './requests.js';
 import {
   IRREVERSIBLE_ACTIONS,
@@ -37,6 +44,7 @@ const dom = {
   sessionBar: document.getElementById('session-bar'),
   advisorName: document.getElementById('advisor-name'),
   advisorRoleDealer: document.getElementById('advisor-role-dealer'),
+  btnProcessOutbox: document.getElementById('btn-process-outbox'),
   btnRefresh: document.getElementById('btn-refresh'),
   btnLogout: document.getElementById('btn-logout'),
   loginView: document.getElementById('login-view'),
@@ -371,6 +379,30 @@ dom.loginForm.addEventListener('submit', async (ev) => {
     dom.btnLogin.disabled = false;
   }
 });
+
+if (dom.btnProcessOutbox) {
+  dom.btnProcessOutbox.addEventListener('click', async () => {
+    const prevLabel = dom.btnProcessOutbox.textContent;
+    dom.btnProcessOutbox.disabled = true;
+    dom.btnProcessOutbox.textContent = 'Procesando cola...';
+    renderAlert(dom.globalAlert, '');
+    try {
+      const token = getValidAccessToken();
+      const result = await triggerBookingOutboxWorker(config, token);
+      await loadWorkspace();
+      renderAlert(dom.globalAlert, result.message_es || 'Cola de confirmaciones procesada.', 'success');
+    } catch (err) {
+      if (err instanceof AuthError) {
+        handleSessionTerminated(err.message);
+      } else {
+        renderAlert(dom.globalAlert, err.message || 'No fue posible procesar la cola.', 'error');
+      }
+    } finally {
+      dom.btnProcessOutbox.disabled = false;
+      dom.btnProcessOutbox.textContent = prevLabel;
+    }
+  });
+}
 
 dom.btnRefresh.addEventListener('click', () => loadWorkspace());
 

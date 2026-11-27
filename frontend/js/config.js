@@ -36,6 +36,7 @@ export function loadPublicConfig() {
       supabaseAnonKey: typeof parsed.supabaseAnonKey === 'string'
         ? parsed.supabaseAnonKey.trim()
         : DEFAULT_CONFIG.supabaseAnonKey,
+      apiBaseUrl: DEFAULT_CONFIG.apiBaseUrl,
       n8nApprovalWebhookUrl: typeof parsed.n8nApprovalWebhookUrl === 'string' && parsed.n8nApprovalWebhookUrl.trim()
         ? parsed.n8nApprovalWebhookUrl.trim()
         : DEFAULT_CONFIG.n8nApprovalWebhookUrl
@@ -49,6 +50,7 @@ export function savePublicConfig(cfg) {
   const safe = {
     supabaseUrl: String(cfg.supabaseUrl || DEFAULT_CONFIG.supabaseUrl).trim().replace(/\/+$/, ''),
     supabaseAnonKey: String(cfg.supabaseAnonKey || '').trim(),
+    apiBaseUrl: DEFAULT_CONFIG.apiBaseUrl,
     n8nApprovalWebhookUrl: String(cfg.n8nApprovalWebhookUrl || DEFAULT_CONFIG.n8nApprovalWebhookUrl).trim()
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));

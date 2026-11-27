@@ -321,6 +321,35 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         self.assertIn("vin_demo", draft_val["parameters"]["jsCode"])
         self.assertIn("plate_demo", draft_val["parameters"]["jsCode"])
 
+    def test_manual_outbox_trigger_requires_auth_and_processes_batch(self) -> None:
+        from api.auth import ActorContext, require_authenticated_actor
+
+        panel_html = (ROOT / "frontend/index.html").read_text(encoding="utf-8")
+        self.assertIn('id="btn-process-outbox"', panel_html)
+
+        res_unauth = self.client.post("/api/v1/appointments/outbox/process")
+        self.assertEqual(res_unauth.status_code, 401)
+
+        async def _fake_batch(**kwargs):
+            return {"claimed": 1, "processed": 1, "retry_or_failed": 0, "claim_errors": 0}
+
+        app.dependency_overrides[require_authenticated_actor] = lambda: ActorContext(
+            actor_type="advisor",
+            role="advisor",
+            user_id=uuid4(),
+            dealer_id=uuid4(),
+        )
+        try:
+            with patch("api.jobs.process_booking_outbox.process_booking_outbox_batch", side_effect=_fake_batch):
+                res_ok = self.client.post("/api/v1/appointments/outbox/process")
+                self.assertEqual(res_ok.status_code, 200)
+                body = res_ok.json()
+                self.assertTrue(body["ok"])
+                self.assertEqual(body["processed"], 1)
+                self.assertIn("1 cita(s) confirmada(s)", body["message_es"])
+        finally:
+            app.dependency_overrides.pop(require_authenticated_actor, None)
+
 
 if __name__ == "__main__":
     unittest.main()

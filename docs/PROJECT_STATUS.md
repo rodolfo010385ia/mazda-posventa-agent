@@ -25,6 +25,27 @@
 5. **Paso 5 — Pruebas automatizadas de trazabilidad y cero fuga de PII:**
    - Añadir suite `python/test_observability_and_tracing.py` que verifique: propagación de `X-Correlation-ID`, escritura sanitizada en `public.error_logs` ante fallo SMTP / PostgREST / `422` / fallback n8n, que un fallo al escribir el log nunca rompa la transacción del cliente, y que ningún correo, teléfono, token o API key quede en texto claro.
 
+### 2026-11-27 (bloque 3) — Botón manual «Procesar cola» en Panel del Asesor y verificación de Worker en `TEST` (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **API ([appointments.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/appointments.py)):**
+    - Nuevo endpoint protegido `POST /api/v1/appointments/outbox/process` (`require_authenticated_actor`) que ejecuta una pasada puntual de `process_booking_outbox_batch` contra el API público/interno y devuelve `{ ok, triggered_by, claimed, processed, retry_or_failed, claim_errors, message_es }`. Permite operar la cola de confirmaciones en `TEST` bajo demanda (\$0 de costo) sin activar Cloud Scheduler periódico.
+  - **Panel del Asesor ([index.html](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/index.html), [config.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/config.js), [api.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/api.js), [main.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/main.js)):**
+    - Botón `#btn-process-outbox` (**«Procesar cola»**) en la barra de sesión del Panel del Asesor; invoca `POST /api/v1/appointments/outbox/process` con el JWT del asesor autenticado, recarga la bandeja y muestra el resumen en español (`message_es`).
+  - **Pruebas ([test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py)):**
+    - Nueva prueba `test_manual_outbox_trigger_requires_auth_and_processes_batch` que verifica presencia del botón, rechazo `401` sin sesión y ejecución `200 OK` con actor autenticado.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/config.js && node --check frontend/js/api.js && node --check frontend/js/main.js`: sintaxis válida (`exit 0`).
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **84/84 OK**.
+  - Cloud Run Job `proyectoservicioposventa-worker-test` actualizado a imagen `api:test-latest` y ejecutado manualmente (`proyectoservicioposventa-worker-test-fbbmh`): `exit(0)`, `claim_booking_continuation` `200 OK`.
+  - Despliegue en `TEST` (`./secrets/deploy_env.sh test --skip-db --skip-n8n`):
+    - API: `proyectoservicioposventa-api-test-00030-b9t` (`200 OK` en `/health`, `services` 19, `catalog` 132).
+    - Web: `proyectoservicioposventa-web-test-00015-xws` (`200 OK` en `/` con `id="btn-process-outbox"` y `/chat.html`).
+    - Seguridad en vivo: `POST /api/v1/appointments/outbox/process` sin autenticación respondió **`401 Unauthorized`**.
+- **Pendientes:**
+  - Prueba manual del usuario en el Panel del Asesor (`TEST`) iniciando sesión con `asesor.test.syn064@example.invalid` sobre una solicitud correctiva vigente: **Autorizar → clic en «Procesar cola» → cita confirmada**.
+  - Confirmar integración de aprobación en Slack y auditoría UX final antes de promover a `PROD`.
+
 ### 2026-11-27 (bloque 2) — VIN obligatorio (17 alfanuméricos), Placa opcional, UX Paso 2 y Reagendamiento verificado por correo (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**

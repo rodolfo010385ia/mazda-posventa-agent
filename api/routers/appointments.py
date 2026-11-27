@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 import html
 import logging
@@ -370,6 +371,42 @@ async def confirm_appointment(
     is_replay = bool(rpc_result.get("idempotent_replay", False))
     response.status_code = status.HTTP_200_OK if is_replay else status.HTTP_201_CREATED
     return AppointmentResponse(**appt_rows[0], idempotent_replay=is_replay)
+
+
+@router.post(
+    "/outbox/process",
+    summary="Ejecutar manualmente una pasada del worker de booking_continuation_outbox desde el Panel del Asesor",
+)
+async def trigger_booking_outbox_processing(
+    actor: ActorContext = Depends(require_authenticated_actor),
+    gateway: SupabaseGateway = Depends(get_gateway),
+) -> dict[str, Any]:
+    from api.jobs.process_booking_outbox import process_booking_outbox_batch
+
+    settings = getattr(gateway, "settings", None) or get_settings()
+    effective_api_base = (settings.api_public_url or settings.api_base_url).rstrip("/")
+    worker_settings = replace(settings, api_base_url=effective_api_base)
+    counts = await process_booking_outbox_batch(
+        settings=worker_settings,
+        gateway=gateway,
+        limit=10,
+        lease_seconds=60,
+    )
+    processed = int(counts.get("processed", 0))
+    claimed = int(counts.get("claimed", 0))
+    failed = int(counts.get("retry_or_failed", 0)) + int(counts.get("claim_errors", 0))
+    if claimed == 0:
+        msg = "Cola revisada: no había confirmaciones pendientes por procesar."
+    elif failed == 0:
+        msg = f"Cola procesada: {processed} cita(s) confirmada(s) correctamente."
+    else:
+        msg = f"Cola procesada: {processed} confirmada(s), {failed} con reintento o fallo."
+    return {
+        "ok": True,
+        "triggered_by": actor.role,
+        **counts,
+        "message_es": msg,
+    }
 
 
 def _digits_tail(raw_phone: str | None) -> str:

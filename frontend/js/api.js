@@ -159,3 +159,48 @@ export async function sendAdvisorDecision(config, accessToken, payload) {
 
   return data;
 }
+
+export async function triggerBookingOutboxWorker(config, accessToken) {
+  const token = accessToken || getValidAccessToken();
+  const base = String(config.apiBaseUrl || '').trim().replace(/\/+$/, '');
+  const endpoint = base ? `${base}/api/v1/appointments/outbox/process` : '/api/v1/appointments/outbox/process';
+
+  let res;
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`
+      }
+    });
+  } catch {
+    throw new ApiError('No fue posible contactar a la API para procesar la cola de confirmaciones.', {
+      status: 503,
+      code: 'UPSTREAM_UNAVAILABLE',
+      retryable: true
+    });
+  }
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  if (res.status === 401) {
+    clearSession();
+    throw new AuthError('Tu sesión expiró. Inicia sesión nuevamente.', 'SESSION_EXPIRED', 401);
+  }
+  if (!res.ok || !data || data.ok !== true) {
+    const errMsg = (data && (data.message_es || data.message)) || `Error al procesar la cola (HTTP ${res.status}).`;
+    throw new ApiError(errMsg, {
+      status: res.status || 500,
+      code: (data && data.error_code) || `HTTP_${res.status}`,
+      retryable: res.status >= 500
+    });
+  }
+
+  return data;
+}
