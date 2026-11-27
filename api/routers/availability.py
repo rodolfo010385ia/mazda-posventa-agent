@@ -42,7 +42,7 @@ async def _dispatch_preventive_email_confirmation(
         req_rows = await gateway.rest_get(
             "service_requests",
             params={
-                "select": "id,request_number,service_type,is_safety_critical,dealer_id,service_id,customer_id,customers(first_name,last_name,email)",
+                "select": "id,request_number,service_type,is_safety_critical,dealer_id,service_id,customer_id",
                 "id": f"eq.{req_id}",
                 "limit": "1",
             },
@@ -53,7 +53,15 @@ async def _dispatch_preventive_email_confirmation(
         if sr.get("service_type") != "preventive" or bool(sr.get("is_safety_critical")):
             return False, None, None
 
-        cust = sr.get("customers") or {}
+        cust_rows = await gateway.rest_get(
+            "customers",
+            params={
+                "select": "first_name,last_name,email",
+                "id": f"eq.{sr['customer_id']}",
+                "limit": "1",
+            },
+        )
+        cust = cust_rows[0] if cust_rows else {}
         email_to = str(cust.get("email") or "").strip()
         if not email_to or "@" not in email_to:
             return True, ttl_minutes, "skipped"

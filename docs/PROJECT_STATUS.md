@@ -3,6 +3,24 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-11-27 — Corrección de correo ficticio en n8n, consulta PostgREST en `availability.py` y envío SMTP Yahoo verificado en `TEST` (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **API ([availability.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/availability.py)):**
+    - Reemplazada la relación ambigua `customers(first_name,last_name,email)` en la consulta a `service_requests` (que disparaba HTTP `300 Multiple Choices` / `PGRST201` por las dos llaves extranjeras `customer_id` y `vehicle_brought_by_customer_id`) por dos consultas explícitas secuenciales (`service_requests` y luego `customers` por `customer_id`).
+  - **Orquestación n8n ([mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json), [mazda-posventa-multichannel-adapter-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json)):**
+    - Regla `6. CORREO ESTRICTO` en `IA_agentTools`: prohíbe deducir o inventar correos (como `@example.com`) a partir del nombre del cliente.
+    - Guardrails en `Evaluar Persistencia` (`Multichannel Adapter DEV`): rechaza dominios ficticios (`@example.*`, `@correo.com`, `@test.com`, `.invalid`) y exige que un correo extraído por el LLM aparezca literalmente en el mensaje del usuario (`norm.message_text`).
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **75/75 OK**.
+  - Despliegue a `TEST` con `./secrets/deploy_env.sh test --skip-db --skip-web`: revisión `proyectoservicioposventa-api-test-00014-h2r` activa, workflows promovidos en `n8n-test` (`http://127.0.0.1:5679`) y smoke checks `200 OK` (`/health`, `services` 19 registros, `catalog` 132 entradas, `chat.html`).
+  - **Prueba en vivo de 2 turnos contra `n8n-test` (`http://127.0.0.1:5679/webhook/v1/mazda-posventa/chat`):**
+    - Turno 1 sin correo (con `"ACEPTO"`): `request_id: null`, `hold_id: null` (no inventó correo ni persistió solicitud).
+    - Turno 2 con correo real (`rodolfo010385@yahoo.com.mx`): `request_number: "REQ-DRF-A6B15839"`, `hold_id: "4093173d-a957-4050-bee1-51b1a2fd52c4"`, `confirmation_window_minutes: 60`, **`email_delivery_status: "sent"`**.
+- **Pendientes:**
+  - Confirmación manual del usuario desde la bandeja de Yahoo (`Nueva consulta` en `chat.html`) para validar el clic en el enlace de confirmación de 1 hora.
+  - Auditoría final UX/UI, Producto y Diseño centrado en el consumidor (`Mazda Inspiration` / `SKYACTIV`).
+
 ### 2026-11-26 — Flujo preventivo por correo (1 hora), icono minimizar y limpieza UX (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**
