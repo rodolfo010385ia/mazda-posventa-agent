@@ -1177,6 +1177,8 @@ function buildPayload(messageText, reuseMsgId = null) {
     received_at: new Date().toISOString(),
     correlation_id: `corr_${msgId}`.slice(0, 64),
     ...(els.dealerCode.value ? { dealer_code: els.dealerCode.value } : {}),
+    ...(state.selectedBranch && state.selectedBranch.name ? { dealer_name: state.selectedBranch.name } : {}),
+    ...(state.selectedBranch && state.selectedBranch.state ? { dealer_state: state.selectedBranch.state } : {}),
     ...(els.serviceCode && els.serviceCode.value ? { service_code: els.serviceCode.value } : {}),
     customer,
   };
