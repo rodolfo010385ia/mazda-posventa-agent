@@ -975,6 +975,7 @@ button:focus-visible {
 }
 
 .drawer-header {
+  flex-shrink: 0;
   background: var(--mz-obsidian);
   color: #ffffff;
   padding: 12px 14px;
@@ -1019,6 +1020,7 @@ button:focus-visible {
 }
 
 .quick-chips {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1045,7 +1047,10 @@ button:focus-visible {
 
 .chat-messages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 12px;
   display: flex;
   flex-direction: column;

@@ -20,9 +20,13 @@
 - **Qué se probó y resultado real:**
   - `node --check frontend/js/chat.js` y `import api.main`: sintaxis e importaciones OK.
   - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q` (incluyendo [test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py)): **80/80 OK**.
-  - `./secrets/deploy_env.sh test` detenido por `HostedMutationConsentRequiredError` de Supabase CLI (requiere ejecución interactiva del usuario para aplicar la migración `020`).
+  - **Despliegue completo a `TEST` (`./secrets/deploy_env.sh test` + `--skip-db` tras ajustes de scroll y reglas estrictas):**
+    - Migración `20261126002000_vin_guard_and_reschedule.sql` aplicada en Supabase `test`.
+    - Web (`proyectoservicioposventa-web-test-00013-6st`), API y 6 workflows en `n8n-test` desplegados y verificados `200 OK`.
+    - Corrección adicional en [chat.css](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/css/chat.css) (`min-height: 0`, `overscroll-behavior: contain`, `flex-shrink: 0`) para habilitar scroll fluido en `.chat-messages`.
+    - Reglas estrictas en `Evaluar Persistencia` y `IA_agentTools`: exige nombre, apellido, teléfono, correo, VIN (17 alfanuméricos), modelo, año, kilometraje, distribuidor, servicio, horario y aceptación de privacidad antes de persistir; y prohíbe mostrar códigos `SYN-XXX` al cliente en lugar del nombre y estado de la concesionaria.
 - **Pendientes:**
-  - Ejecutar `./secrets/deploy_env.sh test` en la terminal del usuario para aplicar la migración `020` en Supabase `TEST` y desplegar API, Web y `n8n-test`.
+  - Validación manual del usuario en `chat.html` (`TEST`) probando scroll, formulario completo con VIN, y reagendamiento sobre una cita previamente confirmada por correo.
 
 ### 2026-11-27 — Corrección de correo ficticio en n8n, consulta PostgREST en `availability.py` y envío SMTP Yahoo verificado en `TEST` (`feature/e2e-infra-automation`)
 

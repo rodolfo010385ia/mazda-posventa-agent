@@ -419,6 +419,12 @@ async def lookup_or_reschedule_appointment(
                 sr = sr_rows[0]
 
     if not sr or not appt:
+        if sr and not appt:
+            raise SupabaseAPIError(
+                status.HTTP_409_CONFLICT,
+                "APPOINTMENT_NOT_CONFIRMED_YET",
+                f"La solicitud {sr.get('request_number') or req_num} aún está en estado '{sr.get('status')}' y no fue confirmada por correo; por favor genera una nueva cita completando tu correo y VIN.",
+            )
         raise SupabaseAPIError(
             status.HTTP_404_NOT_FOUND,
             "APPOINTMENT_NOT_FOUND",

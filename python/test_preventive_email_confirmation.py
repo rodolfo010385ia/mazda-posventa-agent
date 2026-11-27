@@ -117,7 +117,8 @@ class TestPreventiveEmailConfirmation(unittest.TestCase):
         nodes = {n["name"]: n for n in adapt["nodes"]}
         eval_js = nodes["Evaluar Persistencia"]["parameters"]["jsCode"]
         self.assertIn("const effectiveTtlMinutes = isPreventiveFlow ? 60 : 15;", eval_js)
-        self.assertIn("(!isPreventiveFlow || hasValidEmail)", eval_js)
+        self.assertIn("hasValidEmail", eval_js)
+        self.assertIn("hasValidVin", eval_js)
         self.assertIn("effective_ttl_minutes", nodes["Llamar FastAPI Hold V2.7"]["parameters"]["jsonBody"])
         fmt_js = nodes["Formatear Respuesta Canal"]["parameters"]["jsCode"]
         self.assertIn("solo dispones de 1 hora", fmt_js)
