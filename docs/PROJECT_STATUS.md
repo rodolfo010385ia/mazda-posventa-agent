@@ -19,12 +19,10 @@
     - Herramienta `Consultar o Reagendar Cita` conectada al agente, propagación de `vin_demo`/`plate_demo` y regla estricta de verificación de titularidad antes de reagendar.
 - **Qué se probó y resultado real:**
   - `node --check frontend/js/chat.js` y `import api.main`: sintaxis e importaciones OK.
-  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q` (incluyendo [test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py)): **80/80 OK**.
-  - **Despliegue completo a `TEST` (`./secrets/deploy_env.sh test` + `--skip-db` tras ajustes de scroll y reglas estrictas):**
-    - Migración `20261126002000_vin_guard_and_reschedule.sql` aplicada en Supabase `test`.
-    - Web (`proyectoservicioposventa-web-test-00013-6st`), API y 6 workflows en `n8n-test` desplegados y verificados `200 OK`.
-    - Corrección adicional en [chat.css](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/css/chat.css) (`min-height: 0`, `overscroll-behavior: contain`, `flex-shrink: 0`) para habilitar scroll fluido en `.chat-messages`.
-    - Reglas estrictas en `Evaluar Persistencia` y `IA_agentTools`: exige nombre, apellido, teléfono, correo, VIN (17 alfanuméricos), modelo, año, kilometraje, distribuidor, servicio, horario y aceptación de privacidad antes de persistir; y prohíbe mostrar códigos `SYN-XXX` al cliente en lugar del nombre y estado de la concesionaria.
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q` (incluyendo [test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py) con compilación automática en Node.js de todas las expresiones `={{ ... }}` de n8n): **81/81 OK**.
+  - **Despliegue completo a `TEST` y corrección de `invalid syntax` en `IA_agentTools`:**
+    - Se detectó en la traza `EXEC 297` que `Mazda Posventa AI Agent` fallaba con `"error": "invalid syntax"` por comillas simples sin escapar dentro del literal JS de `systemMessage`, provocando caída silenciosa al orquestador de respaldo (`LaFO3Ryvxuj76mzo`), el cual además calculaba fechas en UTC (`2026-11-28` después de las 18:00 CST).
+    - Se blindó `systemMessage` con `JSON.stringify`, se corrigió el cálculo de fecha local `America/Mexico_City` + día del mes (`el 27`) en [mazda-posventa-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json), se promovió a `n8n-test` y se verificó en vivo: `"no hay cita para el 27?"` → *"¡Sí tenemos disponibilidad para el 27 de noviembre en Concesionaria ficticia 064 en Querétaro! Contamos con horarios de 09:00 a 17:00 hrs."*
 - **Pendientes:**
   - Validación manual del usuario en `chat.html` (`TEST`) probando scroll, formulario completo con VIN, y reagendamiento sobre una cita previamente confirmada por correo.
 

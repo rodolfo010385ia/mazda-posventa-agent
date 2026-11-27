@@ -235,6 +235,39 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         ia_wf = json.loads((ROOT / "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json").read_text(encoding="utf-8"))
         self.assertTrue(any(n["name"] == "Consultar o Reagendar Cita" for n in ia_wf["nodes"]))
 
+    def test_all_n8n_expressions_compile_as_valid_js(self) -> None:
+        import subprocess
+        exprs: list[tuple[str, str]] = []
+
+        def collect(obj, path=""):
+            if isinstance(obj, dict):
+                for k, v in obj.items():
+                    collect(v, f"{path}.{k}")
+            elif isinstance(obj, list):
+                for idx, v in enumerate(obj):
+                    collect(v, f"{path}[{idx}]")
+            elif isinstance(obj, str) and obj.startswith("={{") and obj.endswith("}}"):
+                exprs.append((path, obj[3:-2].strip()))
+
+        for wf_name in (
+            "mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json",
+            "mazda-posventa-multichannel-adapter-dev-sanitized.json",
+            "mazda-posventa-orchestrator-dev-sanitized.json",
+        ):
+            wf = json.loads((ROOT / "n8n/workflows" / wf_name).read_text(encoding="utf-8"))
+            collect(wf, wf_name)
+
+        self.assertGreater(len(exprs), 5)
+        js_check = (
+            "const items = " + json.dumps(exprs) + ";\n"
+            "for (const [loc, code] of items) {\n"
+            "  try { new Function('$json', '$now', '$fromAI', '$env', '$', 'return (' + code + ');'); }\n"
+            "  catch (e) { console.error('SYNTAX_ERR:', loc, e.message); process.exit(1); }\n"
+            "}\n"
+        )
+        proc = subprocess.run(["node", "-e", js_check], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
