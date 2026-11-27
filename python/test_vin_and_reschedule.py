@@ -307,12 +307,19 @@ class VinAndRescheduleTestCase(unittest.TestCase):
             confirm_url="https://example.org/confirm?token=abc",
             vehicle_summary=veh_summary,
             vehicle_vin=veh_vin,
+            vehicle_plate="UKP-942-A",
             google_maps_url=maps_url,
         )
         raw_mime = msg.as_string()
         self.assertIn("Mazda 3 - 2021", raw_mime)
         self.assertIn("3MZBPCCL7MM212728", raw_mime)
+        self.assertIn("UKP-942-A", raw_mime)
         self.assertIn("google.com/maps/dir", raw_mime)
+
+        bridge_wf = json.loads((ROOT / "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json").read_text(encoding="utf-8"))
+        draft_val = next(n for n in bridge_wf["nodes"] if n["name"] == "Validar Payload Draft")
+        self.assertIn("vin_demo", draft_val["parameters"]["jsCode"])
+        self.assertIn("plate_demo", draft_val["parameters"]["jsCode"])
 
 
 if __name__ == "__main__":

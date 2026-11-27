@@ -64,6 +64,13 @@ def format_vehicle_summary(veh: dict[str, Any] | None) -> tuple[str | None, str 
     return summary, vin
 
 
+def format_vehicle_plate(veh: dict[str, Any] | None) -> str | None:
+    """Devuelve la placa normalizada si existe en el registro del vehículo."""
+    if not veh:
+        return None
+    return str(veh.get("plate_demo") or veh.get("plate") or "").strip().upper() or None
+
+
 def build_preventive_confirmation_email(
     *,
     to_email: str,
@@ -81,6 +88,7 @@ def build_preventive_confirmation_email(
     previous_slot_label: str | None = None,
     vehicle_summary: str | None = None,
     vehicle_vin: str | None = None,
+    vehicle_plate: str | None = None,
     google_maps_url: str | None = None,
 ) -> EmailMessage:
     """Construye el mensaje MIME (texto plano + HTML Mazda) con enlace, auto, mapa y advertencia de 1 hora."""
@@ -105,6 +113,8 @@ def build_preventive_confirmation_email(
         veh_plain += f"- Vehículo: {vehicle_summary}\n"
     if vehicle_vin:
         veh_plain += f"- VIN: {vehicle_vin}\n"
+    if vehicle_plate:
+        veh_plain += f"- Placa: {vehicle_plate}\n"
     maps_plain = f"- Cómo llegar (Google Maps): {google_maps_url}\n" if google_maps_url else ""
 
     plain_body = (
@@ -136,6 +146,8 @@ def build_preventive_confirmation_email(
         veh_html += f"<div><strong>Vehículo:</strong> {esc(vehicle_summary)}</div>"
     if vehicle_vin:
         veh_html += f"<div><strong>VIN:</strong> <code style='background:#e2e8f0;padding:1px 6px;border-radius:4px;font-size:12.5px;'>{esc(vehicle_vin)}</code></div>"
+    if vehicle_plate:
+        veh_html += f"<div><strong>Placa:</strong> <code style='background:#e2e8f0;padding:1px 6px;border-radius:4px;font-size:12.5px;'>{esc(vehicle_plate)}</code></div>"
     maps_html = (
         f"<div style='margin-top:4px;margin-bottom:4px;'>"
         f"<a href='{esc(google_maps_url)}' target='_blank' rel='noopener noreferrer' "

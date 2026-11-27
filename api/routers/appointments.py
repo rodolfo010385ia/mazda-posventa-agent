@@ -21,6 +21,7 @@ from api.config import get_settings
 from api.email_service import (
     build_google_maps_url,
     build_preventive_confirmation_email,
+    format_vehicle_plate,
     format_vehicle_summary,
     generate_confirmation_token,
     hash_confirmation_token,
@@ -166,11 +167,12 @@ async def preview_email_confirmation(
     if sr.get("vehicle_id"):
         vp_rows = await gateway.rest_get(
             "vehicles",
-            params={"select": "make,model,model_year,vin_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
+            params={"select": "make,model,model_year,vin_demo,plate_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
         )
         if vp_rows:
             veh_preview = vp_rows[0]
     vp_summary, vp_vin = format_vehicle_summary(veh_preview)
+    vp_plate = format_vehicle_plate(veh_preview)
     vp_maps_url = build_google_maps_url(
         address=dealer.get("address"),
         city=dealer.get("city"),
@@ -206,6 +208,8 @@ async def preview_email_confirmation(
         veh_lines += f"<strong>Vehículo:</strong> {esc(vp_summary)}<br>"
     if vp_vin:
         veh_lines += f"<strong>VIN:</strong> <code>{esc(vp_vin)}</code><br>"
+    if vp_plate:
+        veh_lines += f"<strong>Placa:</strong> <code>{esc(vp_plate)}</code><br>"
     maps_line = (
         f"<a href='{esc(vp_maps_url)}' target='_blank' rel='noopener noreferrer' style='color:#9e1b32;font-weight:600;'>"
         "📍 Ver ubicación y cómo llegar en Google Maps →</a><br>"
@@ -633,6 +637,7 @@ async def lookup_or_reschedule_appointment(
     full_name = " ".join(part for part in [cust.get("first_name"), cust.get("last_name")] if part).strip() or "Cliente Mazda"
     dealer_addr = ", ".join(p for p in [new_dealer.get("address"), new_dealer.get("city"), new_dealer.get("state")] if p)
     veh_summary, veh_vin = format_vehicle_summary(veh)
+    veh_plate = format_vehicle_plate(veh)
     resched_maps_url = build_google_maps_url(
         address=new_dealer.get("address"),
         city=new_dealer.get("city"),
@@ -656,6 +661,7 @@ async def lookup_or_reschedule_appointment(
         previous_slot_label=current_slot_label,
         vehicle_summary=veh_summary,
         vehicle_vin=veh_vin,
+        vehicle_plate=veh_plate,
         google_maps_url=resched_maps_url,
     )
 

@@ -15,6 +15,7 @@ from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, requir
 from api.email_service import (
     build_google_maps_url,
     build_preventive_confirmation_email,
+    format_vehicle_plate,
     format_vehicle_summary,
     generate_confirmation_token,
     send_smtp_email_sync,
@@ -101,6 +102,7 @@ async def _dispatch_preventive_email_confirmation(
             if veh_rows:
                 veh = veh_rows[0]
         veh_summary, veh_vin = format_vehicle_summary(veh)
+        veh_plate = format_vehicle_plate(veh)
         maps_url = build_google_maps_url(
             address=dealer.get("address"),
             city=dealer.get("city"),
@@ -154,6 +156,7 @@ async def _dispatch_preventive_email_confirmation(
             confirm_url=confirm_url,
             vehicle_summary=veh_summary,
             vehicle_vin=veh_vin,
+            vehicle_plate=veh_plate,
             google_maps_url=maps_url,
         )
         delivery_status, delivery_error = await asyncio.to_thread(send_smtp_email_sync, gateway.settings, email_msg)
