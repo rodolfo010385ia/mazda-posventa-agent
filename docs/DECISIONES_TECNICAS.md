@@ -67,3 +67,12 @@
     - **Mantenimiento preventivo (sin señales críticas):** apartado temporal de **60 minutos** → envío de correo electrónico con resumen y botón/link único de confirmación → al confirmar el cliente dentro de la hora, la cita pasa a `confirmed` y bloquea definitivamente el horario; si expira la hora, `expire_stale_slot_holds` libera el espacio. Web, Chat IA y Telegram deben avisar explícitamente de esta regla de 1 hora al generar el apartado.
     - **Correctivo / verificación de refacciones / señales críticas de seguridad:** conserva obligatoriamente el flujo HITL con autorización humana previa en Slack / Panel del Asesor antes de confirmar.
   - **Impacto técnico previsto:** requiere migración aditiva sobre BD (sin modificar `013`–`016` congeladas) para tokens firmados/temporales de confirmación de cliente, envío SMTP transaccional (con pruebas en mock/QA antes de `TEST`/`PROD`), ajuste de `ttl_minutes` a `60` en el flujo preventivo, endpoint público seguro de confirmación desde correo y actualización de mensajes en Web, Telegram y `n8n`.
+
+### 2026-11-27 — Reinicio selectivo de datos de prueba con `--reset-data` (sin destruir esquema ni catálogos)
+- **Motivo:** Facilitar la limpieza de citas, apartados, clientes y vehículos sintéticos generados durante pruebas en `TEST` (o antes de la demo final en `PROD`) y regenerar una ventana limpia de 14 días de horarios disponibles, sin riesgo de ejecutarse durante promociones normales.
+- **Alternativas evaluadas:**
+  1. `supabase db reset` sobre base remota: descartada por ser destructiva sobre todo el esquema, más lenta y propensa a borrar perfiles de asesores (`advisor_profiles`) o `auth.users`.
+  2. Script transaccional dedicado [reset_transactional_data.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/maintenance/reset_transactional_data.sql) fuera del glob automático `supabase/seed/*.sql`, invocado únicamente cuando se pasa `--reset-data` a `deploy_env.sh` (**elegida**).
+- **Alcance y candados de seguridad:**
+  - Sin `--reset-data`, `deploy_env.sh` conserva intactos todos los datos existentes y solo aplica migraciones nuevas + seed idempotente de catálogo.
+  - Con `--reset-data`, trunca exclusivamente tablas transaccionales y regenera 14 días de `availability_slots` (en zona `America/Mexico_City`) además de recrear el contenedor `n8n` para limpiar sesiones en RAM; en `prod` exige escribir interactivamente `RESET-PROD`.

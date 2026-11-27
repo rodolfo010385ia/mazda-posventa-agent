@@ -220,6 +220,19 @@ class TestE2EInfra(unittest.TestCase):
             "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools",
         )
 
+    def test_reset_transactional_data_sql_is_safe_and_atomic(self) -> None:
+        reset_path = Path(__file__).resolve().parent.parent / "supabase/maintenance/reset_transactional_data.sql"
+        self.assertTrue(reset_path.exists())
+        sql = reset_path.read_text(encoding="utf-8")
+        self.assertIn("DO $reset$", sql)
+        self.assertIn("TRUNCATE TABLE", sql)
+        for tx_table in ("public.appointments", "public.slot_holds", "public.service_requests", "public.customers", "public.vehicles"):
+            self.assertIn(tx_table, sql)
+        # Asegurar que NO trunca catálogos maestros ni perfiles de asesores
+        truncate_section = sql.split("RESTART IDENTITY CASCADE")[0]
+        for master_table in ("public.dealers", "public.services", "public.maintenance_catalog", "public.advisor_profiles"):
+            self.assertNotIn(master_table, truncate_section)
+
 
 if __name__ == "__main__":
     unittest.main()
