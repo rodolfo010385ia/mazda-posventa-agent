@@ -419,7 +419,12 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ request_number: $fromAI('request_number', 'Folio de solicitud ej. REQ-DRF-XXXX', 'string', ''), confirmation_code: $fromAI('confirmation_code', 'Código de confirmación opcional ej. CONF-...', 'string', ''), email: $fromAI('email', 'Correo electrónico del titular para verificar identidad', 'string', ''), vin: $fromAI('vin', 'VIN de 17 caracteres del vehículo si lo proporcionó', 'string', ''), phone: $fromAI('phone', 'Teléfono del titular si lo proporcionó', 'string', ''), new_slot_id: $fromAI('new_slot_id', 'UUID exacto del nuevo horario disponible o vacío si solo verificas', 'string', '') || null, channel: 'web' }) }}",
         "options": {
-          "timeout": 12000
+          "timeout": 12000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
       },
       "id": "9bf49f34-2f33-4054-a480-f63b8d5b9485",

@@ -52,7 +52,7 @@ class _FakeVinRescheduleGateway:
                 }
             return {"has_active_booking": False}
 
-        if fn_name == "create_slot_hold":
+        if fn_name in ("create_slot_hold", "create_reschedule_slot_hold"):
             return {
                 "hold_id": self.new_hold_id,
                 "slot_id": payload.get("p_slot_id"),

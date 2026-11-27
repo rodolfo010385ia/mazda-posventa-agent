@@ -402,6 +402,7 @@ async def lookup_or_reschedule_appointment(
         )
 
     appt: dict[str, Any] | None = None
+    active_hold: dict[str, Any] | None = None
     sr: dict[str, Any] | None = None
 
     if req_num:
@@ -426,6 +427,18 @@ async def lookup_or_reschedule_appointment(
             )
             if appt_rows:
                 appt = appt_rows[0]
+            else:
+                hold_rows = await gateway.rest_get(
+                    "slot_holds",
+                    params={
+                        "select": "id,slot_id,dealer_id,service_id,status,expires_at",
+                        "request_id": f"eq.{sr['id']}",
+                        "status": "eq.active",
+                        "limit": "1",
+                    },
+                )
+                if hold_rows:
+                    active_hold = hold_rows[0]
     elif conf_code:
         appt_rows = await gateway.rest_get(
             "appointments",
@@ -448,17 +461,17 @@ async def lookup_or_reschedule_appointment(
             if sr_rows:
                 sr = sr_rows[0]
 
-    if not sr or not appt:
-        if sr and not appt:
+    if not sr or (not appt and not active_hold):
+        if sr and not appt and not active_hold:
             raise SupabaseAPIError(
                 status.HTTP_409_CONFLICT,
-                "APPOINTMENT_NOT_CONFIRMED_YET",
-                f"La solicitud {sr.get('request_number') or req_num} aún está en estado '{sr.get('status')}' y no fue confirmada por correo; por favor genera una nueva cita completando tu correo y VIN.",
+                "APPOINTMENT_EXPIRED_OR_INACTIVE",
+                f"La solicitud {sr.get('request_number') or req_num} ya no tiene una cita confirmada ni un apartado vigente (el plazo de 1 hora expiró). Por favor genera una nueva cita.",
             )
         raise SupabaseAPIError(
             status.HTTP_404_NOT_FOUND,
             "APPOINTMENT_NOT_FOUND",
-            "No encontramos una cita confirmada vigente con ese folio o código de confirmación.",
+            "No encontramos una cita vigente con ese folio o código de confirmación.",
         )
 
     cust_rows = await gateway.rest_get(
@@ -494,9 +507,12 @@ async def lookup_or_reschedule_appointment(
             "Esta solicitud es de tipo correctivo o prioritario; un asesor humano debe gestionar el cambio de horario.",
         )
 
+    cur_dealer_id = (appt or active_hold or {}).get("dealer_id") or sr["dealer_id"]
+    cur_slot_id = (appt or active_hold or {}).get("slot_id")
+
     dealer_rows = await gateway.rest_get(
         "dealers",
-        params={"select": "id,code,name,address,city,state,timezone", "id": f"eq.{appt['dealer_id']}", "limit": "1"},
+        params={"select": "id,code,name,address,city,state,postal_code,timezone", "id": f"eq.{cur_dealer_id}", "limit": "1"},
     )
     dealer = dealer_rows[0] if dealer_rows else {}
     tz_name = str(dealer.get("timezone") or "America/Mexico_City")
@@ -507,14 +523,14 @@ async def lookup_or_reschedule_appointment(
 
     cur_slot_rows = await gateway.rest_get(
         "availability_slots",
-        params={"select": "id,starts_at,ends_at", "id": f"eq.{appt['slot_id']}", "limit": "1"},
+        params={"select": "id,starts_at,ends_at", "id": f"eq.{cur_slot_id}", "limit": "1"},
     )
     current_slot_label = "Horario actual"
     if cur_slot_rows and cur_slot_rows[0].get("starts_at"):
         cur_dt = datetime.fromisoformat(str(cur_slot_rows[0]["starts_at"]).replace("Z", "+00:00")).astimezone(tz)
         current_slot_label = cur_dt.strftime("%Y-%m-%d %H:%M hrs")
 
-    eff_service_id = appt.get("service_id") or sr.get("service_id")
+    eff_service_id = (appt or active_hold or {}).get("service_id") or sr.get("service_id")
     svc_code = None
     svc_name = "Mantenimiento preventivo Mazda"
     if eff_service_id:
@@ -527,29 +543,33 @@ async def lookup_or_reschedule_appointment(
             svc_name = str(svc_rows[0].get("name") or svc_name)
 
     if body.new_slot_id is None:
+        state_label = (
+            f"Cita confirmada ({sr['request_number']} · {appt['confirmation_code']})"
+            if appt
+            else f"Apartado pendiente de confirmar por correo ({sr['request_number']})"
+        )
         return RescheduleAppointmentResponse(
             action="lookup",
             request_id=UUID(str(sr["id"])),
             request_number=str(sr["request_number"]),
-            appointment_id=UUID(str(appt["id"])),
-            confirmation_code=str(appt["confirmation_code"]),
+            appointment_id=UUID(str(appt["id"])) if appt else None,
+            confirmation_code=str(appt["confirmation_code"]) if appt else None,
             dealer_code=dealer.get("code"),
             dealer_name=dealer.get("name"),
             service_code=svc_code,
             service_name=svc_name,
             current_slot_label=current_slot_label,
             message_es=(
-                f"Cita verificada ({sr['request_number']} · {appt['confirmation_code']}) en "
-                f"{dealer.get('name') or dealer.get('code')} para {svc_name} el {current_slot_label}. "
+                f"{state_label} en {dealer.get('name') or dealer.get('code')} para {svc_name} el {current_slot_label}. "
                 "Indica el nuevo horario disponible que deseas."
             ),
         )
 
-    if str(body.new_slot_id) == str(appt["slot_id"]):
+    if str(body.new_slot_id) == str(cur_slot_id):
         raise SupabaseAPIError(
             status.HTTP_409_CONFLICT,
             "SAME_SLOT_SELECTED",
-            "El nuevo horario seleccionado es el mismo que ya tienes confirmado.",
+            "El nuevo horario seleccionado es el mismo que ya tienes asignado.",
         )
 
     cust_email = str(cust.get("email") or "").strip()
@@ -562,7 +582,7 @@ async def lookup_or_reschedule_appointment(
 
     hold_token = f"resched_{str(sr['id'])[:8]}_{secrets.token_hex(4)}"
     hold_res = await gateway.rpc(
-        "create_slot_hold",
+        "create_reschedule_slot_hold",
         payload={
             "p_slot_id": str(body.new_slot_id),
             "p_channel": body.channel,
@@ -586,7 +606,7 @@ async def lookup_or_reschedule_appointment(
     new_slot = new_slot_rows[0] if new_slot_rows else {}
     new_dealer_rows = await gateway.rest_get(
         "dealers",
-        params={"select": "id,code,name,address,city,state,postal_code,timezone", "id": f"eq.{new_slot.get('dealer_id', appt['dealer_id'])}", "limit": "1"},
+        params={"select": "id,code,name,address,city,state,postal_code,timezone", "id": f"eq.{new_slot.get('dealer_id', cur_dealer_id)}", "limit": "1"},
     )
     new_dealer = new_dealer_rows[0] if new_dealer_rows else dealer
     new_tz_name = str(new_dealer.get("timezone") or tz_name)
@@ -648,24 +668,29 @@ async def lookup_or_reschedule_appointment(
         payload={
             "request_id": str(sr["id"]),
             "hold_id": str(hold_res["hold_id"]),
-            "dealer_id": str(new_dealer.get("id") or appt["dealer_id"]),
+            "dealer_id": str(new_dealer.get("id") or cur_dealer_id),
             "email_to": cust_email,
             "token_hash": token_hash,
             "expires_at": str(hold_res["expires_at"]),
             "delivery_status": delivery_status,
             "delivery_error": delivery_err,
             "sent_at": datetime.now(new_tz).isoformat() if delivery_status == "sent" else None,
-            "replaces_appointment_id": str(appt["id"]),
-            "previous_slot_id": str(appt["slot_id"]),
+            "replaces_appointment_id": str(appt["id"]) if appt else None,
+            "previous_slot_id": str(cur_slot_id) if cur_slot_id else None,
         },
     )
 
+    tail_note = (
+        "si no lo confirmas dentro de ese plazo, se mantendrá tu horario anterior."
+        if appt
+        else "si no lo confirmas dentro de ese plazo, el espacio se liberará automáticamente."
+    )
     return RescheduleAppointmentResponse(
         action="reschedule_pending_confirmation",
         request_id=UUID(str(sr["id"])),
         request_number=str(sr["request_number"]),
-        appointment_id=UUID(str(appt["id"])),
-        confirmation_code=str(appt["confirmation_code"]),
+        appointment_id=UUID(str(appt["id"])) if appt else None,
+        confirmation_code=str(appt["confirmation_code"]) if appt else None,
         dealer_code=new_dealer.get("code"),
         dealer_name=new_dealer.get("name"),
         service_code=svc_code,
@@ -679,8 +704,7 @@ async def lookup_or_reschedule_appointment(
         email_delivery_status=delivery_status,
         message_es=(
             f"Apartamos temporalmente tu nuevo horario ({slot_date_label} a las {slot_time_label} hrs) para el folio {sr['request_number']}. "
-            f"Enviamos un correo a {cust_email} con un enlace válido por 1 hora para confirmar el cambio; "
-            "si no lo confirmas dentro de ese plazo, se mantendrá tu horario anterior."
+            f"Enviamos un correo a {cust_email} con un enlace válido por 1 hora para confirmar el cambio; {tail_note}"
         ),
     )
 
