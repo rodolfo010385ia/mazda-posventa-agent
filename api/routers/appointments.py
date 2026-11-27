@@ -4,20 +4,36 @@ from __future__ import annotations
 
 from datetime import datetime
 import html
+import logging
+import re
+import secrets
 from typing import Any
 from urllib.parse import parse_qs
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
-from api.email_service import hash_confirmation_token
-from api.schemas import AppointmentResponse, CreateAppointmentRequest
+from api.config import get_settings
+from api.email_service import (
+    build_preventive_confirmation_email,
+    generate_confirmation_token,
+    hash_confirmation_token,
+    send_smtp_email_sync,
+)
+from api.schemas import (
+    AppointmentResponse,
+    CreateAppointmentRequest,
+    RescheduleAppointmentRequest,
+    RescheduleAppointmentResponse,
+)
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 router = APIRouter(prefix="/appointments", tags=["Citas"])
+logger = logging.getLogger("api.appointments")
 
 
 def _render_email_confirmation_page(
@@ -320,6 +336,307 @@ async def confirm_appointment(
     is_replay = bool(rpc_result.get("idempotent_replay", False))
     response.status_code = status.HTTP_200_OK if is_replay else status.HTTP_201_CREATED
     return AppointmentResponse(**appt_rows[0], idempotent_replay=is_replay)
+
+
+def _digits_tail(raw_phone: str | None) -> str:
+    digits = re.sub(r"\D", "", str(raw_phone or ""))
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+@router.post(
+    "/reschedule",
+    response_model=RescheduleAppointmentResponse,
+    summary="Verificar titularidad y reagendar cita preventiva con nuevo correo de confirmación (1 hora)",
+)
+async def lookup_or_reschedule_appointment(
+    body: RescheduleAppointmentRequest,
+    gateway: SupabaseGateway = Depends(get_gateway),
+) -> RescheduleAppointmentResponse:
+    req_num = (body.request_number or "").strip().upper()
+    conf_code = (body.confirmation_code or "").strip().upper()
+    email_in = (body.email or "").strip().lower()
+    vin_in = (body.vin or "").strip().upper()
+    phone_in = _digits_tail(body.phone)
+
+    if not req_num and not conf_code:
+        raise SupabaseAPIError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "VERIFICATION_REQUIRED",
+            "Para consultar o reagendar tu cita, indica tu folio (ej. REQ-DRF-...) o código de confirmación.",
+        )
+    if not email_in and not vin_in and not phone_in:
+        raise SupabaseAPIError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "VERIFICATION_REQUIRED",
+            "Por seguridad, proporciona también el correo electrónico, VIN o teléfono registrado en tu cita para validar que eres el titular.",
+        )
+
+    appt: dict[str, Any] | None = None
+    sr: dict[str, Any] | None = None
+
+    if req_num:
+        sr_rows = await gateway.rest_get(
+            "service_requests",
+            params={
+                "select": "id,request_number,dealer_id,service_id,service_type,status,customer_id,vehicle_id,is_safety_critical",
+                "request_number": f"eq.{req_num}",
+                "limit": "1",
+            },
+        )
+        if sr_rows:
+            sr = sr_rows[0]
+            appt_rows = await gateway.rest_get(
+                "appointments",
+                params={
+                    "select": "id,request_id,slot_id,dealer_id,service_id,hold_id,status,confirmation_code,confirmed_at",
+                    "request_id": f"eq.{sr['id']}",
+                    "status": "eq.confirmed",
+                    "limit": "1",
+                },
+            )
+            if appt_rows:
+                appt = appt_rows[0]
+    elif conf_code:
+        appt_rows = await gateway.rest_get(
+            "appointments",
+            params={
+                "select": "id,request_id,slot_id,dealer_id,service_id,hold_id,status,confirmation_code,confirmed_at",
+                "confirmation_code": f"eq.{conf_code}",
+                "limit": "1",
+            },
+        )
+        if appt_rows:
+            appt = appt_rows[0]
+            sr_rows = await gateway.rest_get(
+                "service_requests",
+                params={
+                    "select": "id,request_number,dealer_id,service_id,service_type,status,customer_id,vehicle_id,is_safety_critical",
+                    "id": f"eq.{appt['request_id']}",
+                    "limit": "1",
+                },
+            )
+            if sr_rows:
+                sr = sr_rows[0]
+
+    if not sr or not appt:
+        raise SupabaseAPIError(
+            status.HTTP_404_NOT_FOUND,
+            "APPOINTMENT_NOT_FOUND",
+            "No encontramos una cita confirmada vigente con ese folio o código de confirmación.",
+        )
+
+    cust_rows = await gateway.rest_get(
+        "customers",
+        params={"select": "id,first_name,last_name,email,phone", "id": f"eq.{sr['customer_id']}", "limit": "1"},
+    )
+    cust = cust_rows[0] if cust_rows else {}
+
+    veh: dict[str, Any] = {}
+    if sr.get("vehicle_id"):
+        veh_rows = await gateway.rest_get(
+            "vehicles",
+            params={"select": "id,vin_demo,plate_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
+        )
+        if veh_rows:
+            veh = veh_rows[0]
+
+    email_ok = bool(email_in and str(cust.get("email") or "").strip().lower() == email_in)
+    vin_ok = bool(vin_in and str(veh.get("vin_demo") or "").strip().upper() == vin_in)
+    phone_ok = bool(phone_in and _digits_tail(cust.get("phone")) == phone_in)
+
+    if not (email_ok or vin_ok or phone_ok):
+        raise SupabaseAPIError(
+            status.HTTP_403_FORBIDDEN,
+            "OWNERSHIP_MISMATCH",
+            "Los datos proporcionados (correo, VIN o teléfono) no coinciden con el titular de la cita.",
+        )
+
+    if sr.get("service_type") != "preventive" or sr.get("is_safety_critical"):
+        raise SupabaseAPIError(
+            status.HTTP_409_CONFLICT,
+            "REQUIRES_ADVISOR_RESCHEDULE",
+            "Esta solicitud es de tipo correctivo o prioritario; un asesor humano debe gestionar el cambio de horario.",
+        )
+
+    dealer_rows = await gateway.rest_get(
+        "dealers",
+        params={"select": "id,code,name,address,city,state,timezone", "id": f"eq.{appt['dealer_id']}", "limit": "1"},
+    )
+    dealer = dealer_rows[0] if dealer_rows else {}
+    tz_name = str(dealer.get("timezone") or "America/Mexico_City")
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        tz = ZoneInfo("America/Mexico_City")
+
+    cur_slot_rows = await gateway.rest_get(
+        "availability_slots",
+        params={"select": "id,starts_at,ends_at", "id": f"eq.{appt['slot_id']}", "limit": "1"},
+    )
+    current_slot_label = "Horario actual"
+    if cur_slot_rows and cur_slot_rows[0].get("starts_at"):
+        cur_dt = datetime.fromisoformat(str(cur_slot_rows[0]["starts_at"]).replace("Z", "+00:00")).astimezone(tz)
+        current_slot_label = cur_dt.strftime("%Y-%m-%d %H:%M hrs")
+
+    eff_service_id = appt.get("service_id") or sr.get("service_id")
+    svc_code = None
+    svc_name = "Mantenimiento preventivo Mazda"
+    if eff_service_id:
+        svc_rows = await gateway.rest_get(
+            "services",
+            params={"select": "code,name", "id": f"eq.{eff_service_id}", "limit": "1"},
+        )
+        if svc_rows:
+            svc_code = svc_rows[0].get("code")
+            svc_name = str(svc_rows[0].get("name") or svc_name)
+
+    if body.new_slot_id is None:
+        return RescheduleAppointmentResponse(
+            action="lookup",
+            request_id=UUID(str(sr["id"])),
+            request_number=str(sr["request_number"]),
+            appointment_id=UUID(str(appt["id"])),
+            confirmation_code=str(appt["confirmation_code"]),
+            dealer_code=dealer.get("code"),
+            dealer_name=dealer.get("name"),
+            service_code=svc_code,
+            service_name=svc_name,
+            current_slot_label=current_slot_label,
+            message_es=(
+                f"Cita verificada ({sr['request_number']} · {appt['confirmation_code']}) en "
+                f"{dealer.get('name') or dealer.get('code')} para {svc_name} el {current_slot_label}. "
+                "Indica el nuevo horario disponible que deseas."
+            ),
+        )
+
+    if str(body.new_slot_id) == str(appt["slot_id"]):
+        raise SupabaseAPIError(
+            status.HTTP_409_CONFLICT,
+            "SAME_SLOT_SELECTED",
+            "El nuevo horario seleccionado es el mismo que ya tienes confirmado.",
+        )
+
+    cust_email = str(cust.get("email") or "").strip()
+    if not cust_email or "@" not in cust_email:
+        raise SupabaseAPIError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "CUSTOMER_EMAIL_REQUIRED",
+            "La cita no tiene un correo electrónico válido registrado para enviar la confirmación del cambio.",
+        )
+
+    hold_token = f"resched_{str(sr['id'])[:8]}_{secrets.token_hex(4)}"
+    hold_res = await gateway.rpc(
+        "create_slot_hold",
+        payload={
+            "p_slot_id": str(body.new_slot_id),
+            "p_channel": body.channel,
+            "p_hold_token": hold_token,
+            "p_service_id": str(eff_service_id) if eff_service_id else None,
+            "p_request_id": str(sr["id"]),
+            "p_ttl_minutes": 60,
+        },
+    )
+    if not isinstance(hold_res, dict) or not hold_res.get("hold_id"):
+        raise SupabaseAPIError(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "HOLD_CREATE_ERROR",
+            "No fue posible apartar temporalmente el nuevo horario.",
+        )
+
+    new_slot_rows = await gateway.rest_get(
+        "availability_slots",
+        params={"select": "id,dealer_id,starts_at,ends_at", "id": f"eq.{body.new_slot_id}", "limit": "1"},
+    )
+    new_slot = new_slot_rows[0] if new_slot_rows else {}
+    new_dealer_rows = await gateway.rest_get(
+        "dealers",
+        params={"select": "id,code,name,address,city,state,timezone", "id": f"eq.{new_slot.get('dealer_id', appt['dealer_id'])}", "limit": "1"},
+    )
+    new_dealer = new_dealer_rows[0] if new_dealer_rows else dealer
+    new_tz_name = str(new_dealer.get("timezone") or tz_name)
+    try:
+        new_tz = ZoneInfo(new_tz_name)
+    except ZoneInfoNotFoundError:
+        new_tz = tz
+
+    slot_date_label = "Fecha seleccionada"
+    slot_time_label = "Horario seleccionado"
+    if new_slot.get("starts_at"):
+        new_dt = datetime.fromisoformat(str(new_slot["starts_at"]).replace("Z", "+00:00")).astimezone(new_tz)
+        slot_date_label = new_dt.strftime("%Y-%m-%d")
+        slot_time_label = new_dt.strftime("%H:%M")
+
+    exp_dt = datetime.fromisoformat(str(hold_res["expires_at"]).replace("Z", "+00:00"))
+    expires_at_label = exp_dt.astimezone(new_tz).strftime("%H:%M hrs")
+
+    raw_token, token_hash = generate_confirmation_token()
+    settings = get_settings()
+    base_url = settings.api_public_url.rstrip("/")
+    confirm_url = f"{base_url}/api/v1/appointments/confirm-email?token={raw_token}"
+
+    full_name = " ".join(part for part in [cust.get("first_name"), cust.get("last_name")] if part).strip() or "Cliente Mazda"
+    dealer_addr = ", ".join(p for p in [new_dealer.get("address"), new_dealer.get("city"), new_dealer.get("state")] if p)
+
+    msg = build_preventive_confirmation_email(
+        to_email=cust_email,
+        from_email=settings.smtp_from or settings.smtp_user or "Mazda Posventa <no-reply@mazda-posventa.local>",
+        customer_name=full_name,
+        request_number=str(sr["request_number"]),
+        dealer_name=str(new_dealer.get("name") or new_dealer.get("code") or "Distribuidor Mazda"),
+        dealer_address=dealer_addr or "Sucursal seleccionada",
+        service_name=svc_name,
+        slot_date=slot_date_label,
+        slot_time=slot_time_label,
+        expires_at_label=expires_at_label,
+        confirm_url=confirm_url,
+        is_reschedule=True,
+        previous_slot_label=current_slot_label,
+    )
+
+    delivery_status, delivery_err = await run_in_threadpool(send_smtp_email_sync, settings, msg)
+    if delivery_status == "failed":
+        logger.warning("Fallo envío SMTP de reagendamiento (%s): %s", sr["request_number"], delivery_err)
+
+    await gateway.rest_insert(
+        "customer_email_confirmations",
+        payload={
+            "request_id": str(sr["id"]),
+            "hold_id": str(hold_res["hold_id"]),
+            "dealer_id": str(new_dealer.get("id") or appt["dealer_id"]),
+            "email_to": cust_email,
+            "token_hash": token_hash,
+            "expires_at": str(hold_res["expires_at"]),
+            "delivery_status": delivery_status,
+            "delivery_error": delivery_err,
+            "sent_at": datetime.now(new_tz).isoformat() if delivery_status == "sent" else None,
+            "replaces_appointment_id": str(appt["id"]),
+            "previous_slot_id": str(appt["slot_id"]),
+        },
+    )
+
+    return RescheduleAppointmentResponse(
+        action="reschedule_pending_confirmation",
+        request_id=UUID(str(sr["id"])),
+        request_number=str(sr["request_number"]),
+        appointment_id=UUID(str(appt["id"])),
+        confirmation_code=str(appt["confirmation_code"]),
+        dealer_code=new_dealer.get("code"),
+        dealer_name=new_dealer.get("name"),
+        service_code=svc_code,
+        service_name=svc_name,
+        current_slot_label=current_slot_label,
+        new_hold_id=UUID(str(hold_res["hold_id"])),
+        new_hold_token=hold_token,
+        new_slot_label=f"{slot_date_label} {slot_time_label} hrs",
+        expires_at=exp_dt,
+        confirmation_window_minutes=60,
+        email_delivery_status=delivery_status,
+        message_es=(
+            f"Apartamos temporalmente tu nuevo horario ({slot_date_label} a las {slot_time_label} hrs) para el folio {sr['request_number']}. "
+            f"Enviamos un correo a {cust_email} con un enlace válido por 1 hora para confirmar el cambio; "
+            "si no lo confirmas dentro de ese plazo, se mantendrá tu horario anterior."
+        ),
+    )
 
 
 @router.get(

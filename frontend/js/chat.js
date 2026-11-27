@@ -15,6 +15,7 @@ const N8N_WEBHOOK_BASE = (CHAT_ENDPOINT.startsWith('http://') || CHAT_ENDPOINT.s
   ? CHAT_ENDPOINT.slice(0, -'/chat'.length)
   : '';
 const DRAFT_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/request-draft` : `${API_BASE}/api/v1/requests/draft`;
+const CHECK_VIN_ENDPOINT = `${API_BASE}/api/v1/requests/check-vin`;
 const BRANCHES_ENDPOINT = `${API_BASE}/api/v1/branches`;
 const HOLDS_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/availability-hold` : `${API_BASE}/api/v1/availability/holds`;
 const APPOINTMENTS_ENDPOINT = N8N_WEBHOOK_BASE ? `${N8N_WEBHOOK_BASE}/appointment-confirm` : `${API_BASE}/api/v1/appointments`;
@@ -102,6 +103,8 @@ const state = {
   pendingDraftIdemKey: null,
   pendingHoldTokenBySlot: {},
   pendingConfirmIdemKey: null,
+  vinHasActiveBooking: false,
+  lastCheckedVin: '',
   comboActiveIndex: -1,
   filteredModels: [...MAZDA_MODELS],
 };
@@ -137,6 +140,9 @@ const els = {
   vehModel: document.getElementById('veh-model'),
   btnModelToggle: document.getElementById('btn-model-toggle'),
   vehModelListbox: document.getElementById('veh-model-listbox'),
+  vehVin: document.getElementById('veh-vin'),
+  vinStatusHint: document.getElementById('vin-status-hint'),
+  vehPlate: document.getElementById('veh-plate'),
   vehYear: document.getElementById('veh-year'),
   vehKm: document.getElementById('veh-km'),
   privacyAccepted: document.getElementById('privacy-accepted'),
@@ -513,12 +519,14 @@ function renderServiceOptionsForCategory(preferredServiceCode = null) {
   const filtered = state.services.filter((s) => s.service_category === state.selectedCategory);
   els.serviceCode.textContent = '';
 
+  const placeholderOpt = document.createElement('option');
+  placeholderOpt.value = '';
+  placeholderOpt.textContent = 'Seleccione el servicio';
+  els.serviceCode.appendChild(placeholderOpt);
+
   if (filtered.length === 0) {
-    const emptyOpt = document.createElement('option');
-    emptyOpt.value = '';
-    emptyOpt.textContent = 'Sin servicios disponibles en esta categoría';
-    els.serviceCode.appendChild(emptyOpt);
     state.selectedService = null;
+    if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
     renderServiceEstimateCard(null);
     return;
   }
@@ -545,7 +553,14 @@ function renderServiceOptionsForCategory(preferredServiceCode = null) {
   if (!selected && state.selectedCategory === 'preventive' && state.suggestedServiceCode) {
     selected = findBestPreventiveMatch(filtered, state.suggestedServiceCode);
   }
-  if (!selected) selected = filtered[0];
+
+  if (!selected) {
+    els.serviceCode.value = '';
+    state.selectedService = null;
+    if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
+    renderServiceEstimateCard(null);
+    return;
+  }
 
   els.serviceCode.value = selected.service_code || selected.code;
   state.selectedService = selected;
@@ -564,6 +579,10 @@ function populateStatesSelector(branches) {
     a.localeCompare(b, 'es'),
   );
   els.dealerState.textContent = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Seleccione el estado';
+  els.dealerState.appendChild(placeholder);
   for (const stName of states) {
     const count = branches.filter((b) => b.state === stName).length;
     const opt = document.createElement('option');
@@ -571,22 +590,55 @@ function populateStatesSelector(branches) {
     opt.textContent = `${stName} (${count})`;
     els.dealerState.appendChild(opt);
   }
+  els.dealerState.value = '';
+}
+
+function resetServiceSelectorPlaceholder() {
+  state.services = [];
+  state.selectedService = null;
+  els.serviceCode.textContent = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Seleccione el servicio';
+  els.serviceCode.appendChild(placeholder);
+  els.serviceCode.value = '';
+  if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
+  renderServiceEstimateCard(null);
 }
 
 function populateDealersForState(stateName, preferredCode = null) {
-  const list = stateName ? state.branches.filter((b) => b.state === stateName) : state.branches;
   els.dealerCode.textContent = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Seleccione el distribuidor';
+  els.dealerCode.appendChild(placeholder);
+
+  if (!stateName && !preferredCode) {
+    els.dealerCode.value = '';
+    state.selectedBranch = null;
+    renderSelectedBranchHint();
+    resetServiceSelectorPlaceholder();
+    return null;
+  }
+
+  const list = stateName ? state.branches.filter((b) => b.state === stateName) : state.branches;
   for (const branch of list) {
     const opt = document.createElement('option');
     opt.value = branch.code;
     opt.textContent = `${branch.name || branch.code} — ${branch.city}`;
     els.dealerCode.appendChild(opt);
   }
-  const chosen = (preferredCode && list.find((b) => b.code === preferredCode)) || list[0] || null;
+
+  const chosen = preferredCode ? (list.find((b) => b.code === preferredCode) || null) : null;
   if (chosen) {
     els.dealerCode.value = chosen.code;
     state.selectedBranch = chosen;
     renderSelectedBranchHint();
+  } else {
+    els.dealerCode.value = '';
+    state.selectedBranch = null;
+    renderSelectedBranchHint();
+    resetServiceSelectorPlaceholder();
   }
   return chosen;
 }
@@ -596,23 +648,14 @@ async function loadBranches() {
     const res = await fetch(`${BRANCHES_ENDPOINT}?limit=100`, { headers: { Accept: 'application/json' } });
     const body = await res.json().catch(() => null);
     if (!res.ok || !Array.isArray(body)) {
-      els.dealerCode.textContent = '';
-      const opt = document.createElement('option');
-      opt.value = 'SYN-064';
-      opt.textContent = 'Mazda Querétaro (respaldo)';
-      els.dealerCode.appendChild(opt);
       els.availStatus.textContent = translateApiError(res.status, body, 'No fue posible cargar los distribuidores.');
       return;
     }
 
     state.branches = body;
     populateStatesSelector(body);
-    const defaultBranch = body.find((b) => b.code === 'SYN-064') || body[0];
-    if (defaultBranch) {
-      if (els.dealerState) els.dealerState.value = defaultBranch.state;
-      populateDealersForState(defaultBranch.state, defaultBranch.code);
-      await loadServicesForBranch(defaultBranch.code);
-    }
+    populateDealersForState('');
+    resetServiceSelectorPlaceholder();
   } catch {
     els.availStatus.textContent = 'No pudimos conectar con el catálogo de sucursales.';
   }
@@ -824,6 +867,60 @@ function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber,
   }
 }
 
+async function verifyVinInRealTime() {
+  if (!els.vehVin) return true;
+  const raw = els.vehVin.value.trim().toUpperCase().replace(/\s+/g, '');
+  els.vehVin.value = raw;
+
+  if (!raw) {
+    state.vinHasActiveBooking = false;
+    state.lastCheckedVin = '';
+    if (els.vinStatusHint) {
+      els.vinStatusHint.textContent = 'Obligatorio (17 caracteres alfanuméricos); verifica que tu auto no tenga otra cita activa.';
+      els.vinStatusHint.style.color = '';
+    }
+    return false;
+  }
+
+  if (!/^[A-Z0-9]{17}$/.test(raw)) {
+    state.vinHasActiveBooking = false;
+    if (els.vinStatusHint) {
+      els.vinStatusHint.textContent = `Faltan caracteres o formato inválido (${raw.length}/17 alfanuméricos).`;
+      els.vinStatusHint.style.color = '#9e1b32';
+    }
+    return false;
+  }
+
+  if (state.lastCheckedVin === raw) {
+    return !state.vinHasActiveBooking;
+  }
+
+  try {
+    const res = await fetch(`${CHECK_VIN_ENDPOINT}/${encodeURIComponent(raw)}`, {
+      headers: { Accept: 'application/json' },
+    });
+    const body = await res.json().catch(() => null);
+    state.lastCheckedVin = raw;
+    if (res.ok && body && body.has_active_booking) {
+      state.vinHasActiveBooking = true;
+      if (els.vinStatusHint) {
+        els.vinStatusHint.textContent = body.message_es || `Este VIN ya tiene una cita o apartado activo (${body.request_number || ''}).`;
+        els.vinStatusHint.style.color = '#9e1b32';
+      }
+      return false;
+    }
+    state.vinHasActiveBooking = false;
+    if (els.vinStatusHint) {
+      els.vinStatusHint.textContent = `VIN válido (${raw}) · Sin citas duplicadas registradas.`;
+      els.vinStatusHint.style.color = '#065f46';
+    }
+    return true;
+  } catch {
+    state.vinHasActiveBooking = false;
+    return true;
+  }
+}
+
 async function ensureDraftRequest() {
   if (state.lastRequestId) return state.lastRequestId;
 
@@ -832,6 +929,8 @@ async function ensureDraftRequest() {
   const email = (els.email ? els.email.value : '').trim();
   const phone = normalizePhone(els.phone.value);
   const model = (els.vehModel.value || '').trim();
+  const vin = (els.vehVin ? els.vehVin.value : '').trim().toUpperCase();
+  const plate = (els.vehPlate ? els.vehPlate.value : '').trim().toUpperCase();
   const yearNum = Number.parseInt(els.vehYear.value, 10);
   const kmNum = Number.parseInt(els.vehKm.value, 10);
   const privacyAccepted = Boolean(els.privacyAccepted.checked);
@@ -845,12 +944,21 @@ async function ensureDraftRequest() {
     missing.push('un teléfono válido de 10 dígitos (ej. 5512345678)');
   }
   if (!model) missing.push('el modelo de tu Mazda');
+  if (!/^[A-Z0-9]{17}$/.test(vin)) missing.push('el VIN de 17 caracteres alfanuméricos');
   if (Number.isNaN(yearNum)) missing.push('el año de tu vehículo');
   if (Number.isNaN(kmNum)) missing.push('el rango de kilometraje');
+  if (!els.dealerCode.value) missing.push('el distribuidor autorizado');
+  if (!els.serviceCode.value) missing.push('el servicio requerido');
   if (!privacyAccepted) missing.push('aceptar el aviso de privacidad');
 
   if (missing.length > 0) {
     showBookingFeedback(`Para apartar tu horario, por favor completa: ${missing.join(', ')}.`);
+    return null;
+  }
+
+  const vinOk = await verifyVinInRealTime();
+  if (!vinOk && state.vinHasActiveBooking) {
+    showBookingFeedback((els.vinStatusHint && els.vinStatusHint.textContent) || 'Este VIN ya tiene una cita activa.');
     return null;
   }
 
@@ -861,7 +969,7 @@ async function ensureDraftRequest() {
   const draftPayload = {
     idempotency_key: state.pendingDraftIdemKey,
     correlation_id: `corr_${state.sessionId}`.slice(0, 64),
-    dealer_code: els.dealerCode.value || 'SYN-064',
+    dealer_code: els.dealerCode.value,
     service_code: els.serviceCode.value || null,
     channel: 'web',
     privacy_notice_accepted: true,
@@ -876,6 +984,8 @@ async function ensureDraftRequest() {
       model,
       model_year: yearNum,
       odometer_km: kmNum,
+      vin,
+      ...(plate ? { plate } : {}),
     },
   };
 
@@ -1044,6 +1154,8 @@ function buildPayload(messageText, reuseMsgId = null) {
   const email = (els.email ? els.email.value : '').trim();
   const phone = normalizePhone(els.phone.value);
   const model = (els.vehModel.value || '').trim();
+  const vin = (els.vehVin ? els.vehVin.value : '').trim().toUpperCase();
+  const plate = (els.vehPlate ? els.vehPlate.value : '').trim().toUpperCase();
   const yearNum = Number.parseInt(els.vehYear.value, 10);
   const kmNum = Number.parseInt(els.vehKm.value, 10);
 
@@ -1064,7 +1176,7 @@ function buildPayload(messageText, reuseMsgId = null) {
     message_text: messageText,
     received_at: new Date().toISOString(),
     correlation_id: `corr_${msgId}`.slice(0, 64),
-    dealer_code: els.dealerCode.value || 'SYN-064',
+    ...(els.dealerCode.value ? { dealer_code: els.dealerCode.value } : {}),
     ...(els.serviceCode && els.serviceCode.value ? { service_code: els.serviceCode.value } : {}),
     customer,
   };
@@ -1092,9 +1204,11 @@ function buildPayload(messageText, reuseMsgId = null) {
     };
   }
 
-  if (model || !Number.isNaN(yearNum) || !Number.isNaN(kmNum)) {
+  if (model || vin || plate || !Number.isNaN(yearNum) || !Number.isNaN(kmNum)) {
     payload.vehicle = { make: 'Mazda' };
     if (model) payload.vehicle.model = model;
+    if (vin) payload.vehicle.vin_demo = vin;
+    if (plate) payload.vehicle.plate_demo = plate;
     if (!Number.isNaN(yearNum)) payload.vehicle.model_year = yearNum;
     if (!Number.isNaN(kmNum)) payload.vehicle.odometer_km = kmNum;
   }
@@ -1174,6 +1288,12 @@ async function sendChatPayload(payload, isRetry = false) {
       }
       const v = extCtx.vehicle || {};
       if (v.model && els.vehModel && !els.vehModel.value.trim()) els.vehModel.value = v.model;
+      if ((v.vin || v.vin_demo) && els.vehVin && !els.vehVin.value.trim()) {
+        els.vehVin.value = String(v.vin || v.vin_demo).trim().toUpperCase();
+      }
+      if ((v.plate || v.plate_demo) && els.vehPlate && !els.vehPlate.value.trim()) {
+        els.vehPlate.value = String(v.plate || v.plate_demo).trim().toUpperCase();
+      }
       if (v.model_year && els.vehYear && !els.vehYear.value) els.vehYear.value = String(v.model_year);
       if (v.odometer_km !== undefined && v.odometer_km !== null && els.vehKm && !els.vehKm.value) {
         const kmNum = Number(v.odometer_km);
@@ -1308,15 +1428,23 @@ if (els.btnOpenMap) {
 
 if (els.dealerState) {
   els.dealerState.addEventListener('change', async () => {
-    const chosen = populateDealersForState(els.dealerState.value);
-    if (chosen) {
-      await loadServicesForBranch(chosen.code);
-      await loadAvailability();
-    }
+    populateDealersForState(els.dealerState.value);
+    els.slotsList.textContent = '';
+    state.selectedSlot = null;
+    if (els.selectedSlotBanner) els.selectedSlotBanner.classList.add('hidden');
+    els.availStatus.textContent = els.dealerState.value
+      ? 'Elige un distribuidor autorizado para consultar sus servicios y horarios.'
+      : 'Elige un estado y un distribuidor para consultar disponibilidad.';
   });
 }
 
 els.dealerCode.addEventListener('change', async () => {
+  if (!els.dealerCode.value) {
+    state.selectedBranch = null;
+    renderSelectedBranchHint();
+    resetServiceSelectorPlaceholder();
+    return;
+  }
   await selectBranchByCode(els.dealerCode.value);
 });
 
@@ -1342,6 +1470,28 @@ els.serviceCode.addEventListener('change', () => {
 if (els.vehKm) {
   els.vehKm.addEventListener('change', () => {
     updateKmSuggestionUI();
+  });
+}
+
+if (els.vehVin) {
+  els.vehVin.addEventListener('input', () => {
+    const cleaned = els.vehVin.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (els.vehVin.value !== cleaned) els.vehVin.value = cleaned;
+    if (cleaned.length === 17) {
+      void verifyVinInRealTime();
+    } else {
+      state.vinHasActiveBooking = false;
+      state.lastCheckedVin = '';
+      if (els.vinStatusHint) {
+        els.vinStatusHint.textContent = cleaned.length > 0
+          ? `VIN (${cleaned.length}/17 caracteres alfanuméricos)`
+          : 'Obligatorio (17 caracteres alfanuméricos); verifica que tu auto no tenga otra cita activa.';
+        els.vinStatusHint.style.color = '';
+      }
+    }
+  });
+  els.vehVin.addEventListener('blur', () => {
+    if (els.vehVin.value.trim()) void verifyVinInRealTime();
   });
 }
 

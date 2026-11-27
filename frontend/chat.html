@@ -111,6 +111,18 @@
 
         <div class="grid-2">
           <div class="field">
+            <label for="veh-vin">VIN (Número de serie) <span aria-hidden="true">*</span></label>
+            <input id="veh-vin" type="text" maxlength="17" autocomplete="off" style="text-transform: uppercase;" placeholder="17 alfanuméricos (ej. 3MZBPAML8MM200001)">
+            <p id="vin-status-hint" class="field-hint-quiet">Obligatorio (17 caracteres alfanuméricos); verifica que tu auto no tenga otra cita activa.</p>
+          </div>
+          <div class="field">
+            <label for="veh-plate">Placa (opcional)</label>
+            <input id="veh-plate" type="text" maxlength="12" autocomplete="off" style="text-transform: uppercase;" placeholder="Opcional (ej. ABC-123-D)">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
             <label for="veh-year">Año del vehículo</label>
             <select id="veh-year">
               <option value="">Selecciona el año</option>
@@ -154,7 +166,7 @@
           <div class="field">
             <label for="dealer-state">Estado</label>
             <select id="dealer-state">
-              <option value="">Cargando estados...</option>
+              <option value="">Seleccione el estado</option>
             </select>
           </div>
 
@@ -170,7 +182,7 @@
               </button>
             </div>
             <select id="dealer-code">
-              <option value="">Cargando sucursales...</option>
+              <option value="">Seleccione el distribuidor</option>
             </select>
           </div>
         </div>
@@ -199,7 +211,7 @@
             <span id="service-suggested-badge" class="suggested-pill hidden">Sugerido por kilometraje</span>
           </div>
           <select id="service-code">
-            <option value="">Selecciona primero un distribuidor</option>
+            <option value="">Seleccione el servicio</option>
           </select>
         </div>
 

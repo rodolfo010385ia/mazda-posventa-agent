@@ -179,6 +179,10 @@ class DraftVehicleInput(BaseModel):
     model: str = Field(..., min_length=1, max_length=120)
     model_year: int | None = Field(default=2024, ge=1990, le=2035)
     odometer_km: int | None = Field(default=None, ge=0, le=2000000)
+    vin: str | None = Field(default=None, max_length=32)
+    vin_demo: str | None = Field(default=None, max_length=32)
+    plate: str | None = Field(default=None, max_length=24)
+    plate_demo: str | None = Field(default=None, max_length=24)
 
 
 class CreateDraftRequestPayload(BaseModel):
@@ -284,3 +288,56 @@ class AppointmentResponse(BaseModel):
     cancelled_at: datetime | None = None
     created_at: datetime
     idempotent_replay: bool = False
+
+
+class VinCheckResponse(BaseModel):
+    """Resultado de validación de citas o apartados activos para un VIN."""
+
+    vin: str
+    has_active_booking: bool = False
+    booking_type: Literal["appointment", "hold"] | None = None
+    request_id: UUID | None = None
+    request_number: str | None = None
+    status: str | None = None
+    confirmation_code: str | None = None
+    dealer_code: str | None = None
+    dealer_name: str | None = None
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
+    message_es: str | None = None
+
+
+class RescheduleAppointmentRequest(BaseModel):
+    """Solicitud de consulta o reagendamiento de cita preventiva verificando titularidad."""
+
+    request_number: str | None = Field(default=None, max_length=64)
+    confirmation_code: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=254)
+    vin: str | None = Field(default=None, max_length=32)
+    phone: str | None = Field(default=None, max_length=32)
+    new_slot_id: UUID | None = None
+    channel: Literal["web", "telegram", "api"] = "api"
+
+
+class RescheduleAppointmentResponse(BaseModel):
+    """Respuesta de consulta o reagendamiento con envío de confirmación por correo (1 hora)."""
+
+    ok: bool = True
+    verified: bool = True
+    action: Literal["lookup", "reschedule_pending_confirmation"]
+    request_id: UUID
+    request_number: str
+    appointment_id: UUID | None = None
+    confirmation_code: str | None = None
+    dealer_code: str | None = None
+    dealer_name: str | None = None
+    service_code: str | None = None
+    service_name: str | None = None
+    current_slot_label: str | None = None
+    new_hold_id: UUID | None = None
+    new_hold_token: str | None = None
+    new_slot_label: str | None = None
+    expires_at: datetime | None = None
+    confirmation_window_minutes: int | None = None
+    email_delivery_status: Literal["pending", "sent", "failed", "skipped"] | None = None
+    message_es: str

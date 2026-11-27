@@ -1,0 +1,240 @@
+"""Pruebas unitarias para validación de VIN (17 alfanuméricos), citas duplicadas y reagendamiento verificado."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import json
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from api.auth import get_gateway
+from api.config import get_settings
+from api.main import app
+from python.test_preventive_email_confirmation import SmtpQaMockServer
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class _FakeVinRescheduleGateway:
+    def __init__(self) -> None:
+        self.req_id = str(uuid4())
+        self.appt_id = str(uuid4())
+        self.dealer_id = str(uuid4())
+        self.service_id = str(uuid4())
+        self.cust_id = str(uuid4())
+        self.veh_id = str(uuid4())
+        self.old_slot_id = str(uuid4())
+        self.new_slot_id = str(uuid4())
+        self.new_hold_id = str(uuid4())
+        self.inserted_confirmations: list[dict] = []
+        self.active_vin = "3MZBPAML8MM200001"
+
+    async def rpc(self, fn_name: str, payload: dict | None = None):
+        payload = payload or {}
+        if fn_name == "check_active_booking_by_vin":
+            vin = str(payload.get("p_vin") or "").upper()
+            if vin == self.active_vin:
+                return {
+                    "has_active_booking": True,
+                    "booking_type": "appointment",
+                    "request_id": self.req_id,
+                    "request_number": "REQ-DRF-TEST0001",
+                    "status": "confirmed",
+                    "confirmation_code": "CONF-SYN020-ABCD1234",
+                    "dealer_code": "SYN-020",
+                    "dealer_name": "Concesionaria ficticia 020",
+                    "starts_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+                }
+            return {"has_active_booking": False}
+
+        if fn_name == "create_slot_hold":
+            return {
+                "hold_id": self.new_hold_id,
+                "slot_id": payload.get("p_slot_id"),
+                "dealer_id": self.dealer_id,
+                "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=60)).isoformat(),
+            }
+
+        raise AssertionError(f"RPC inesperado en fake: {fn_name}")
+
+    async def rest_get(self, table: str, params: dict | None = None):
+        params = params or {}
+        if table == "service_requests":
+            req_num = str(params.get("request_number") or "")
+            if req_num == "eq.REQ-DRF-TEST0001" or params.get("id") == f"eq.{self.req_id}":
+                return [{
+                    "id": self.req_id,
+                    "request_number": "REQ-DRF-TEST0001",
+                    "dealer_id": self.dealer_id,
+                    "service_id": self.service_id,
+                    "service_type": "preventive",
+                    "status": "confirmed",
+                    "customer_id": self.cust_id,
+                    "vehicle_id": self.veh_id,
+                    "is_safety_critical": False,
+                }]
+            return []
+
+        if table == "appointments":
+            return [{
+                "id": self.appt_id,
+                "request_id": self.req_id,
+                "slot_id": self.old_slot_id,
+                "dealer_id": self.dealer_id,
+                "service_id": self.service_id,
+                "hold_id": str(uuid4()),
+                "status": "confirmed",
+                "confirmation_code": "CONF-SYN020-ABCD1234",
+                "confirmed_at": datetime.now(timezone.utc).isoformat(),
+            }]
+
+        if table == "customers":
+            return [{
+                "id": self.cust_id,
+                "first_name": "Rodolfo",
+                "last_name": "Anaya",
+                "email": "rodolfo010385@yahoo.com.mx",
+                "phone": "+525545389189",
+            }]
+
+        if table == "vehicles":
+            return [{"id": self.veh_id, "vin_demo": self.active_vin, "plate_demo": "ABC123D"}]
+
+        if table == "dealers":
+            return [{
+                "id": self.dealer_id,
+                "code": "SYN-020",
+                "name": "Concesionaria ficticia 020",
+                "address": "Av. Demo 20",
+                "city": "CDMX",
+                "state": "Ciudad de México",
+                "timezone": "America/Mexico_City",
+            }]
+
+        if table == "availability_slots":
+            slot_eq = str(params.get("id") or "")
+            base_dt = datetime.now(timezone.utc) + timedelta(days=1)
+            if slot_eq == f"eq.{self.new_slot_id}":
+                base_dt = base_dt.replace(hour=22, minute=0, second=0, microsecond=0)
+            else:
+                base_dt = base_dt.replace(hour=15, minute=0, second=0, microsecond=0)
+            return [{
+                "id": self.new_slot_id if slot_eq == f"eq.{self.new_slot_id}" else self.old_slot_id,
+                "dealer_id": self.dealer_id,
+                "starts_at": base_dt.isoformat(),
+                "ends_at": (base_dt + timedelta(hours=1)).isoformat(),
+            }]
+
+        if table == "services":
+            return [{"code": "SRV-PREV-20K", "name": "S2 · Mantenimiento Preventivo 20,000 km"}]
+
+        return []
+
+    async def rest_insert(self, table: str, payload: dict):
+        if table == "customer_email_confirmations":
+            self.inserted_confirmations.append(payload)
+            return [payload]
+        return [payload]
+
+
+class VinAndRescheduleTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.gateway = _FakeVinRescheduleGateway()
+        app.dependency_overrides[get_gateway] = lambda: self.gateway
+        self.client = TestClient(app)
+
+    def tearDown(self) -> None:
+        app.dependency_overrides.clear()
+
+    def test_check_vin_rejects_invalid_length(self) -> None:
+        res = self.client.get("/api/v1/requests/check-vin/ABC123")
+        self.assertEqual(res.status_code, 422)
+
+    def test_check_vin_detects_active_and_free(self) -> None:
+        res_busy = self.client.get(f"/api/v1/requests/check-vin/{self.gateway.active_vin.lower()}")
+        self.assertEqual(res_busy.status_code, 200)
+        body_busy = res_busy.json()
+        self.assertTrue(body_busy["has_active_booking"])
+        self.assertEqual(body_busy["request_number"], "REQ-DRF-TEST0001")
+
+        res_free = self.client.get("/api/v1/requests/check-vin/3MZBPAML8MM299999")
+        self.assertEqual(res_free.status_code, 200)
+        self.assertFalse(res_free.json()["has_active_booking"])
+
+    def test_reschedule_requires_folio_and_ownership(self) -> None:
+        res_missing_id = self.client.post("/api/v1/appointments/reschedule", json={"email": "rodolfo010385@yahoo.com.mx"})
+        self.assertEqual(res_missing_id.status_code, 422)
+
+        res_missing_owner = self.client.post("/api/v1/appointments/reschedule", json={"request_number": "REQ-DRF-TEST0001"})
+        self.assertEqual(res_missing_owner.status_code, 422)
+
+        res_wrong_owner = self.client.post(
+            "/api/v1/appointments/reschedule",
+            json={"request_number": "REQ-DRF-TEST0001", "email": "intruso@correo.com"},
+        )
+        self.assertEqual(res_wrong_owner.status_code, 403)
+
+    def test_reschedule_lookup_and_smtp_dispatch(self) -> None:
+        res_lookup = self.client.post(
+            "/api/v1/appointments/reschedule",
+            json={"request_number": "REQ-DRF-TEST0001", "vin": self.gateway.active_vin},
+        )
+        self.assertEqual(res_lookup.status_code, 200)
+        self.assertEqual(res_lookup.json()["action"], "lookup")
+        self.assertTrue(res_lookup.json()["verified"])
+
+        srv = SmtpQaMockServer(host="127.0.0.1", port=0, mode="accept_250")
+        port = srv.start()
+        try:
+            cfg = replace(
+                get_settings(),
+                smtp_host="127.0.0.1",
+                smtp_port=port,
+                smtp_use_ssl=False,
+                smtp_use_tls=False,
+                smtp_user="",
+                smtp_password="",
+            )
+            with patch("api.routers.appointments.get_settings", return_value=cfg):
+                res_resched = self.client.post(
+                    "/api/v1/appointments/reschedule",
+                    json={
+                        "request_number": "REQ-DRF-TEST0001",
+                        "email": "rodolfo010385@yahoo.com.mx",
+                        "new_slot_id": self.gateway.new_slot_id,
+                        "channel": "web",
+                    },
+                )
+                self.assertEqual(res_resched.status_code, 200)
+                body = res_resched.json()
+                self.assertEqual(body["action"], "reschedule_pending_confirmation")
+                self.assertEqual(body["confirmation_window_minutes"], 60)
+                self.assertEqual(body["email_delivery_status"], "sent")
+                self.assertEqual(len(self.gateway.inserted_confirmations), 1)
+                self.assertEqual(self.gateway.inserted_confirmations[0]["delivery_status"], "sent")
+                self.assertEqual(
+                    self.gateway.inserted_confirmations[0]["replaces_appointment_id"],
+                    self.gateway.appt_id,
+                )
+        finally:
+            srv.stop()
+
+    def test_frontend_and_n8n_contract_checks(self) -> None:
+        html_txt = (ROOT / "frontend/chat.html").read_text(encoding="utf-8")
+        self.assertIn('id="veh-vin"', html_txt)
+        self.assertIn('id="veh-plate"', html_txt)
+        self.assertIn("Seleccione el estado", html_txt)
+        self.assertIn("Seleccione el distribuidor", html_txt)
+        self.assertIn("Seleccione el servicio", html_txt)
+
+        ia_wf = json.loads((ROOT / "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json").read_text(encoding="utf-8"))
+        self.assertTrue(any(n["name"] == "Consultar o Reagendar Cita" for n in ia_wf["nodes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

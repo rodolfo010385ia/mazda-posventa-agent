@@ -188,10 +188,10 @@ class TestE2EInfra(unittest.TestCase):
             gemini_cred_id="gemini-cred-999",
         )
         tool_nodes = [n for n in promoted["nodes"] if n.get("type") == "n8n-nodes-base.httpRequestTool"]
-        self.assertEqual(len(tool_nodes), 3)
+        self.assertEqual(len(tool_nodes), 4)
         for tn in tool_nodes:
             url = tn["parameters"]["url"]
-            self.assertIn("https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/api/v1/branches", url)
+            self.assertIn("https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/api/v1/", url)
             self.assertNotIn("host.docker.internal", url)
         gemini_nodes = [n for n in promoted["nodes"] if n.get("type") == "@n8n/n8n-nodes-langchain.lmChatGoogleGemini"]
         self.assertEqual(len(gemini_nodes), 2)

@@ -3,6 +3,27 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-11-27 (bloque 2) — VIN obligatorio (17 alfanuméricos), Placa opcional, UX Paso 2 y Reagendamiento verificado por correo (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **Base de datos ([20261126002000_vin_guard_and_reschedule.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261126002000_vin_guard_and_reschedule.sql)):**
+    - Índice `idx_vehicles_vin_demo_upper` y RPC `check_active_booking_by_vin` para detectar citas confirmadas o apartados vigentes por VIN.
+    - Columnas `replaces_appointment_id` y `previous_slot_id` en `customer_email_confirmations`, y actualización de `confirm_preventive_appointment_by_token` para reagendar atómicamente una cita confirmada liberando el slot anterior al confirmar el nuevo enlace de 1 hora.
+  - **API ([schemas.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/schemas.py), [requests.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/requests.py), [appointments.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/appointments.py), [email_service.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/email_service.py)):**
+    - `GET /api/v1/requests/check-vin/{vin}` y validación en `POST /api/v1/requests/draft` (formato 17 alfanuméricos + bloqueo `409 VIN_ACTIVE_BOOKING` si ya tiene cita/apartado activo).
+    - `POST /api/v1/appointments/reschedule`: exige folio/código + verificación de titularidad (correo, VIN o teléfono), aparta el nuevo horario por 60 min y envía nuevo correo SMTP con enlace de confirmación de 1 hora.
+  - **Portal Web ([chat.html](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/chat.html), [chat.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/chat.js)):**
+    - Paso 1: campos `VIN (17 alfanuméricos, obligatorio)` con validación en tiempo real y `Placa (opcional)`.
+    - Paso 2: combos `Estado`, `Distribuidor autorizado` y `Servicio requerido` inician sin selección (`"Seleccione el estado"`, `"Seleccione el distribuidor"`, `"Seleccione el servicio"`), y el servicio se sugiere/selecciona automáticamente al elegir distribuidor si el cliente ya indicó su kilometraje en Paso 1.
+  - **Orquestación n8n ([mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json), [mazda-posventa-multichannel-adapter-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json)):**
+    - Herramienta `Consultar o Reagendar Cita` conectada al agente, propagación de `vin_demo`/`plate_demo` y regla estricta de verificación de titularidad antes de reagendar.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/chat.js` y `import api.main`: sintaxis e importaciones OK.
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q` (incluyendo [test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py)): **80/80 OK**.
+  - `./secrets/deploy_env.sh test` detenido por `HostedMutationConsentRequiredError` de Supabase CLI (requiere ejecución interactiva del usuario para aplicar la migración `020`).
+- **Pendientes:**
+  - Ejecutar `./secrets/deploy_env.sh test` en la terminal del usuario para aplicar la migración `020` en Supabase `TEST` y desplegar API, Web y `n8n-test`.
+
 ### 2026-11-27 — Corrección de correo ficticio en n8n, consulta PostgREST en `availability.py` y envío SMTP Yahoo verificado en `TEST` (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**

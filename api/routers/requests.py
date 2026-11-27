@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
@@ -9,10 +10,60 @@ from fastapi import APIRouter, Depends, Response, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
 from api.routers.branches import resolve_branch
-from api.schemas import CreateDraftRequestPayload, DraftRequestResponse
+from api.schemas import CreateDraftRequestPayload, DraftRequestResponse, VinCheckResponse
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 router = APIRouter(prefix="/requests", tags=["Solicitudes"])
+
+_VIN_PATTERN = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
+_VIN_ALNUM_PATTERN = re.compile(r"^[A-Z0-9]{17}$")
+
+
+def _normalize_and_validate_vin(raw_vin: str) -> str:
+    vin = raw_vin.strip().upper()
+    if not _VIN_ALNUM_PATTERN.match(vin):
+        raise SupabaseAPIError(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "VALIDATION_ERROR",
+            "El VIN debe tener exactamente 17 caracteres alfanuméricos.",
+        )
+    return vin
+
+
+@router.get(
+    "/check-vin/{vin}",
+    response_model=VinCheckResponse,
+    summary="Verificar si un VIN tiene una cita confirmada o apartado activo vigente",
+)
+async def check_vin_active_booking(
+    vin: str,
+    gateway: SupabaseGateway = Depends(get_gateway),
+) -> VinCheckResponse:
+    vin_norm = _normalize_and_validate_vin(vin)
+    rpc_res = await gateway.rpc("check_active_booking_by_vin", payload={"p_vin": vin_norm, "p_exclude_request_id": None})
+    if not isinstance(rpc_res, dict) or not rpc_res.get("has_active_booking"):
+        return VinCheckResponse(vin=vin_norm, has_active_booking=False)
+
+    req_num = rpc_res.get("request_number")
+    dealer_name = rpc_res.get("dealer_name") or rpc_res.get("dealer_code") or "el distribuidor"
+    msg = (
+        f"Este VIN ({vin_norm}) ya cuenta con una solicitud/cita activa ({req_num}) en {dealer_name}. "
+        "Si deseas cambiar el horario, utiliza la opción de reagendar con tu folio y correo."
+    )
+    return VinCheckResponse(
+        vin=vin_norm,
+        has_active_booking=True,
+        booking_type=rpc_res.get("booking_type"),
+        request_id=rpc_res.get("request_id"),
+        request_number=req_num,
+        status=rpc_res.get("status"),
+        confirmation_code=rpc_res.get("confirmation_code"),
+        dealer_code=rpc_res.get("dealer_code"),
+        dealer_name=rpc_res.get("dealer_name"),
+        starts_at=rpc_res.get("starts_at"),
+        expires_at=rpc_res.get("expires_at"),
+        message_es=msg,
+    )
 
 
 @router.post(
@@ -53,6 +104,27 @@ async def create_draft_request(
     }
     if body.vehicle.odometer_km is not None:
         vehicle_payload["odometer_km"] = body.vehicle.odometer_km
+
+    raw_vin = (body.vehicle.vin or body.vehicle.vin_demo or "").strip()
+    if raw_vin:
+        vin_norm = _normalize_and_validate_vin(raw_vin)
+        vin_check = await gateway.rpc(
+            "check_active_booking_by_vin",
+            payload={"p_vin": vin_norm, "p_exclude_request_id": None},
+        )
+        if isinstance(vin_check, dict) and vin_check.get("has_active_booking"):
+            req_num = vin_check.get("request_number") or "activa"
+            dealer_name = vin_check.get("dealer_name") or vin_check.get("dealer_code") or "el distribuidor"
+            raise SupabaseAPIError(
+                status.HTTP_409_CONFLICT,
+                "VIN_ACTIVE_BOOKING",
+                f"El vehículo con VIN {vin_norm} ya tiene una cita o apartado activo (folio {req_num} en {dealer_name}). Si necesitas cambiar el horario, solicita reagendar con tu folio.",
+            )
+        vehicle_payload["vin_demo"] = vin_norm
+
+    raw_plate = (body.vehicle.plate or body.vehicle.plate_demo or "").strip()
+    if raw_plate:
+        vehicle_payload["plate_demo"] = raw_plate.upper()[:24]
 
     rpc_payload: dict[str, Any] = {
         "idempotency_key": body.idempotency_key.strip(),
