@@ -674,7 +674,6 @@ async def lookup_or_reschedule_appointment(
             "expires_at": str(hold_res["expires_at"]),
             "delivery_status": delivery_status,
             "delivery_error": delivery_err,
-            "sent_at": datetime.now(new_tz).isoformat() if delivery_status == "sent" else None,
             "replaces_appointment_id": str(appt["id"]) if appt else None,
             "previous_slot_id": str(cur_slot_id) if cur_slot_id else None,
         },
