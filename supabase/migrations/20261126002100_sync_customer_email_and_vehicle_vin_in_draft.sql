@@ -1,0 +1,194 @@
+-- Migración 021: Sincronizar email/nombre en cliente existente por teléfono y persistir vin_demo/plate_demo en create_draft_service_request
+
+create or replace function public.create_draft_service_request(p_payload jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_idem_key text;
+  v_corr_id text;
+  v_payload_hash text;
+  v_dealer_code text;
+  v_dealer_id uuid;
+  v_service_id uuid;
+  v_service_code text;
+  v_service_type text;
+  v_channel text;
+  v_first_name text;
+  v_last_name text;
+  v_email text;
+  v_phone text;
+  v_model text;
+  v_year smallint;
+  v_odometer integer;
+  v_vin text;
+  v_plate text;
+  v_cust_id uuid;
+  v_veh_id uuid;
+  v_req_id uuid;
+  v_req_number text;
+  v_existing record;
+  v_privacy_accepted boolean;
+  v_privacy_version text;
+begin
+  if p_payload is null or jsonb_typeof(p_payload) <> 'object' then
+    raise exception 'Payload JSON inválido para crear borrador' using errcode = '22023';
+  end if;
+
+  v_idem_key := nullif(trim(coalesce(p_payload->>'idempotency_key', '')), '');
+  v_corr_id := coalesce(nullif(trim(coalesce(p_payload->>'correlation_id', '')), ''), 'corr_draft');
+  v_dealer_code := upper(nullif(trim(coalesce(p_payload->>'dealer_code', '')), ''));
+  v_channel := coalesce(nullif(trim(coalesce(p_payload->>'channel', '')), ''), 'web');
+  v_first_name := nullif(trim(coalesce(p_payload#>>'{customer,first_name}', '')), '');
+  v_last_name := nullif(trim(coalesce(p_payload#>>'{customer,last_name}', '')), '');
+  v_email := nullif(trim(coalesce(p_payload#>>'{customer,email}', '')), '');
+  v_phone := public.normalize_phone_e164(p_payload#>>'{customer,phone}');
+  v_model := nullif(trim(coalesce(p_payload#>>'{vehicle,model}', '')), '');
+  v_year := coalesce((p_payload#>>'{vehicle,model_year}')::smallint, 2024);
+  v_odometer := (p_payload#>>'{vehicle,odometer_km}')::integer;
+  v_vin := upper(nullif(trim(coalesce(p_payload#>>'{vehicle,vin_demo}', p_payload#>>'{vehicle,vin}', '')), ''));
+  v_plate := upper(nullif(trim(coalesce(p_payload#>>'{vehicle,plate_demo}', p_payload#>>'{vehicle,plate}', '')), ''));
+
+  if v_idem_key is null then
+    raise exception 'idempotency_key es obligatorio' using errcode = '22023';
+  end if;
+  if v_first_name is null or v_phone is null then
+    raise exception 'customer.first_name y customer.phone E.164 válido son obligatorios' using errcode = '22023';
+  end if;
+  if v_model is null then
+    raise exception 'vehicle.model es obligatorio' using errcode = '22023';
+  end if;
+
+  v_privacy_accepted := coalesce(
+    (p_payload->>'privacy_notice_accepted')::boolean,
+    (p_payload#>>'{customer,privacy_notice_accepted}')::boolean,
+    false
+  );
+  if not v_privacy_accepted then
+    raise exception 'Consentimiento explícito (privacy_notice_accepted=true) es obligatorio (PRIVACY_CONSENT_REQUIRED)'
+      using errcode = '22023';
+  end if;
+
+  v_privacy_version := public.assert_active_privacy_notice_version(
+    coalesce(
+      nullif(trim(coalesce(p_payload->>'privacy_notice_version', '')), ''),
+      p_payload#>>'{customer,privacy_notice_version}'
+    )
+  );
+
+  v_payload_hash := encode(extensions.digest(convert_to(p_payload::text, 'UTF8'), 'sha256'), 'hex');
+
+  select id, request_number, status, dealer_id, service_id, request_payload_hash
+  into v_existing
+  from public.service_requests
+  where idempotency_key = v_idem_key
+  limit 1;
+
+  if found then
+    if v_existing.request_payload_hash is not null and v_existing.request_payload_hash <> v_payload_hash then
+      raise exception 'Conflicto de idempotencia: payload distinto para el mismo idempotency_key' using errcode = '23505';
+    end if;
+    return jsonb_build_object(
+      'ok', true,
+      'idempotent_replay', true,
+      'request_id', v_existing.id,
+      'request_number', v_existing.request_number,
+      'status', v_existing.status,
+      'dealer_id', v_existing.dealer_id,
+      'service_id', v_existing.service_id
+    );
+  end if;
+
+  if nullif(trim(coalesce(p_payload->>'dealer_id', '')), '') is not null then
+    select id into v_dealer_id from public.dealers where id = (p_payload->>'dealer_id')::uuid and is_active = true;
+  elsif v_dealer_code is not null then
+    select id into v_dealer_id from public.dealers where code = v_dealer_code and is_active = true;
+  end if;
+
+  if v_dealer_id is null then
+    raise exception 'Sucursal no encontrada o inactiva' using errcode = 'P0002';
+  end if;
+
+  v_service_code := upper(nullif(trim(coalesce(p_payload->>'service_code', '')), ''));
+  if nullif(trim(coalesce(p_payload->>'service_id', '')), '') is not null then
+    select s.id, s.service_category
+    into v_service_id, v_service_type
+    from public.services as s
+    join public.dealer_services as ds on ds.service_id = s.id and ds.dealer_id = v_dealer_id
+    where s.id = (p_payload->>'service_id')::uuid
+      and s.is_active = true
+      and ds.is_active = true;
+    if v_service_id is null then
+      raise exception 'Servicio no habilitado en la sucursal' using errcode = 'P0001';
+    end if;
+  elsif v_service_code is not null then
+    select s.id, s.service_category
+    into v_service_id, v_service_type
+    from public.services as s
+    join public.dealer_services as ds on ds.service_id = s.id and ds.dealer_id = v_dealer_id
+    where s.code = v_service_code
+      and s.is_active = true
+      and ds.is_active = true;
+    if v_service_id is null then
+      raise exception 'Servicio no habilitado en la sucursal' using errcode = 'P0001';
+    end if;
+  else
+    v_service_type := coalesce(nullif(trim(coalesce(p_payload->>'service_type', '')), ''), 'preventive');
+  end if;
+
+  select id into v_cust_id from public.customers where phone = v_phone limit 1;
+  if v_cust_id is null then
+    insert into public.customers (
+      first_name, last_name, email, phone, preferred_contact_channel,
+      privacy_notice_accepted_at, privacy_notice_version
+    )
+    values (
+      v_first_name, v_last_name, v_email, v_phone, v_channel,
+      now(), v_privacy_version
+    )
+    returning id into v_cust_id;
+  else
+    update public.customers
+    set first_name = coalesce(v_first_name, first_name),
+        last_name = coalesce(v_last_name, last_name),
+        email = coalesce(v_email, email),
+        preferred_contact_channel = coalesce(v_channel, preferred_contact_channel),
+        privacy_notice_accepted_at = now(),
+        privacy_notice_version = v_privacy_version
+    where id = v_cust_id;
+  end if;
+
+  insert into public.vehicles (customer_id, make, model, model_year, odometer_km, vin_demo, plate_demo)
+  values (v_cust_id, 'Mazda', v_model, v_year, v_odometer, v_vin, v_plate)
+  returning id into v_veh_id;
+
+  v_req_id := gen_random_uuid();
+  v_req_number := 'REQ-DRF-' || upper(substr(replace(v_req_id::text, '-', ''), 1, 8));
+
+  insert into public.service_requests (
+    id, request_number, customer_id, vehicle_id, dealer_id, service_type, service_id,
+    status, channel, customer_description, idempotency_key, request_payload_hash
+  )
+  values (
+    v_req_id, v_req_number, v_cust_id, v_veh_id, v_dealer_id, v_service_type, v_service_id,
+    'draft', v_channel, nullif(trim(coalesce(p_payload->>'message', '')), ''), v_idem_key, v_payload_hash
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'idempotent_replay', false,
+    'request_id', v_req_id,
+    'request_number', v_req_number,
+    'status', 'draft',
+    'dealer_id', v_dealer_id,
+    'service_id', v_service_id,
+    'privacy_notice_version', v_privacy_version,
+    'correlation_id', v_corr_id
+  );
+end;
+$$;
+
+revoke all on function public.create_draft_service_request(jsonb) from public, anon, authenticated;
+grant execute on function public.create_draft_service_request(jsonb) to service_role;
