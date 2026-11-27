@@ -137,8 +137,15 @@ class _FakeVinRescheduleGateway:
 
     async def rest_insert(self, table: str, payload: dict):
         if table == "customer_email_confirmations":
-            self.inserted_confirmations.append(payload)
-            return [payload]
+            row = {"id": str(uuid4()), **payload}
+            self.inserted_confirmations.append(row)
+            return [row]
+        return [payload]
+
+    async def rest_patch(self, table: str, params: dict, payload: dict):
+        if table == "customer_email_confirmations" and self.inserted_confirmations:
+            self.inserted_confirmations[-1].update(payload)
+            return [self.inserted_confirmations[-1]]
         return [payload]
 
 

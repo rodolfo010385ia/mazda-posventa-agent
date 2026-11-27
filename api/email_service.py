@@ -86,7 +86,7 @@ def build_preventive_confirmation_email(
     """Construye el mensaje MIME (texto plano + HTML Mazda) con enlace, auto, mapa y advertencia de 1 hora."""
     msg = EmailMessage()
     msg["Subject"] = (
-        f"Confirma el cambio de horario de tu cita Mazda ({request_number}) — Vigencia 1 hora"
+        f"Confirma cambio de horario ({slot_date} {slot_time} hrs) · Mazda ({request_number})"
         if is_reschedule
         else f"Confirma tu cita Mazda Posventa ({request_number}) — Vigencia 1 hora"
     )

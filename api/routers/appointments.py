@@ -659,11 +659,7 @@ async def lookup_or_reschedule_appointment(
         google_maps_url=resched_maps_url,
     )
 
-    delivery_status, delivery_err = await run_in_threadpool(send_smtp_email_sync, settings, msg)
-    if delivery_status == "failed":
-        logger.warning("Fallo envío SMTP de reagendamiento (%s): %s", sr["request_number"], delivery_err)
-
-    await gateway.rest_insert(
+    conf_rows = await gateway.rest_insert(
         "customer_email_confirmations",
         payload={
             "request_id": str(sr["id"]),
@@ -672,12 +668,23 @@ async def lookup_or_reschedule_appointment(
             "email_to": cust_email,
             "token_hash": token_hash,
             "expires_at": str(hold_res["expires_at"]),
-            "delivery_status": delivery_status,
-            "delivery_error": delivery_err,
+            "delivery_status": "pending",
             "replaces_appointment_id": str(appt["id"]) if appt else None,
             "previous_slot_id": str(cur_slot_id) if cur_slot_id else None,
         },
     )
+    conf_id = conf_rows[0]["id"] if conf_rows and isinstance(conf_rows[0], dict) and conf_rows[0].get("id") else None
+
+    delivery_status, delivery_err = await run_in_threadpool(send_smtp_email_sync, settings, msg)
+    if delivery_status == "failed":
+        logger.warning("Fallo envío SMTP de reagendamiento (%s): %s", sr["request_number"], delivery_err)
+
+    if conf_id:
+        await gateway.rest_patch(
+            "customer_email_confirmations",
+            params={"id": f"eq.{conf_id}"},
+            payload={"delivery_status": delivery_status, "delivery_error": delivery_err},
+        )
 
     tail_note = (
         "si no lo confirmas dentro de ese plazo, se mantendrá tu horario anterior."
