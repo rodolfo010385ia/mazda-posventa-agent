@@ -6,9 +6,11 @@ from email.message import EmailMessage
 import hashlib
 import html
 import logging
+import re
 import secrets
 import smtplib
 from typing import Any
+from urllib.parse import quote_plus
 
 from api.config import Settings
 
@@ -26,6 +28,42 @@ def hash_confirmation_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.strip().encode("utf-8")).hexdigest()
 
 
+def build_google_maps_url(
+    *,
+    address: str | None = None,
+    city: str | None = None,
+    state: str | None = None,
+    postal_code: str | None = None,
+) -> str:
+    """Genera URL universal de Google Maps ('Cómo llegar') limpiando etiquetas sintéticas de demo."""
+    clean_addr = re.sub(r"\b(fictici[oa]s?|demo|no\s+real)\b", "", str(address or ""), flags=re.IGNORECASE)
+    clean_addr = re.sub(r"\s{2,}", " ", clean_addr).strip(" ,.-—")
+    parts = [p.strip() for p in [clean_addr, f"C.P. {postal_code}" if postal_code else "", city or "", state or "", "México"] if p and p.strip()]
+    destination = ", ".join(parts) if parts else "Mazda México"
+    return f"https://www.google.com/maps/dir/?api=1&destination={quote_plus(destination)}"
+
+
+def format_vehicle_summary(veh: dict[str, Any] | None) -> tuple[str | None, str | None]:
+    """Devuelve ('Modelo - Año', 'VIN') listos para mostrar en correo y pantalla."""
+    if not veh:
+        return None, None
+    model = str(veh.get("model") or "").strip()
+    make = str(veh.get("make") or "Mazda").strip()
+    year = veh.get("model_year")
+    if model and not model.lower().startswith("mazda") and make:
+        label = f"{make} {model}"
+    else:
+        label = model
+    if label and year:
+        summary = f"{label} - {year}"
+    elif label:
+        summary = label
+    else:
+        summary = None
+    vin = str(veh.get("vin_demo") or veh.get("vin") or "").strip().upper() or None
+    return summary, vin
+
+
 def build_preventive_confirmation_email(
     *,
     to_email: str,
@@ -41,8 +79,11 @@ def build_preventive_confirmation_email(
     confirm_url: str,
     is_reschedule: bool = False,
     previous_slot_label: str | None = None,
+    vehicle_summary: str | None = None,
+    vehicle_vin: str | None = None,
+    google_maps_url: str | None = None,
 ) -> EmailMessage:
-    """Construye el mensaje MIME (texto plano + HTML Mazda) con enlace y advertencia de 1 hora."""
+    """Construye el mensaje MIME (texto plano + HTML Mazda) con enlace, auto, mapa y advertencia de 1 hora."""
     msg = EmailMessage()
     msg["Subject"] = (
         f"Confirma el cambio de horario de tu cita Mazda ({request_number}) — Vigencia 1 hora"
@@ -59,11 +100,20 @@ def build_preventive_confirmation_email(
         else f"Reservamos temporalmente tu horario de mantenimiento preventivo (Folio {request_number}).\n"
     )
 
+    veh_plain = ""
+    if vehicle_summary:
+        veh_plain += f"- Vehículo: {vehicle_summary}\n"
+    if vehicle_vin:
+        veh_plain += f"- VIN: {vehicle_vin}\n"
+    maps_plain = f"- Cómo llegar (Google Maps): {google_maps_url}\n" if google_maps_url else ""
+
     plain_body = (
         f"Hola {customer_name},\n\n"
         f"{intro_plain}\n"
         f"Detalle de la solicitud:\n"
+        f"{veh_plain}"
         f"- Distribuidor: {dealer_name} ({dealer_address})\n"
+        f"{maps_plain}"
         f"- Servicio: {service_name}\n"
         f"- {'Nuevo horario solicitado' if is_reschedule else 'Fecha y horario'}: {slot_date} a las {slot_time} hrs\n\n"
         f"IMPORTANTE: Solo dispones de 1 hora (hasta las {expires_at_label}) para confirmar tu cita. "
@@ -81,6 +131,20 @@ def build_preventive_confirmation_email(
         if is_reschedule
         else f"Apartamos temporalmente el horario que solicitaste con folio <strong>{esc(request_number)}</strong>."
     )
+    veh_html = ""
+    if vehicle_summary:
+        veh_html += f"<div><strong>Vehículo:</strong> {esc(vehicle_summary)}</div>"
+    if vehicle_vin:
+        veh_html += f"<div><strong>VIN:</strong> <code style='background:#e2e8f0;padding:1px 6px;border-radius:4px;font-size:12.5px;'>{esc(vehicle_vin)}</code></div>"
+    maps_html = (
+        f"<div style='margin-top:4px;margin-bottom:4px;'>"
+        f"<a href='{esc(google_maps_url)}' target='_blank' rel='noopener noreferrer' "
+        f"style='color:#9e1b32;font-weight:600;text-decoration:underline;font-size:13px;'>"
+        f"📍 Ver ubicación y cómo llegar en Google Maps →</a></div>"
+        if google_maps_url
+        else ""
+    )
+
     html_body = f"""<!DOCTYPE html>
 <html lang="es">
 <body style="margin:0;padding:24px;background:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1c222b;">
@@ -95,8 +159,10 @@ def build_preventive_confirmation_email(
         {intro_html}
       </p>
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;font-size:13.5px;line-height:1.6;margin-bottom:16px;">
+        {veh_html}
         <div><strong>Distribuidor:</strong> {esc(dealer_name)}</div>
         <div><strong>Ubicación:</strong> {esc(dealer_address)}</div>
+        {maps_html}
         <div><strong>Servicio:</strong> {esc(service_name)}</div>
         <div><strong>Fecha y horario:</strong> {esc(slot_date)} · {esc(slot_time)} hrs</div>
       </div>

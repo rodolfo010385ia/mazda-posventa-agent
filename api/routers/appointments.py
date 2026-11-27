@@ -19,7 +19,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
 from api.config import get_settings
 from api.email_service import (
+    build_google_maps_url,
     build_preventive_confirmation_email,
+    format_vehicle_summary,
     generate_confirmation_token,
     hash_confirmation_token,
     send_smtp_email_sync,
@@ -152,14 +154,29 @@ async def preview_email_confirmation(
 
     sr_rows = await gateway.rest_get(
         "service_requests",
-        params={"select": "request_number,service_id", "id": f"eq.{conf['request_id']}", "limit": "1"},
+        params={"select": "request_number,service_id,vehicle_id", "id": f"eq.{conf['request_id']}", "limit": "1"},
     )
     sr = sr_rows[0] if sr_rows else {}
     dealer_rows = await gateway.rest_get(
         "dealers",
-        params={"select": "name,address,city,state,timezone", "id": f"eq.{conf['dealer_id']}", "limit": "1"},
+        params={"select": "name,address,city,state,postal_code,timezone", "id": f"eq.{conf['dealer_id']}", "limit": "1"},
     )
     dealer = dealer_rows[0] if dealer_rows else {}
+    veh_preview: dict[str, Any] = {}
+    if sr.get("vehicle_id"):
+        vp_rows = await gateway.rest_get(
+            "vehicles",
+            params={"select": "make,model,model_year,vin_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
+        )
+        if vp_rows:
+            veh_preview = vp_rows[0]
+    vp_summary, vp_vin = format_vehicle_summary(veh_preview)
+    vp_maps_url = build_google_maps_url(
+        address=dealer.get("address"),
+        city=dealer.get("city"),
+        state=dealer.get("state"),
+        postal_code=dealer.get("postal_code"),
+    )
     tz_name = str(dealer.get("timezone") or "America/Mexico_City")
     try:
         tz = ZoneInfo(tz_name)
@@ -184,9 +201,22 @@ async def preview_email_confirmation(
 
     esc = html.escape
     exp_local = exp_dt.astimezone(tz).strftime("%H:%M hrs")
+    veh_lines = ""
+    if vp_summary:
+        veh_lines += f"<strong>Vehículo:</strong> {esc(vp_summary)}<br>"
+    if vp_vin:
+        veh_lines += f"<strong>VIN:</strong> <code>{esc(vp_vin)}</code><br>"
+    maps_line = (
+        f"<a href='{esc(vp_maps_url)}' target='_blank' rel='noopener noreferrer' style='color:#9e1b32;font-weight:600;'>"
+        "📍 Ver ubicación y cómo llegar en Google Maps →</a><br>"
+        if vp_maps_url
+        else ""
+    )
     summary_html = (
         f"<p><strong>Folio:</strong> {esc(str(sr.get('request_number') or ''))}<br>"
+        f"{veh_lines}"
         f"<strong>Distribuidor:</strong> {esc(str(dealer.get('name') or ''))}<br>"
+        f"{maps_line}"
         f"<strong>Servicio:</strong> {esc(svc_name)}<br>"
         f"<strong>Fecha y horario:</strong> {esc(slot_txt)}</p>"
         f"<p style='background:#fffbeb;border:1px solid #d97706;border-radius:8px;padding:10px 12px;color:#78350f;font-size:13px;'>"
@@ -441,7 +471,7 @@ async def lookup_or_reschedule_appointment(
     if sr.get("vehicle_id"):
         veh_rows = await gateway.rest_get(
             "vehicles",
-            params={"select": "id,vin_demo,plate_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
+            params={"select": "id,make,model,model_year,vin_demo,plate_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
         )
         if veh_rows:
             veh = veh_rows[0]
@@ -556,7 +586,7 @@ async def lookup_or_reschedule_appointment(
     new_slot = new_slot_rows[0] if new_slot_rows else {}
     new_dealer_rows = await gateway.rest_get(
         "dealers",
-        params={"select": "id,code,name,address,city,state,timezone", "id": f"eq.{new_slot.get('dealer_id', appt['dealer_id'])}", "limit": "1"},
+        params={"select": "id,code,name,address,city,state,postal_code,timezone", "id": f"eq.{new_slot.get('dealer_id', appt['dealer_id'])}", "limit": "1"},
     )
     new_dealer = new_dealer_rows[0] if new_dealer_rows else dealer
     new_tz_name = str(new_dealer.get("timezone") or tz_name)
@@ -582,6 +612,13 @@ async def lookup_or_reschedule_appointment(
 
     full_name = " ".join(part for part in [cust.get("first_name"), cust.get("last_name")] if part).strip() or "Cliente Mazda"
     dealer_addr = ", ".join(p for p in [new_dealer.get("address"), new_dealer.get("city"), new_dealer.get("state")] if p)
+    veh_summary, veh_vin = format_vehicle_summary(veh)
+    resched_maps_url = build_google_maps_url(
+        address=new_dealer.get("address"),
+        city=new_dealer.get("city"),
+        state=new_dealer.get("state"),
+        postal_code=new_dealer.get("postal_code"),
+    )
 
     msg = build_preventive_confirmation_email(
         to_email=cust_email,
@@ -597,6 +634,9 @@ async def lookup_or_reschedule_appointment(
         confirm_url=confirm_url,
         is_reschedule=True,
         previous_slot_label=current_slot_label,
+        vehicle_summary=veh_summary,
+        vehicle_vin=veh_vin,
+        google_maps_url=resched_maps_url,
     )
 
     delivery_status, delivery_err = await run_in_threadpool(send_smtp_email_sync, settings, msg)

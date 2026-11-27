@@ -12,7 +12,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, Query, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
-from api.email_service import build_preventive_confirmation_email, generate_confirmation_token, send_smtp_email_sync
+from api.email_service import (
+    build_google_maps_url,
+    build_preventive_confirmation_email,
+    format_vehicle_summary,
+    generate_confirmation_token,
+    send_smtp_email_sync,
+)
 from api.routers.branches import resolve_branch
 from api.schemas import (
     AvailabilitySlotItem,
@@ -42,7 +48,7 @@ async def _dispatch_preventive_email_confirmation(
         req_rows = await gateway.rest_get(
             "service_requests",
             params={
-                "select": "id,request_number,service_type,is_safety_critical,dealer_id,service_id,customer_id",
+                "select": "id,request_number,service_type,is_safety_critical,dealer_id,service_id,customer_id,vehicle_id",
                 "id": f"eq.{req_id}",
                 "limit": "1",
             },
@@ -83,9 +89,24 @@ async def _dispatch_preventive_email_confirmation(
 
         dealer_rows = await gateway.rest_get(
             "dealers",
-            params={"select": "name,address,city,state,timezone", "id": f"eq.{hold_row['dealer_id']}", "limit": "1"},
+            params={"select": "name,address,city,state,postal_code,timezone", "id": f"eq.{hold_row['dealer_id']}", "limit": "1"},
         )
         dealer = dealer_rows[0] if dealer_rows else {}
+        veh: dict[str, Any] = {}
+        if sr.get("vehicle_id"):
+            veh_rows = await gateway.rest_get(
+                "vehicles",
+                params={"select": "make,model,model_year,vin_demo,plate_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
+            )
+            if veh_rows:
+                veh = veh_rows[0]
+        veh_summary, veh_vin = format_vehicle_summary(veh)
+        maps_url = build_google_maps_url(
+            address=dealer.get("address"),
+            city=dealer.get("city"),
+            state=dealer.get("state"),
+            postal_code=dealer.get("postal_code"),
+        )
         tz_name = str(dealer.get("timezone") or "America/Mexico_City")
         try:
             tz = ZoneInfo(tz_name)
@@ -131,6 +152,9 @@ async def _dispatch_preventive_email_confirmation(
             slot_time=slot_time,
             expires_at_label=exp_label,
             confirm_url=confirm_url,
+            vehicle_summary=veh_summary,
+            vehicle_vin=veh_vin,
+            google_maps_url=maps_url,
         )
         delivery_status, delivery_error = await asyncio.to_thread(send_smtp_email_sync, gateway.settings, email_msg)
         if conf_id:

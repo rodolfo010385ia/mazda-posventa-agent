@@ -268,6 +268,45 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         proc = subprocess.run(["node", "-e", js_check], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
 
+    def test_confirmation_email_includes_vehicle_and_google_maps_link(self) -> None:
+        from api.email_service import build_google_maps_url, build_preventive_confirmation_email, format_vehicle_summary
+        veh_summary, veh_vin = format_vehicle_summary({
+            "make": "Mazda",
+            "model": "Mazda 3",
+            "model_year": 2021,
+            "vin_demo": "3MZBPCCL7MM212728",
+        })
+        self.assertEqual(veh_summary, "Mazda 3 - 2021")
+        self.assertEqual(veh_vin, "3MZBPCCL7MM212728")
+        maps_url = build_google_maps_url(
+            address="Blvd. Bernardo Quintana Ficticio 400, Col. Álamos Demo",
+            city="Santiago de Querétaro",
+            state="Querétaro",
+            postal_code="76020",
+        )
+        self.assertIn("https://www.google.com/maps/dir/?api=1&destination=", maps_url)
+        self.assertNotIn("Ficticio", maps_url)
+        msg = build_preventive_confirmation_email(
+            to_email="rodolfo010385ia@gmail.com",
+            from_email="Mazda Posventa <no-reply@mazda.local>",
+            customer_name="Rodolfo Anaya",
+            request_number="REQ-DRF-E919B299",
+            dealer_name="Concesionaria ficticia 064",
+            dealer_address="Blvd. Bernardo Quintana 400, Querétaro",
+            service_name="S2 · Mantenimiento Preventivo 20,000 km",
+            slot_date="2026-11-27",
+            slot_time="11:00",
+            expires_at_label="12:00 hrs",
+            confirm_url="https://example.org/confirm?token=abc",
+            vehicle_summary=veh_summary,
+            vehicle_vin=veh_vin,
+            google_maps_url=maps_url,
+        )
+        raw_mime = msg.as_string()
+        self.assertIn("Mazda 3 - 2021", raw_mime)
+        self.assertIn("3MZBPCCL7MM212728", raw_mime)
+        self.assertIn("google.com/maps/dir", raw_mime)
+
 
 if __name__ == "__main__":
     unittest.main()
