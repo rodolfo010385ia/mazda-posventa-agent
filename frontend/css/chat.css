@@ -876,10 +876,16 @@ button:focus-visible {
 .legal-footer {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 0 20px 28px;
+  padding: 0 20px 36px;
   font-size: 12px;
   color: var(--mz-muted);
   text-align: center;
+}
+
+@media (max-width: 768px) {
+  .legal-footer {
+    padding-bottom: 96px;
+  }
 }
 
 /* Floating Assistant Launcher (collapsed by default) */

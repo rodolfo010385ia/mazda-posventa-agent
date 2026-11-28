@@ -25,6 +25,28 @@
 5. **Paso 5 — Pruebas automatizadas de trazabilidad y cero fuga de PII:**
    - Añadir suite `python/test_observability_and_tracing.py` que verifique: propagación de `X-Correlation-ID`, escritura sanitizada en `public.error_logs` ante fallo SMTP / PostgREST / `422` / fallback n8n, que un fallo al escribir el log nunca rompa la transacción del cliente, y que ningún correo, teléfono, token o API key quede en texto claro.
 
+### 2026-11-27 (bloque 4) — Corrección de flujo correctivo en Portal Cliente: bucle de seguridad en chat, error `409` por cambio Preventivo ↔ Correctivo y mensajes de error limpios (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **Orquestación n8n ([mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json), [mazda-posventa-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json), [mazda-posventa-multichannel-adapter-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json), [mazda-posventa-availability-bridge-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json)):**
+    - Acotada la guardia crítica determinista a peligros vitales reales al conducir (`pedal esponjoso/al fondo`, `sin frenos`, `no frena`, `falla de frenos`, `ruido metálico fuerte al frenar`, `volante/dirección trabada`, `humo`, `fuego/incendio`, `olor/fuga de gasolina o líquido`), permitiendo que síntomas ordinarios de taller (ej. testigo encendido + vibración en arranque → `SRV-CORR-DIAG`, revisión de frenos `SRV-CORR-FRENOS`, A/C `SRV-CORR-AC`) entren como `corrective_triage` con apartado de 15 min + aprobación humana.
+    - Eliminado el envenenamiento por memoria en `Validar Decision y Reglas Negocio` y `Mazda Posventa AI Agent`: `safety_signals` solo activa bloqueo crítico cuando el mensaje **actual** contiene peligro activo, evitando que preguntas de seguimiento (*«¿entonces no puedo agendar?»*) o cambios a servicios generales repitan el aviso enlatado.
+    - En `Multichannel Adapter`: los códigos `SRV-CORR-*` fuerzan siempre `service_type = 'corrective'` (`ttl_minutes = 15`), e invalidan `request_id` previo en `webSessions` si el cliente cambia de sucursal o de categoría (`preventive` ↔ `corrective`).
+    - En `Availability Bridge`: `parseUpstreamError` desempaca el JSON embebido en `res.error.message` (`409 - "{\"error_code\":...}"`) devolviendo mensajes limpios en español.
+  - **Portal Cliente ([chat.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/chat.js), [chat.css](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/css/chat.css)):**
+    - Huella `computeDraftFingerprint()` + `invalidateDraftIfContextChanged()`: al cambiar sucursal, categoría (`Preventivo` ↔ `General / Correctivo`), servicio o VIN antes de confirmar, invalida `lastRequestId` / `pendingDraftIdemKey`, filtra `loadAvailability()` por `service_type` / `service_code` y recarga automáticamente los horarios compatibles (eliminando el `409 El tipo de servicio de la solicitud no coincide con el horario`).
+    - `unwrapEmbeddedError()` en `translateApiError()` como defensa adicional contra JSON escapado, y `padding-bottom: 96px` en `.legal-footer` móvil para evitar traslape con el botón flotante del asistente.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/chat.js` y `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **85/85 OK** (incluye nueva prueba en [test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py#L353-L401)).
+  - Despliegue a `TEST` (`./secrets/deploy_env.sh test --skip-db --skip-api`): revisión `proyectoservicioposventa-web-test-00016-5bp` activa y 6 workflows promovidos en `n8n-test`.
+  - **Verificación en vivo de 4 turnos en una misma sesión contra `n8n-test`:**
+    1. *«El auto tiene encendido un testigo y vibra en el arranque»* → `intent: corrective_triage`, `safety_alert: false`, orienta diagnóstico general (`$1,250 MXN`) con aprobación de asesor.
+    2. *«Siento el pedal esponjoso al frenar»* → `safety_alert: true` (bloqueo crítico activo).
+    3. *«¿Entonces no puedo agendar la cita virtual para este servicio?»* → `safety_alert: false`, responde directamente sin quedar trabado.
+    4. *«¿Me puedes ayudar a agendar una cita para servicio general de limpieza de aire acondicionado?»* (`SRV-CORR-AC`) → `safety_alert: false`, cotiza `$1,190 MXN` y horarios reales en `Concesionaria ficticia 020 en Ciudad de México`.
+- **Pendientes:**
+  - Repetir prueba del usuario desde móvil/navegador en `/chat.html` agendando cita correctiva y luego autorizarla en el Panel del Asesor (`/`) con el botón **«Procesar cola»**.
+
 ### 2026-11-27 (bloque 3) — Botón manual «Procesar cola» en Panel del Asesor y verificación de Worker en `TEST` (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**

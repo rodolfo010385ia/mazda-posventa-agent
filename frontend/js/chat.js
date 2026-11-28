@@ -99,6 +99,7 @@ const state = {
   lastRequestId: null,
   lastRequestNumber: null,
   lastRequestStatus: null,
+  lastDraftFingerprint: null,
   approvalEventId: null,
   pendingDraftIdemKey: null,
   pendingHoldTokenBySlot: {},
@@ -347,13 +348,46 @@ function clearError() {
   els.errorText.textContent = '';
 }
 
+function unwrapEmbeddedError(status, body) {
+  let effBody = body && typeof body === 'object' ? body : {};
+  let rawMsg = String(effBody.message_es || effBody.message || (effBody.error && effBody.error.message_es) || '');
+  if (rawMsg && (rawMsg.includes('{') || /^\d{3}\s*-/.test(rawMsg))) {
+    const subMatch = rawMsg.match(/^(?:\d{3}\s*-\s*)?(.+)$/s);
+    if (subMatch) {
+      const candidate = subMatch[1].trim();
+      try {
+        const p1 = JSON.parse(candidate);
+        const parsed = typeof p1 === 'string' ? JSON.parse(p1) : p1;
+        if (parsed && typeof parsed === 'object') {
+          effBody = { ...effBody, ...parsed };
+          rawMsg = String(parsed.message_es || parsed.message || '');
+        }
+      } catch {
+        const braceIdx = candidate.indexOf('{');
+        if (braceIdx >= 0) {
+          try {
+            const parsed = JSON.parse(candidate.slice(braceIdx));
+            if (parsed && typeof parsed === 'object') {
+              effBody = { ...effBody, ...parsed };
+              rawMsg = String(parsed.message_es || parsed.message || '');
+            }
+          } catch {
+            // conservar rawMsg limpio abajo
+          }
+        }
+      }
+    }
+  }
+  const errCode = String(effBody.error_code || (effBody.error && effBody.error.code) || '');
+  return { errCode, rawMsg };
+}
+
 function translateApiError(status, body, fallbackMsg) {
-  const errCode = (body && (body.error_code || (body.error && body.error.code))) || '';
-  const rawMsg = (body && (body.message_es || body.message || (body.error && body.error.message_es))) || '';
+  const { errCode, rawMsg } = unwrapEmbeddedError(status, body);
   if (status === 401) return 'No pudimos validar la autorización de esta consulta. Intenta recargar la página.';
   if (status === 403) return 'No tienes permiso para consultar la información solicitada.';
   if (status === 404) return rawMsg || 'No encontramos la sucursal o servicio seleccionado.';
-  if (status === 409 || errCode === 'AVAILABILITY_CONFLICT') {
+  if (status === 409 || errCode === 'AVAILABILITY_CONFLICT' || errCode === 'VIN_ACTIVE_BOOKING') {
     return rawMsg || 'Este horario acaba de ser tomado o su reserva temporal venció. Por favor elige otro horario.';
   }
   if (status === 422) return rawMsg || 'Verifica que todos los campos obligatorios sean válidos.';
@@ -725,7 +759,11 @@ async function loadAvailability() {
     timezone: tzVal,
     only_bookable: 'false',
   });
-  if (serviceCode) params.set('service_code', serviceCode);
+  if (serviceCode) {
+    params.set('service_code', serviceCode);
+  } else if (state.selectedCategory) {
+    params.set('service_type', state.selectedCategory);
+  }
 
   try {
     const res = await fetch(`${BRANCHES_ENDPOINT}/${encodeURIComponent(branchCode)}/availability?${params.toString()}`, {
@@ -921,8 +959,45 @@ async function verifyVinInRealTime() {
   }
 }
 
+function computeDraftFingerprint() {
+  const dealer = (els.dealerCode && els.dealerCode.value) || '';
+  const category = state.selectedCategory || (isCurrentServicePreventive() ? 'preventive' : 'corrective');
+  const svc = (els.serviceCode && els.serviceCode.value) || '';
+  const vin = (els.vehVin && els.vehVin.value ? els.vehVin.value.trim().toUpperCase() : '');
+  return `${dealer}|${category}|${svc}|${vin}`;
+}
+
+function invalidateDraftIfContextChanged() {
+  if (state.lastRequestStatus === 'confirmed') return;
+  const currentFp = computeDraftFingerprint();
+  if (state.lastDraftFingerprint && state.lastDraftFingerprint === currentFp) return;
+  if (!state.lastRequestId && !state.pendingDraftIdemKey && !state.activeHold) return;
+
+  stopHoldCountdown();
+  state.lastRequestId = null;
+  state.lastRequestNumber = null;
+  state.lastRequestStatus = null;
+  state.lastDraftFingerprint = null;
+  state.activeHold = null;
+  state.approvalEventId = null;
+  state.pendingDraftIdemKey = null;
+  state.pendingHoldTokenBySlot = {};
+  state.pendingConfirmIdemKey = null;
+  if (els.holdSummary) {
+    els.holdSummary.classList.add('hidden');
+    els.holdSummary.classList.remove('confirmed');
+  }
+  updateConfirmButtonVisibility();
+}
+
 async function ensureDraftRequest() {
-  if (state.lastRequestId) return state.lastRequestId;
+  const currentFp = computeDraftFingerprint();
+  if (state.lastRequestId && state.lastDraftFingerprint === currentFp) {
+    return state.lastRequestId;
+  }
+  if (state.lastRequestId && state.lastDraftFingerprint !== currentFp) {
+    invalidateDraftIfContextChanged();
+  }
 
   const firstName = (els.firstName.value || '').trim();
   const lastName = (els.lastName.value || '').trim();
@@ -963,7 +1038,7 @@ async function ensureDraftRequest() {
   }
 
   if (!state.pendingDraftIdemKey) {
-    state.pendingDraftIdemKey = `draft_${state.sessionId}`;
+    state.pendingDraftIdemKey = makeId('draft').slice(0, 96);
   }
 
   const draftPayload = {
@@ -1003,6 +1078,7 @@ async function ensureDraftRequest() {
     state.lastRequestId = body.request_id;
     state.lastRequestNumber = body.request_number || null;
     state.lastRequestStatus = body.status || 'draft';
+    state.lastDraftFingerprint = currentFp;
     return state.lastRequestId;
   } catch {
     showBookingFeedback('No pudimos comunicarnos con el servicio de citas. Revisa tu conexión e inténtalo de nuevo.');
@@ -1020,6 +1096,12 @@ async function requestHoldForSlot(slot) {
   }
 
   const isPreventive = isCurrentServicePreventive();
+  const expectedSlotType = isPreventive ? 'preventive' : 'corrective';
+  if (slot.service_type && slot.service_type !== expectedSlotType) {
+    await loadAvailability();
+    showBookingFeedback('Actualizamos los horarios disponibles para el servicio seleccionado. Por favor elige el horario deseado y confírmalo.');
+    return;
+  }
   const ttlMinutes = isPreventive ? 60 : 15;
   state.isReserving = true;
   els.btnReserveSlot.disabled = true;
@@ -1313,6 +1395,7 @@ async function sendChatPayload(payload, isRetry = false) {
     if (body.request_id && (!hasExistingHold || body.request_id === state.lastRequestId || (body.hold_id && body.hold_token))) {
       state.lastRequestId = body.request_id;
       if (body.request_number) state.lastRequestNumber = body.request_number;
+      state.lastDraftFingerprint = computeDraftFingerprint();
     } else if (body.request_number && (!hasExistingHold || body.request_id === state.lastRequestId)) {
       state.lastRequestNumber = body.request_number;
     }
@@ -1374,6 +1457,7 @@ function resetSession() {
   state.lastRequestId = null;
   state.lastRequestNumber = null;
   state.lastRequestStatus = null;
+  state.lastDraftFingerprint = null;
   state.approvalEventId = null;
   state.pendingDraftIdemKey = null;
   state.pendingHoldTokenBySlot = {};
@@ -1431,6 +1515,7 @@ if (els.btnOpenMap) {
 if (els.dealerState) {
   els.dealerState.addEventListener('change', async () => {
     populateDealersForState(els.dealerState.value);
+    invalidateDraftIfContextChanged();
     els.slotsList.textContent = '';
     state.selectedSlot = null;
     if (els.selectedSlotBanner) els.selectedSlotBanner.classList.add('hidden');
@@ -1441,6 +1526,7 @@ if (els.dealerState) {
 }
 
 els.dealerCode.addEventListener('change', async () => {
+  invalidateDraftIfContextChanged();
   if (!els.dealerCode.value) {
     state.selectedBranch = null;
     renderSelectedBranchHint();
@@ -1454,6 +1540,14 @@ for (const radio of els.categoryRadios) {
   radio.addEventListener('change', () => {
     updateCategoryRadioUI();
     renderServiceOptionsForCategory();
+    invalidateDraftIfContextChanged();
+    state.selectedSlot = null;
+    if (els.selectedSlotBanner) els.selectedSlotBanner.classList.add('hidden');
+    if (els.dealerCode.value) {
+      void loadAvailability();
+    } else {
+      els.slotsList.textContent = '';
+    }
   });
 }
 
@@ -1467,6 +1561,11 @@ els.serviceCode.addEventListener('change', () => {
     els.serviceSuggestedBadge.classList.toggle('hidden', !(match && (match.service_code || match.code) === code));
   }
   renderServiceEstimateCard(state.selectedService);
+  updateReserveButtonLabel();
+  invalidateDraftIfContextChanged();
+  if (els.dealerCode.value && code) {
+    void loadAvailability();
+  }
 });
 
 if (els.vehKm) {

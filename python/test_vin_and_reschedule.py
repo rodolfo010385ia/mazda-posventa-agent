@@ -350,6 +350,58 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         finally:
             app.dependency_overrides.pop(require_authenticated_actor, None)
 
+    def test_corrective_flow_safety_memory_draft_fingerprint_and_error_unwrapping(self) -> None:
+        import subprocess
+
+        chat_js = (ROOT / "frontend/js/chat.js").read_text(encoding="utf-8")
+        self.assertIn("computeDraftFingerprint", chat_js)
+        self.assertIn("invalidateDraftIfContextChanged", chat_js)
+        self.assertIn("unwrapEmbeddedError", chat_js)
+        self.assertIn("params.set('service_type', state.selectedCategory)", chat_js)
+
+        ia_wf = json.loads((ROOT / "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json").read_text(encoding="utf-8"))
+        guard_code = next(n for n in ia_wf["nodes"] if n["name"] == "Validar Contrato y Guardia Previa")["parameters"]["jsCode"]
+        decision_code = next(n for n in ia_wf["nodes"] if n["name"] == "Validar Decision y Reglas Negocio")["parameters"]["jsCode"]
+        ab_wf = json.loads((ROOT / "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json").read_text(encoding="utf-8"))
+        hold_fmt_code = next(n for n in ab_wf["nodes"] if n["name"] == "Formatear Respuesta Hold")["parameters"]["jsCode"]
+
+        # Verificar en Node.js:
+        # 1) "testigo y vibra" o preguntas de seguimiento no se quedan trabadas con safety_alert aunque Gemini arrastre safety_signals de memoria
+        # 2) "pedal esponjoso" sí activa safety_alert
+        # 3) Formatear Respuesta Hold desempaca '409 - "{\"error_code\":...}"' sin filtrar JSON crudo
+        node_script = f"""
+const gFollow = (() => {{
+  const $input = {{ first: () => ({{ json: {{ correlation_id: 'corr_test_1234', idempotency_key: 'web:sess1:msg2', channel: 'web', message: 'Entonces no puedo agendar la cita virtual para este servicio?', customer: {{ first_name: 'Ana' }} }} }}) }};
+  return (() => {{ {guard_code} }})()[0].json;
+}})();
+if (gFollow.has_safety_critical !== false) throw new Error('Follow-up should not trigger guard');
+
+const dFollow = (() => {{
+  const $ = () => ({{ first: () => ({{ json: gFollow }}) }});
+  const $input = {{ first: () => ({{ json: {{ intent: 'appointment_availability', safety_signals: ['testigo encendido en memoria'], summary_es: 'Para diagnósticos generales sí puedes apartar horario de 15 min con aprobación de asesor.' }} }}) }};
+  return (() => {{ {decision_code} }})()[0].json.response;
+}})();
+if (dFollow.safety_alert !== false) throw new Error('Stale memory safety_signals must not lock follow-up');
+if (!dFollow.message_es.includes('15 min')) throw new Error('summary_es was overwritten');
+
+const gBrake = (() => {{
+  const $input = {{ first: () => ({{ json: {{ correlation_id: 'corr_test_1235', idempotency_key: 'web:sess1:msg3', channel: 'web', message: 'Siento el pedal esponjoso y no frena bien', customer: {{ first_name: 'Ana' }} }} }}) }};
+  return (() => {{ {guard_code} }})()[0].json;
+}})();
+if (gBrake.has_safety_critical !== true) throw new Error('Spongy brake pedal must trigger safety critical');
+
+const holdErr = (() => {{
+  const $input = {{ first: () => ({{ json: {{ error: {{ message: '409 - \"{{\\\\\"error_code\\\\\":\\\\\"AVAILABILITY_CONFLICT\\\\\",\\\\\"message\\\\\":\\\\\"El tipo de servicio de la solicitud no coincide con el horario\\\\\",\\\\\"detail\\\\\":null}}\"', status: 409 }} }} }}) }};
+  return (() => {{ {hold_fmt_code} }})()[0].json;
+}})();
+if (holdErr.http_status !== 409 || holdErr.error_code !== 'AVAILABILITY_CONFLICT') throw new Error('Bad error code: ' + JSON.stringify(holdErr));
+if (holdErr.message_es !== 'El tipo de servicio de la solicitud no coincide con el horario') throw new Error('Raw JSON leaked: ' + holdErr.message_es);
+console.log('NODE_VERIFICATION_OK');
+"""
+        proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+        self.assertIn("NODE_VERIFICATION_OK", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
