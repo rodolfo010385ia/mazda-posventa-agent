@@ -820,7 +820,9 @@ async function loadAvailability() {
 
     const bookableSlots = (body.slots || []).filter((s) => Boolean(s.is_bookable ?? s.bookable));
     if (bookableSlots.length === 0) {
-      els.availStatus.textContent = 'No encontramos horarios disponibles para esta fecha. Prueba con otro día.';
+      els.availStatus.textContent = dateVal === todayLocalIso()
+        ? 'Por la hora actual ya no quedan horarios disponibles para el día de hoy. Selecciona mañana u otra fecha próxima.'
+        : 'No encontramos horarios disponibles para esta fecha. Prueba con otro día.';
       return;
     }
 

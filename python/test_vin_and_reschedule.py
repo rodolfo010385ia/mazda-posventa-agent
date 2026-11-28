@@ -422,6 +422,158 @@ console.log('NODE_VERIFICATION_OK');
         self.assertIn("Servicio solicitado", panel_ui)
         self.assertIn("vin_demo", panel_ui)
 
+    def test_past_slots_filtered_and_sibling_slot_resolved_on_hold(self) -> None:
+        from datetime import timedelta, timezone
+        from api.auth import ActorContext, require_authenticated_actor
+        from api.config import get_settings
+
+        dealer_id = str(uuid4())
+        req_id = str(uuid4())
+        prev_slot_id = str(uuid4())
+        corr_slot_id = str(uuid4())
+        past_slot_id = str(uuid4())
+        hold_id = str(uuid4())
+
+        now_utc = datetime.now(timezone.utc)
+        past_iso = (now_utc - timedelta(hours=3)).isoformat().replace("+00:00", "Z")
+        future_iso = (now_utc + timedelta(hours=18)).isoformat().replace("+00:00", "Z")
+        future_end_iso = (now_utc + timedelta(hours=19)).isoformat().replace("+00:00", "Z")
+        future_date = (now_utc + timedelta(hours=18)).date().isoformat()
+
+        recorded_rpc_slot: list[str] = []
+
+        class _HoldAvailGateway:
+            settings = get_settings()
+
+            async def rest_get(self, table: str, params=None):
+                p = dict(params) if isinstance(params, list) else (params or {})
+                if table == "dealers":
+                    return [{
+                        "id": dealer_id,
+                        "code": "SYN-064",
+                        "name": "Concesionaria ficticia 064 — NO REAL",
+                        "city": "Querétaro",
+                        "state": "Querétaro",
+                        "timezone": "America/Mexico_City",
+                        "is_active": True,
+                    }]
+                if table == "v_branch_availability":
+                    return [
+                        {
+                            "slot_id": past_slot_id,
+                            "dealer_id": dealer_id,
+                            "dealer_code": "SYN-064",
+                            "dealer_name": "Concesionaria ficticia 064 — NO REAL",
+                            "dealer_timezone": "America/Mexico_City",
+                            "service_type": "corrective",
+                            "service_id": None,
+                            "service_code": None,
+                            "service_name": None,
+                            "starts_at": past_iso,
+                            "ends_at": past_iso,
+                            "local_date": now_utc.date().isoformat(),
+                            "local_starts_at": "09:00:00",
+                            "local_ends_at": "10:00:00",
+                            "capacity": 1,
+                            "reserved_count": 0,
+                            "held_count": 0,
+                            "available_capacity": 1,
+                            "slot_is_active": True,
+                            "exception_is_closed": False,
+                            "exception_reason": None,
+                            "is_bookable": True,
+                        },
+                        {
+                            "slot_id": corr_slot_id,
+                            "dealer_id": dealer_id,
+                            "dealer_code": "SYN-064",
+                            "dealer_name": "Concesionaria ficticia 064 — NO REAL",
+                            "dealer_timezone": "America/Mexico_City",
+                            "service_type": "corrective",
+                            "service_id": None,
+                            "service_code": None,
+                            "service_name": None,
+                            "starts_at": future_iso,
+                            "ends_at": future_end_iso,
+                            "local_date": future_date,
+                            "local_starts_at": "12:00:00",
+                            "local_ends_at": "13:00:00",
+                            "capacity": 1,
+                            "reserved_count": 0,
+                            "held_count": 0,
+                            "available_capacity": 1,
+                            "slot_is_active": True,
+                            "exception_is_closed": False,
+                            "exception_reason": None,
+                            "is_bookable": True,
+                        },
+                    ]
+                if table == "availability_slots":
+                    if p.get("id") == f"eq.{past_slot_id}":
+                        return [{"id": past_slot_id, "dealer_id": dealer_id, "service_type": "corrective", "starts_at": past_iso, "ends_at": past_iso}]
+                    if p.get("id") == f"eq.{prev_slot_id}":
+                        return [{"id": prev_slot_id, "dealer_id": dealer_id, "service_type": "preventive", "starts_at": future_iso, "ends_at": future_end_iso}]
+                    if p.get("service_type") == "eq.corrective" and p.get("starts_at") == f"eq.{future_iso}":
+                        return [{"id": corr_slot_id, "capacity": 1, "reserved_count": 0, "held_count": 0, "is_active": True}]
+                if table == "service_requests":
+                    return [{"id": req_id, "dealer_id": dealer_id, "service_type": "corrective", "service_id": None, "is_safety_critical": False}]
+                if table == "slot_holds":
+                    return [{
+                        "id": hold_id,
+                        "slot_id": corr_slot_id,
+                        "dealer_id": dealer_id,
+                        "service_id": None,
+                        "request_id": req_id,
+                        "channel": "web",
+                        "hold_token": "hold_test_sibling",
+                        "status": "active",
+                        "expires_at": future_end_iso,
+                        "released_at": None,
+                        "converted_at": None,
+                        "created_at": now_utc.isoformat(),
+                    }]
+                return []
+
+            async def rpc(self, fn: str, payload=None):
+                if fn == "create_slot_hold":
+                    recorded_rpc_slot.append(payload["p_slot_id"])
+                    return hold_id
+                return {}
+
+        app.dependency_overrides[get_gateway] = lambda: _HoldAvailGateway()
+        app.dependency_overrides[require_authenticated_actor] = lambda: ActorContext(actor_type="internal", role="internal")
+        try:
+            # 1) only_bookable=true excluye slots pasados de hoy
+            r_av = self.client.get(f"/api/v1/branches/SYN-064/availability?date={future_date}&only_bookable=true")
+            self.assertEqual(r_av.status_code, 200)
+            returned_ids = [s["slot_id"] for s in r_av.json()["slots"]]
+            self.assertEqual(returned_ids, [corr_slot_id])
+
+            # 2) intentar apartar un slot pasado devuelve 409 PAST_SLOT_NOT_ALLOWED
+            r_past = self.client.post("/api/v1/availability/holds", json={
+                "slot_id": past_slot_id,
+                "channel": "web",
+                "hold_token": "hold_past_1234",
+                "request_id": req_id,
+                "ttl_minutes": 15,
+            })
+            self.assertEqual(r_past.status_code, 409)
+            self.assertEqual(r_past.json()["error_code"], "PAST_SLOT_NOT_ALLOWED")
+
+            # 3) si el chat extrajo el slot preventive de las 12:00 pero la solicitud es corrective, resuelve automáticamente al slot corrective hermano de las 12:00
+            r_sib = self.client.post("/api/v1/availability/holds", json={
+                "slot_id": prev_slot_id,
+                "channel": "web",
+                "hold_token": "hold_test_sibling",
+                "request_id": req_id,
+                "ttl_minutes": 15,
+            })
+            self.assertEqual(r_sib.status_code, 201)
+            self.assertEqual(recorded_rpc_slot, [corr_slot_id])
+        finally:
+            app.dependency_overrides[get_gateway] = lambda: self.gateway
+            app.dependency_overrides.pop(require_authenticated_actor, None)
+
 
 if __name__ == "__main__":
     unittest.main()

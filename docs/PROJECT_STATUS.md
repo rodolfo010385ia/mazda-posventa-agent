@@ -25,6 +25,25 @@
 5. **Paso 5 — Pruebas automatizadas de trazabilidad y cero fuga de PII:**
    - Añadir suite `python/test_observability_and_tracing.py` que verifique: propagación de `X-Correlation-ID`, escritura sanitizada en `public.error_logs` ante fallo SMTP / PostgREST / `422` / fallback n8n, que un fallo al escribir el log nunca rompa la transacción del cliente, y que ningún correo, teléfono, token o API key quede en texto claro.
 
+### 2026-11-27 (bloque 6) — Filtro estricto de horarios pasados, coincidencia de `service_type` en apartado por chat y resolución de `ERR_BAD_REQUEST` (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **API ([availability.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/availability.py)):**
+    - `GET /api/v1/branches/{branch_id}/availability`: marca `is_bookable = False` (y excluye cuando `only_bookable=true`) cualquier slot cuyo `starts_at` sea menor o igual a `now_utc + 30 min`, impidiendo ofrecer horarios del día de hoy que ya pasaron.
+    - `POST /api/v1/availability/holds`: rechaza apartar horarios pasados (`409 PAST_SLOT_NOT_ALLOWED`) y, cuando `request.service_type != slot.service_type` en un mismo horario (`starts_at`) y sucursal (causa exacta del fallo en `REQ-DRF-82CBF026`), resuelve automáticamente al slot hermano activo del `service_type` correspondiente.
+  - **Orquestación n8n y Web ([mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json), [mazda-posventa-multichannel-adapter-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json), [chat.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/chat.js)):**
+    - Incluida fecha **y hora actual (`HH:mm`)** en `America/Mexico_City` dentro del `systemMessage` del agente, y parámetro `service_type` (`corrective` | `preventive`) en la herramienta `Consultar Horarios Disponibles` para reducir tamaño de respuesta y devolver únicamente UUIDs compatibles.
+    - Guardia en `Validar Decision y Reglas Negocio` contra respuestas vacías de `autoFix` (*«No se ha recibido ninguna solicitud clara.»*) y mensajes de error desempacados en `Formatear Respuesta Canal` (sin exponer `(ERR_BAD_REQUEST)`).
+    - Mensaje explícito en `chat.js` cuando por la hora actual ya no quedan horarios vigentes para el día de hoy.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/chat.js` y `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **87/87 OK** ([test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py#L425-L575)).
+  - Despliegue en `TEST`: `proyectoservicioposventa-api-test-00032-dn5`, `proyectoservicioposventa-web-test-00018-l4b` y 6 workflows actualizados en `n8n-test`.
+  - **Verificación en vivo (23:32 CST sobre `SYN-064`):**
+    - `GET /api/v1/branches/SYN-064/availability?date=2026-11-27&only_bookable=true` → **`0` horarios** (ningún horario pasado ofrecido).
+    - Conversación de 3 turnos para diagnóstico general de Mazda 3: Turno 1 ofreció directamente mañana `2026-11-28` (`12:00` y `13:00` correctivos) → Turno 2 eligió `12:00` → Turno 3 (`ACEPTO`) creó **`REQ-DRF-0F7A403C`** con apartado activo de 15 min (`a48155ae-e841-419e-a9cb-272735f9aa53`) sin errores.
+- **Pendientes:**
+  - Validación manual del usuario en chat/formulario y autorización en el Panel del Asesor (`/`).
+
 ### 2026-11-27 (bloque 5) — Opción abierta «Otro (especificar falla o síntoma)» (`SRV-CORR-OTRO`) en General / Correctivo con llegada directa al Panel del Asesor (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**

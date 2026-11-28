@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 import logging
 from typing import Any, Literal
 from uuid import UUID
@@ -273,10 +273,15 @@ async def get_branch_availability(
         params.append(("is_bookable", "eq.true"))
 
     rows = await gateway.rest_get("v_branch_availability", params=params)
+    min_bookable_utc = datetime.now(timezone.utc) + timedelta(minutes=30)
 
     slots: list[AvailabilitySlotItem] = []
     for row in rows:
-        is_bookable = bool(row["is_bookable"]) and branch_service_enabled
+        starts_raw = datetime.fromisoformat(str(row["starts_at"]).replace("Z", "+00:00"))
+        if starts_raw.tzinfo is None:
+            starts_raw = starts_raw.replace(tzinfo=timezone.utc)
+        is_future_slot = starts_raw > min_bookable_utc
+        is_bookable = bool(row["is_bookable"]) and branch_service_enabled and is_future_slot
         if only_bookable and not is_bookable:
             continue
 
@@ -341,12 +346,13 @@ async def create_availability_hold(
 ) -> HoldResponse:
     slot_rows = await gateway.rest_get(
         "availability_slots",
-        params={"select": "id,dealer_id", "id": f"eq.{body.slot_id}", "limit": "1"},
+        params={"select": "id,dealer_id,service_type,starts_at,ends_at", "id": f"eq.{body.slot_id}", "limit": "1"},
     )
     if not slot_rows:
         raise SupabaseAPIError(status.HTTP_404_NOT_FOUND, "SLOT_NOT_FOUND", "El horario solicitado no existe.")
 
-    enforce_dealer_isolation(actor, UUID(str(slot_rows[0]["dealer_id"])))
+    selected_slot = slot_rows[0]
+    enforce_dealer_isolation(actor, UUID(str(selected_slot["dealer_id"])))
 
     if body.request_id is None:
         raise SupabaseAPIError(
@@ -355,13 +361,52 @@ async def create_availability_hold(
             "request_id es obligatorio para apartar horario.",
         )
 
+    if selected_slot.get("starts_at"):
+        slot_starts_utc = datetime.fromisoformat(str(selected_slot["starts_at"]).replace("Z", "+00:00"))
+        if slot_starts_utc.tzinfo is None:
+            slot_starts_utc = slot_starts_utc.replace(tzinfo=timezone.utc)
+        if slot_starts_utc <= datetime.now(timezone.utc):
+            raise SupabaseAPIError(
+                status.HTTP_409_CONFLICT,
+                "PAST_SLOT_NOT_ALLOWED",
+                "El horario seleccionado ya pasó. Por favor elige una fecha u horario futuro.",
+            )
+
+    effective_slot_id = str(body.slot_id)
+    effective_service_id = str(body.service_id) if body.service_id else None
+
+    sr_rows = await gateway.rest_get(
+        "service_requests",
+        params={"select": "id,dealer_id,service_type,service_id", "id": f"eq.{body.request_id}", "limit": "1"},
+    )
+    if sr_rows:
+        sr = sr_rows[0]
+        if not effective_service_id and sr.get("service_id"):
+            effective_service_id = str(sr["service_id"])
+        req_stype = sr.get("service_type")
+        slot_stype = selected_slot.get("service_type")
+        if req_stype and slot_stype and req_stype != slot_stype and selected_slot.get("starts_at"):
+            sibling_rows = await gateway.rest_get(
+                "availability_slots",
+                params={
+                    "select": "id,capacity,reserved_count,held_count,is_active",
+                    "dealer_id": f"eq.{selected_slot['dealer_id']}",
+                    "starts_at": f"eq.{selected_slot['starts_at']}",
+                    "service_type": f"eq.{req_stype}",
+                    "is_active": "eq.true",
+                    "limit": "1",
+                },
+            )
+            if sibling_rows:
+                effective_slot_id = str(sibling_rows[0]["id"])
+
     hold_id = await gateway.rpc(
         "create_slot_hold",
         payload={
-            "p_slot_id": str(body.slot_id),
+            "p_slot_id": effective_slot_id,
             "p_channel": body.channel,
             "p_hold_token": body.hold_token.strip(),
-            "p_service_id": str(body.service_id) if body.service_id else None,
+            "p_service_id": effective_service_id,
             "p_request_id": str(body.request_id) if body.request_id else None,
             "p_ttl_minutes": body.ttl_minutes,
         },
