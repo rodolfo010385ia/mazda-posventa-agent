@@ -501,7 +501,7 @@ function updateReserveButtonLabel() {
   if (!els.btnReserveSlot || state.isReserving) return;
   els.btnReserveSlot.textContent = isCurrentServicePreventive()
     ? 'Reservar espacio (1 hora para confirmar por correo)'
-    : 'Apartar horario por 15 min y solicitar asesor';
+    : 'Apartar horario y enviar a revisión de asesor';
 }
 
 function updateCategoryRadioUI() {
@@ -905,7 +905,7 @@ function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber,
   title.className = 'hold-summary-title';
   title.textContent = isPreventive
     ? 'Espacio reservado — Tienes 1 hora para confirmar por correo'
-    : 'Horario apartado temporalmente por 15 minutos';
+    : 'Solicitud recibida — Horario apartado en espera de confirmación de asesor';
   els.holdSummary.appendChild(title);
 
   const desc = document.createElement('div');
@@ -914,10 +914,10 @@ function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber,
   const emailTxt = emailSentTo ? ` a ${emailSentTo}` : '';
   desc.textContent = isPreventive
     ? `Reservamos ${slotInfo} hasta las ${expTime}.${folioTxt} Te enviaremos un correo${emailTxt} con el detalle de tu cita y un enlace de confirmación: solo dispones de 1 hora para confirmarla o el espacio se liberará y deberás generar una nueva cita.`
-    : `Reservamos ${slotInfo} hasta las ${expTime} mientras un asesor valida tu solicitud.${folioTxt} Tu cita aún no es definitiva hasta recibir confirmación.`;
+    : `Hemos apartado ${slotInfo} para ti mientras un asesor de Servicio Mazda evalúa y confirma tu caso.${folioTxt} Te enviamos un correo${emailTxt} confirmando la recepción de tu solicitud; tu horario permanecerá apartado hasta ser revisado por el asesor.`;
   els.holdSummary.appendChild(desc);
 
-  if (expiresAt) {
+  if (isPreventive && expiresAt) {
     const countdownBadge = document.createElement('span');
     countdownBadge.className = 'hold-countdown';
     els.holdSummary.appendChild(countdownBadge);
@@ -1207,9 +1207,9 @@ async function requestHoldForSlot(slot) {
       ? `Reservamos tu espacio del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs` +
         `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}. ` +
         `Te llegará un correo${emailTo ? ` a ${emailTo}` : ''} con el detalle de tu cita: solo dispones de 1 hora para confirmarla desde el enlace del correo o el espacio se liberará y deberás generar una nueva cita.`
-      : `Apartamos temporalmente el horario del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs por 15 minutos` +
-        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}. ` +
-        'Tu solicitud quedó enviada para revisión de un asesor; si necesitas agregar comentarios o preguntar algo adicional, escríbeme aquí.';
+      : `Tu horario del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs quedó apartado` +
+        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''} en espera de evaluación y confirmación por un asesor Mazda. ` +
+        `Te enviamos un correo${emailTo ? ` a ${emailTo}` : ''} confirmando la recepción de tu solicitud.`;
     appendMessage('assistant', chatNote);
     updateConfirmButtonVisibility();
   } catch {

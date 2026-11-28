@@ -574,6 +574,88 @@ console.log('NODE_VERIFICATION_OK');
             app.dependency_overrides[get_gateway] = lambda: self.gateway
             app.dependency_overrides.pop(require_authenticated_actor, None)
 
+    def test_corrective_email_support_footer_and_non_expiring_hold_migration(self) -> None:
+        from api.email_service import (
+            MAZDA_SUPPORT_EMAIL,
+            MAZDA_SUPPORT_PHONE,
+            MAZDA_SUPPORT_WHATSAPP,
+            build_advisor_resolution_email,
+            build_corrective_received_email,
+            build_preventive_confirmation_email,
+        )
+        from api.schemas import AdvisorDecisionRequest
+
+        # 1) Todas las plantillas de correo incluyen teléfono, WhatsApp y soportePostventa@mazda.com.mx
+        prev_msg = build_preventive_confirmation_email(
+            to_email="cliente@test.mx",
+            from_email="Mazda <no-reply@test.mx>",
+            customer_name="Rodolfo Anaya",
+            request_number="REQ-DRF-0001",
+            dealer_name="Mazda Querétaro",
+            dealer_address="Blvd. Bernardo Quintana 400",
+            service_name="S1 · 10,000 km",
+            slot_date="2026-11-28",
+            slot_time="10:00",
+            expires_at_label="11:00 hrs",
+            confirm_url="https://test.mx/confirm?token=abc",
+            vehicle_summary="Mazda 3 - 2021",
+            vehicle_vin="3MZBPCCL7MM212726",
+        )
+        corr_msg = build_corrective_received_email(
+            to_email="cliente@test.mx",
+            from_email="Mazda <no-reply@test.mx>",
+            customer_name="Rodolfo Anaya",
+            request_number="REQ-DRF-0002",
+            dealer_name="Mazda Querétaro",
+            dealer_address="Blvd. Bernardo Quintana 400",
+            service_name="Diagnóstico general de taller",
+            slot_date="2026-11-28",
+            slot_time="12:00",
+            customer_description="Vibración leve en el arranque",
+            vehicle_summary="Mazda 3 - 2021",
+            vehicle_vin="3MZBPCCL7MM212726",
+        )
+        res_msg = build_advisor_resolution_email(
+            to_email="cliente@test.mx",
+            from_email="Mazda <no-reply@test.mx>",
+            customer_name="Rodolfo Anaya",
+            request_number="REQ-DRF-0002",
+            status_kind="confirmed",
+            dealer_name="Mazda Querétaro",
+            dealer_address="Blvd. Bernardo Quintana 400",
+            service_name="Diagnóstico general de taller",
+            slot_date="2026-11-28",
+            slot_time="12:00",
+            confirmation_code="CONF-TEST-002",
+            vehicle_summary="Mazda 3 - 2021",
+            vehicle_vin="3MZBPCCL7MM212726",
+        )
+        for m in (prev_msg, corr_msg, res_msg):
+            raw = m.as_string()
+            for part in m.walk():
+                if part.get_content_type() in {"text/plain", "text/html"}:
+                    payload = part.get_payload(decode=True).decode("utf-8", errors="ignore")
+                    self.assertIn(MAZDA_SUPPORT_PHONE, payload)
+                    self.assertIn(MAZDA_SUPPORT_WHATSAPP, payload)
+                    self.assertIn(MAZDA_SUPPORT_EMAIL, payload)
+            self.assertTrue(raw)
+
+        # 2) IA_agentTools contiene contacto oficial de soporte y cero invención
+        ia_wf = (ROOT / "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json").read_text(encoding="utf-8")
+        self.assertIn(MAZDA_SUPPORT_EMAIL, ia_wf)
+        self.assertIn(MAZDA_SUPPORT_PHONE, ia_wf)
+        self.assertIn(MAZDA_SUPPORT_WHATSAPP, ia_wf)
+
+        # 3) Migración 024 mantiene apartado correctivo sin expirar a los 15 minutos
+        mig_024 = (ROOT / "supabase/migrations/20261127002400_corrective_hold_until_advisor_review.sql").read_text(encoding="utf-8")
+        self.assertIn("if v_req.service_type = 'corrective' then", mig_024)
+        self.assertIn("interval '30 days'", mig_024)
+
+        # 4) AdvisorDecisionRequest acepta todas las acciones del Panel del Asesor
+        for act in ("mark_parts_available", "request_more_info", "escalate_safety", "authorize", "reject"):
+            req_model = AdvisorDecisionRequest(request_id=uuid4(), action=act, idempotency_key="idem_test_1234")
+            self.assertEqual(req_model.action, act)
+
 
 if __name__ == "__main__":
     unittest.main()

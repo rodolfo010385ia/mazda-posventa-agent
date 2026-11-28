@@ -20,8 +20,10 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
 from api.config import get_settings
 from api.email_service import (
+    build_advisor_resolution_email,
     build_google_maps_url,
     build_preventive_confirmation_email,
+    build_support_footer_html,
     format_vehicle_plate,
     format_vehicle_summary,
     generate_confirmation_token,
@@ -85,6 +87,7 @@ def _render_email_confirmation_page(
       </span>
       <div style="font-size:14px;line-height:1.6;">{summary_html}</div>
       {form_html}
+      {build_support_footer_html()}
     </div>
   </main>
 </body>
@@ -369,8 +372,102 @@ async def confirm_appointment(
         raise SupabaseAPIError(status.HTTP_500_INTERNAL_SERVER_ERROR, "APPOINTMENT_FETCH_ERROR", "No se pudo recuperar la cita creada.")
 
     is_replay = bool(rpc_result.get("idempotent_replay", False))
+    if not is_replay:
+        await _notify_customer_appointment_confirmed_by_advisor(gateway, appt_rows[0])
     response.status_code = status.HTTP_200_OK if is_replay else status.HTTP_201_CREATED
     return AppointmentResponse(**appt_rows[0], idempotent_replay=is_replay)
+
+
+async def _notify_customer_appointment_confirmed_by_advisor(
+    gateway: SupabaseGateway,
+    appt_row: dict[str, Any],
+) -> None:
+    """Envía correo informativo al cliente cuando una cita autorizada por asesor queda confirmada."""
+    try:
+        settings = getattr(gateway, "settings", None) or get_settings()
+        sr_rows = await gateway.rest_get(
+            "service_requests",
+            params={"select": "id,request_number,customer_id,vehicle_id,dealer_id,service_id", "id": f"eq.{appt_row['request_id']}", "limit": "1"},
+        )
+        if not sr_rows:
+            return
+        sr = sr_rows[0]
+        cust_rows = await gateway.rest_get(
+            "customers",
+            params={"select": "first_name,last_name,email", "id": f"eq.{sr['customer_id']}", "limit": "1"},
+        )
+        cust = cust_rows[0] if cust_rows else {}
+        email_to = str(cust.get("email") or "").strip()
+        if not email_to or "@" not in email_to or email_to.lower().endswith(".invalid"):
+            return
+
+        dealer_rows = await gateway.rest_get(
+            "dealers",
+            params={"select": "name,address,city,state,postal_code,timezone", "id": f"eq.{appt_row['dealer_id']}", "limit": "1"},
+        )
+        dealer = dealer_rows[0] if dealer_rows else {}
+        veh: dict[str, Any] = {}
+        if sr.get("vehicle_id"):
+            veh_rows = await gateway.rest_get(
+                "vehicles",
+                params={"select": "make,model,model_year,vin_demo,plate_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
+            )
+            if veh_rows:
+                veh = veh_rows[0]
+        veh_summary, veh_vin = format_vehicle_summary(veh)
+        veh_plate = format_vehicle_plate(veh)
+        maps_url = build_google_maps_url(
+            address=dealer.get("address"),
+            city=dealer.get("city"),
+            state=dealer.get("state"),
+            postal_code=dealer.get("postal_code"),
+        )
+        tz_name = str(dealer.get("timezone") or "America/Mexico_City")
+        try:
+            tz = ZoneInfo(tz_name)
+        except ZoneInfoNotFoundError:
+            tz = ZoneInfo("America/Mexico_City")
+
+        slot_date = None
+        slot_time = None
+        slot_rows = await gateway.rest_get(
+            "availability_slots",
+            params={"select": "starts_at", "id": f"eq.{appt_row['slot_id']}", "limit": "1"},
+        )
+        if slot_rows and slot_rows[0].get("starts_at"):
+            start_local = datetime.fromisoformat(str(slot_rows[0]["starts_at"]).replace("Z", "+00:00")).astimezone(tz)
+            slot_date = start_local.strftime("%Y-%m-%d")
+            slot_time = start_local.strftime("%H:%M")
+
+        svc_name = "Servicio Mazda"
+        svc_id = appt_row.get("service_id") or sr.get("service_id")
+        if svc_id:
+            svc_rows = await gateway.rest_get("services", params={"select": "name", "id": f"eq.{svc_id}", "limit": "1"})
+            if svc_rows and svc_rows[0].get("name"):
+                svc_name = str(svc_rows[0]["name"])
+
+        customer_name = " ".join(p for p in [cust.get("first_name"), cust.get("last_name")] if p).strip() or "Cliente Mazda"
+        dealer_addr = ", ".join(p for p in [dealer.get("address"), dealer.get("city"), dealer.get("state")] if p) or "Distribuidor autorizado"
+        msg = build_advisor_resolution_email(
+            to_email=email_to,
+            from_email=settings.smtp_from,
+            customer_name=customer_name,
+            request_number=str(sr.get("request_number") or appt_row["request_id"]),
+            status_kind="confirmed",
+            dealer_name=str(dealer.get("name") or "Distribuidor Mazda"),
+            dealer_address=dealer_addr,
+            service_name=svc_name,
+            slot_date=slot_date,
+            slot_time=slot_time,
+            confirmation_code=str(appt_row.get("confirmation_code") or ""),
+            vehicle_summary=veh_summary,
+            vehicle_vin=veh_vin,
+            vehicle_plate=veh_plate,
+            google_maps_url=maps_url,
+        )
+        await run_in_threadpool(send_smtp_email_sync, settings, msg)
+    except Exception as exc:
+        logger.warning("Fallo controlado enviando correo de cita confirmada por asesor: %s", type(exc).__name__)
 
 
 @router.post(

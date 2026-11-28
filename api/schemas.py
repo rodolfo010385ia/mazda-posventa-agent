@@ -227,7 +227,11 @@ class AdvisorDecisionRequest(BaseModel):
         "reject",
         "parts_unavailable",
         "mark_parts_unavailable",
+        "parts_available",
+        "mark_parts_available",
+        "request_more_info",
         "resume_after_info",
+        "escalate_safety",
     ]
     idempotency_key: str = Field(..., min_length=4, max_length=128)
     correlation_id: str | None = Field(default=None, max_length=128)

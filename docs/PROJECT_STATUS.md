@@ -25,6 +25,25 @@
 5. **Paso 5 — Pruebas automatizadas de trazabilidad y cero fuga de PII:**
    - Añadir suite `python/test_observability_and_tracing.py` que verifique: propagación de `X-Correlation-ID`, escritura sanitizada en `public.error_logs` ante fallo SMTP / PostgREST / `422` / fallback n8n, que un fallo al escribir el log nunca rompa la transacción del cliente, y que ningún correo, teléfono, token o API key quede en texto claro.
 
+### 2026-11-28 — Correo de acuse/resolución en flujo correctivo, apartado sin vencimiento de 15 min y contacto oficial de Soporte Servicio Mazda (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **Base de datos ([20261127002400_corrective_hold_until_advisor_review.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261127002400_corrective_hold_until_advisor_review.sql)):**
+    - Actualizada `create_slot_hold`: las solicitudes **preventivas** conservan su vigencia exacta de 1 hora (`p_ttl_minutes`), mientras que las **correctivas** quedan apartadas en espera de evaluación y decisión de un asesor (`expires_at` a 30 días / post-cita, liberándose únicamente si el asesor rechaza o marca falta de refacciones).
+  - **Correos y contacto oficial de Soporte Servicio Mazda ([email_service.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/email_service.py), [availability.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/availability.py), [appointments.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/appointments.py), [approvals.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/routers/approvals.py), [schemas.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/schemas.py)):**
+    - Nuevo correo inmediato de acuse correctivo (`build_corrective_received_email`) confirmando al cliente que su solicitud fue recibida y que su horario permanece apartado mientras un asesor evalúa el caso, más correo de resolución (`build_advisor_resolution_email`) cuando la cita queda confirmada (`CONF-...`) o cuando el asesor registra rechazo / falta de refacciones / solicitud de información.
+    - Incorporado en todos los correos y pantallas de confirmación el bloque de contacto oficial: **`Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx`**.
+    - Ampliado `AdvisorDecisionRequest.action` en `schemas.py` con `mark_parts_available`, `parts_available`, `request_more_info` y `escalate_safety` para cubrir todos los botones del Panel del Asesor.
+  - **IA Agent, workflows n8n y Portal Cliente ([mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json), [mazda-posventa-multichannel-adapter-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json), [mazda-posventa-availability-bridge-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json), [chat.html](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/chat.html), [chat.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/chat.js)):**
+    - Regla explícita en el `IA Agent`: no inventar datos y, cuando la información no esté en las herramientas o falle una consulta, indicarlo con honestidad compartiendo `Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx`.
+    - Eliminado el reloj regresivo de 15 min y textos temporales en el flujo correctivo (`chat.js`, botón *«Apartar horario y enviar a revisión de asesor»*, tarjeta de apartado y respuestas de chat), manteniendo el reloj de 1 hora solo en preventivos.
+- **Qué se probó y resultado real:**
+  - `node --check frontend/js/chat.js` y `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **88/88 OK**.
+  - Despliegue completo en `TEST`: migración `024` aplicada, `proyectoservicioposventa-api-test-00034-4wl`, `proyectoservicioposventa-web-test-00019-97b` y 6 workflows actualizados en `n8n-test`.
+  - Verificación en vivo: consulta de precio/pieza fuera de catálogo respondió sin inventar datos e incluyó el teléfono, WhatsApp y `soportePostventa@mazda.com.mx`.
+- **Pendientes:**
+  - Prueba del usuario con correo real en flujo correctivo y validación E2E en el Panel del Asesor (`/`).
+
 ### 2026-11-27 (bloque 6) — Filtro estricto de horarios pasados, coincidencia de `service_type` en apartado por chat y resolución de `ERR_BAD_REQUEST` (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**
