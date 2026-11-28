@@ -38,18 +38,18 @@
         </p>
       </div>
       <div class="hero-steps" aria-label="Pasos del proceso">
-        <div class="step-chip" data-step="1">
-          <span class="step-num">1</span>
+        <button type="button" class="step-chip is-current" data-step="1" aria-label="Ir al Paso 1: Tus datos y tu Mazda">
+          <span class="step-num" data-step-num="1">1</span>
           <span>Tus datos y tu Mazda</span>
-        </div>
-        <div class="step-chip" data-step="2">
-          <span class="step-num">2</span>
+        </button>
+        <button type="button" class="step-chip" data-step="2" aria-label="Ir al Paso 2: Distribuidor y servicio">
+          <span class="step-num" data-step-num="2">2</span>
           <span>Distribuidor y servicio</span>
-        </div>
-        <div class="step-chip" data-step="3">
-          <span class="step-num">3</span>
+        </button>
+        <button type="button" class="step-chip" data-step="3" aria-label="Ir al Paso 3: Fecha y horario">
+          <span class="step-num" data-step-num="3">3</span>
           <span>Fecha y horario</span>
-        </div>
+        </button>
       </div>
     </div>
   </section>
@@ -57,39 +57,41 @@
   <main class="booking-container">
     <div class="booking-grid">
       <!-- PASO 1: Datos del cliente y su Mazda -->
-      <section class="card booking-card" aria-labelledby="step-customer-title">
+      <section id="step-section-1" class="card booking-card" aria-labelledby="step-customer-title">
         <div class="card-step-header">
-          <span class="step-badge">Paso 1</span>
+          <span class="step-badge" id="step-badge-1">Paso 1</span>
           <div>
             <h2 id="step-customer-title">Tus datos y tu Mazda</h2>
-            <p class="card-subtitle">Con tu kilometraje sugerimos automáticamente el mantenimiento programado ideal.</p>
+            <p class="card-subtitle">Los campos marcados con <span class="req-star" aria-hidden="true">*</span> son obligatorios. Con tu kilometraje sugerimos el servicio ideal.</p>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="cust-first-name">Nombre</label>
+            <label for="cust-first-name">Nombre <span class="req-star" aria-hidden="true">*</span></label>
             <input id="cust-first-name" type="text" maxlength="80" autocomplete="given-name" placeholder="Ej. Laura">
           </div>
           <div class="field">
-            <label for="cust-last-name">Apellido</label>
+            <label for="cust-last-name">Apellido <span class="label-optional">(opcional)</span></label>
             <input id="cust-last-name" type="text" maxlength="80" autocomplete="family-name" placeholder="Ej. Pérez">
           </div>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="cust-email">Correo electrónico</label>
+            <label for="cust-email">Correo electrónico <span class="req-star" aria-hidden="true">*</span></label>
             <input id="cust-email" type="email" maxlength="120" autocomplete="email" placeholder="Ej. laura.perez@correo.com">
+            <p id="email-field-hint" class="field-inline-error hidden" role="alert"></p>
           </div>
           <div class="field">
-            <label for="cust-phone">Teléfono de contacto</label>
+            <label for="cust-phone">Teléfono de contacto <span class="req-star" aria-hidden="true">*</span></label>
             <input id="cust-phone" type="tel" maxlength="20" autocomplete="tel" placeholder="10 dígitos (ej. 5512345678)">
+            <p id="phone-field-hint" class="field-inline-error hidden" role="alert"></p>
           </div>
         </div>
 
         <div class="field combo-field">
-          <label for="veh-model">Modelo Mazda</label>
+          <label for="veh-model">Modelo Mazda <span class="req-star" aria-hidden="true">*</span></label>
           <div class="combo-wrap">
             <input
               id="veh-model"
@@ -111,25 +113,28 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="veh-vin">VIN (Número de serie) <span aria-hidden="true">*</span></label>
+            <label for="veh-vin">VIN (Número de serie) <span class="req-star" aria-hidden="true">*</span></label>
             <input id="veh-vin" type="text" maxlength="17" autocomplete="off" style="text-transform: uppercase;" placeholder="17 alfanuméricos (ej. 3MZBPAML8MM200001)">
             <p id="vin-status-hint" class="field-hint-quiet">Obligatorio (17 caracteres alfanuméricos); verifica que tu auto no tenga otra cita activa.</p>
+            <button type="button" id="btn-vin-reschedule" class="btn-vin-reschedule hidden">
+              Consultar o reagendar esta cita con el asistente →
+            </button>
           </div>
           <div class="field">
-            <label for="veh-plate">Placa (opcional)</label>
+            <label for="veh-plate">Placa <span class="label-optional">(opcional)</span></label>
             <input id="veh-plate" type="text" maxlength="12" autocomplete="off" style="text-transform: uppercase;" placeholder="Opcional (ej. ABC-123-D)">
           </div>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="veh-year">Año del vehículo</label>
+            <label for="veh-year">Año del vehículo <span class="req-star" aria-hidden="true">*</span></label>
             <select id="veh-year">
               <option value="">Selecciona el año</option>
             </select>
           </div>
           <div class="field">
-            <label for="veh-km">Kilometraje o meses transcurridos</label>
+            <label for="veh-km">Kilometraje o meses transcurridos <span class="req-star" aria-hidden="true">*</span></label>
             <select id="veh-km">
               <option value="">Selecciona un rango</option>
               <option value="10000">Hasta 10,000 km o 12 meses (S1)</option>
@@ -152,19 +157,44 @@
         <div id="km-suggestion-banner" class="km-suggestion-banner hidden" aria-live="polite"></div>
       </section>
 
-      <!-- PASO 2: Estado -> Concesionario y Servicio + Tabulador -->
-      <section class="card booking-card" aria-labelledby="step-branch-title">
+      <!-- PASO 2: CP Cliente -> Estado -> Concesionario y Servicio + Tabulador -->
+      <section id="step-section-2" class="card booking-card" aria-labelledby="step-branch-title">
         <div class="card-step-header">
-          <span class="step-badge">Paso 2</span>
+          <span class="step-badge" id="step-badge-2">Paso 2</span>
           <div>
             <h2 id="step-branch-title">Distribuidor y servicio</h2>
-            <p class="card-subtitle">Filtra por estado, ubica tu agencia en el mapa y elige el tipo de atención.</p>
+            <p class="card-subtitle">Ingresa tu código postal (opcional) o filtra por estado para ubicar las agencias más cercanas a ti.</p>
+          </div>
+        </div>
+
+        <div class="cp-filter-box">
+          <div class="field cp-filter-field">
+            <label for="customer-cp">
+              Tu código postal <span class="label-optional">(opcional · el de tu domicilio o ubicación actual, no el de la concesionaria)</span>
+            </label>
+            <div class="cp-input-row">
+              <input
+                id="customer-cp"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                maxlength="5"
+                autocomplete="postal-code"
+                placeholder="Ej. 76020 (escribe tu C.P. de 5 dígitos)"
+              >
+              <button type="button" id="btn-clear-cp" class="btn-cp-clear hidden" aria-label="Limpiar tu código postal">
+                Limpiar
+              </button>
+            </div>
+            <p id="cp-filter-hint" class="field-hint-quiet">
+              No necesitas conocer el C.P. de la agencia: ingresa el tuyo para seleccionar tu estado y ordenar las concesionarias más cercanas.
+            </p>
           </div>
         </div>
 
         <div class="grid-state-dealer">
           <div class="field">
-            <label for="dealer-state">Estado</label>
+            <label for="dealer-state">Estado <span class="req-star" aria-hidden="true">*</span></label>
             <select id="dealer-state">
               <option value="">Seleccione el estado</option>
             </select>
@@ -172,7 +202,7 @@
 
           <div class="field">
             <div class="label-row">
-              <label for="dealer-code">Distribuidor autorizado</label>
+              <label for="dealer-code">Distribuidor autorizado <span class="req-star" aria-hidden="true">*</span></label>
               <button type="button" id="btn-open-map" class="btn-map-trigger">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M12 21s7-6.2 7-11.5A7 7 0 1 0 5 9.5C5 14.8 12 21 12 21Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
@@ -190,7 +220,7 @@
         <p id="branch-address-hint" class="field-helper hidden"></p>
 
         <div class="field">
-          <span class="field-label-static" id="service-category-label">Tipo de atención</span>
+          <span class="field-label-static" id="service-category-label">Tipo de atención <span class="req-star" aria-hidden="true">*</span></span>
           <div class="category-radio-grid" role="radiogroup" aria-labelledby="service-category-label">
             <label class="category-radio-card active" for="cat-preventive">
               <input id="cat-preventive" type="radio" name="service-category" value="preventive" checked>
@@ -207,7 +237,7 @@
 
         <div class="field">
           <div class="label-row">
-            <label for="service-code">Servicio requerido</label>
+            <label for="service-code">Servicio requerido <span class="req-star" aria-hidden="true">*</span></label>
             <span id="service-suggested-badge" class="suggested-pill hidden">Sugerido por kilometraje</span>
           </div>
           <select id="service-code">
@@ -216,7 +246,7 @@
         </div>
 
         <div id="other-problem-wrap" class="field hidden">
-          <label for="custom-problem-desc">Describe el problema o síntoma de tu vehículo <span aria-hidden="true">*</span></label>
+          <label for="custom-problem-desc">Describe el problema o síntoma de tu vehículo <span class="req-star" aria-hidden="true">*</span></label>
           <textarea
             id="custom-problem-desc"
             rows="3"
@@ -245,9 +275,9 @@
       </section>
 
       <!-- PASO 3: Fecha, Horario y Apartado Temporal (ancho completo) -->
-      <section class="card booking-card booking-card-wide" aria-labelledby="step-schedule-title">
+      <section id="step-section-3" class="card booking-card booking-card-wide" aria-labelledby="step-schedule-title">
         <div class="card-step-header">
-          <span class="step-badge">Paso 3</span>
+          <span class="step-badge" id="step-badge-3">Paso 3</span>
           <div>
             <h2 id="step-schedule-title">Fecha, horario y solicitud</h2>
             <p class="card-subtitle">Consulta disponibilidad en horario local de la sucursal y reserva tu espacio.</p>
@@ -258,7 +288,7 @@
           <div class="step3-slots-pane">
             <div class="step3-date-bar">
               <div class="field">
-                <label for="availability-date">Fecha de visita</label>
+                <label for="availability-date">Fecha de visita <span class="req-star" aria-hidden="true">*</span></label>
                 <input id="availability-date" type="date">
               </div>
               <button type="button" id="btn-check-availability" class="btn-dark">
@@ -279,7 +309,7 @@
 
             <label class="checkbox-row">
               <input id="privacy-accepted" type="checkbox">
-              <span>Acepto el aviso de privacidad para gestionar esta solicitud de servicio.</span>
+              <span>Acepto el aviso de privacidad para gestionar esta solicitud de servicio. <span class="req-star" aria-hidden="true">*</span></span>
             </label>
 
             <div id="booking-feedback" class="booking-feedback hidden" role="alert"></div>

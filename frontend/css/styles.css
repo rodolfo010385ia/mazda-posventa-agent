@@ -185,8 +185,13 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid #9e1b3244;
-  border-color: var(--primary);
+  outline: 2px solid rgba(30, 58, 95, 0.24);
+  border-color: #1e3a5f;
+}
+
+button:focus-visible {
+  outline: 2px solid #1e3a5f;
+  outline-offset: 2px;
 }
 
 .btn {
@@ -227,6 +232,15 @@ textarea:focus {
 .btn-danger {
   background: var(--danger);
   color: #fff;
+}
+
+.btn-approve {
+  background: #0f766e;
+  color: #fff;
+}
+
+.btn-approve:hover:not(:disabled) {
+  background: #115e59;
 }
 
 .btn-warning {
@@ -309,8 +323,27 @@ textarea:focus {
 }
 
 .inbox-item.active {
-  border-color: var(--primary);
-  background: #fdf6f7;
+  border-color: #1e3a5f;
+  border-left: 4px solid #1e3a5f;
+  background: #f0f5fa;
+}
+
+.inbox-slot-pill {
+  display: inline-block;
+  margin-top: 0.32rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: #edf2f8;
+  color: #1e3a5f;
+  border: 1px solid #c7d6e6;
+}
+
+.inbox-slot-pill.is-confirmed {
+  background: #ecfdf3;
+  color: #065f46;
+  border-color: #a7f3d0;
 }
 
 .inbox-item-top {
@@ -387,6 +420,86 @@ textarea:focus {
   display: flex;
   gap: 0.45rem;
   flex-wrap: wrap;
+}
+
+.workflow-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+
+.wf-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.wf-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  color: #1e293b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.wf-step.is-active {
+  border-color: #1e3a5f;
+  background: #f0f5fa;
+  color: #0f172a;
+}
+
+.wf-step.is-active .wf-step-num {
+  background: #1e3a5f;
+  color: #ffffff;
+}
+
+.wf-step.is-done {
+  border-color: #12b76a;
+  background: #ecfdf3;
+  color: #065f46;
+}
+
+.wf-step.is-done .wf-step-num {
+  background: #12b76a;
+  color: #ffffff;
+}
+
+.wf-step.is-closed {
+  border-color: #98a2b3;
+  background: #f2f4f7;
+  color: #475467;
+}
+
+.hold-highlight-box {
+  background: #f0f5fa;
+  border: 1px solid #bfd3ea;
+  border-left: 4px solid #1e3a5f;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+}
+
+.hold-highlight-box h3 {
+  color: #1e3a5f;
+}
+
+@media (max-width: 720px) {
+  .workflow-stepper {
+    grid-template-columns: 1fr;
+  }
 }
 
 .detail-grid {

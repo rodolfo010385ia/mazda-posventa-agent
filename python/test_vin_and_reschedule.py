@@ -656,6 +656,49 @@ console.log('NODE_VERIFICATION_OK');
             req_model = AdvisorDecisionRequest(request_id=uuid4(), action=act, idempotency_key="idem_test_1234")
             self.assertEqual(req_model.action, act)
 
+    def test_ux_audit_4_points_portal_and_advisor_panel(self) -> None:
+        chat_html = (ROOT / "frontend/chat.html").read_text(encoding="utf-8")
+        chat_css = (ROOT / "frontend/css/chat.css").read_text(encoding="utf-8")
+        chat_js = (ROOT / "frontend/js/chat.js").read_text(encoding="utf-8")
+        index_html = (ROOT / "frontend/index.html").read_text(encoding="utf-8")
+        styles_css = (ROOT / "frontend/css/styles.css").read_text(encoding="utf-8")
+        requests_js = (ROOT / "frontend/js/requests.js").read_text(encoding="utf-8")
+        ui_js = (ROOT / "frontend/js/ui.js").read_text(encoding="utf-8")
+        main_js = (ROOT / "frontend/js/main.js").read_text(encoding="utf-8")
+
+        # Punto 1: Desacoplar rojo de marca (#9e1b32) de estados de foco/selección activa
+        self.assertIn("--mz-focus: #1e3a5f;", chat_css)
+        self.assertIn("--mz-select-border: #14181f;", chat_css)
+        self.assertNotIn("outline: 2px solid var(--mz-crimson);", chat_css)
+        self.assertIn('content: "✓ ";', chat_css)
+        self.assertIn("border-color: #1e3a5f;", styles_css)
+        self.assertIn(".btn-approve", styles_css)
+        self.assertIn("btn btn-approve", main_js)
+
+        # Punto 2: Filtro de C.P. del CLIENTE con etiqueta clara + ciudad primero en distribuidores
+        self.assertIn('id="customer-cp"', chat_html)
+        self.assertIn("Tu código postal", chat_html)
+        self.assertIn("no el de la concesionaria", chat_html)
+        self.assertIn("resolveStateFromPostalCode", chat_js)
+        self.assertIn("applyCustomerPostalCodeFilter", chat_js)
+        self.assertIn("formatBranchOptionLabel", chat_js)
+
+        # Punto 3: Stepper interactivo 1-2-3, asteriscos obligatorios, validación temprana y atajo VIN
+        self.assertIn('class="req-star"', chat_html)
+        self.assertIn('id="btn-vin-reschedule"', chat_html)
+        self.assertIn("updateHeroStepProgress", chat_js)
+        self.assertIn("validateEmailOrPhoneField", chat_js)
+        self.assertIn("scrollIntoView", chat_js)
+
+        # Punto 4: Ergonomía B2B en Panel del Asesor (apartado visible, stepper y auto-procesamiento outbox)
+        self.assertIn('id="detail-workflow-stepper"', index_html)
+        self.assertIn('id="detail-hold-box"', index_html)
+        self.assertIn("getActiveHoldForRequest", requests_js)
+        self.assertIn("getSlotById", requests_js)
+        self.assertIn("renderWorkflowStepper", ui_js)
+        self.assertIn("Horario apartado por el cliente", index_html)
+        self.assertIn("await triggerBookingOutboxWorker(config, accessToken);", main_js)
+
 
 if __name__ == "__main__":
     unittest.main()

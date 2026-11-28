@@ -72,10 +72,13 @@ const dom = {
   detailHeading: document.getElementById('detail-heading'),
   detailPriorityBadge: document.getElementById('detail-priority-badge'),
   detailStatusBadge: document.getElementById('detail-status-badge'),
+  detailWorkflowStepper: document.getElementById('detail-workflow-stepper'),
   detailSafetyBanner: document.getElementById('detail-safety-banner'),
   detailMeta: document.getElementById('detail-meta'),
   detailCustomerVehicle: document.getElementById('detail-customer-vehicle'),
   detailSymptoms: document.getElementById('detail-symptoms'),
+  detailHoldBox: document.getElementById('detail-hold-box'),
+  detailHold: document.getElementById('detail-hold'),
   detailAppointmentBox: document.getElementById('detail-appointment-box'),
   detailAppointment: document.getElementById('detail-appointment'),
   slotSelectWrap: document.getElementById('slot-select-wrap'),
@@ -90,6 +93,7 @@ const dom = {
   detailHistoryMeta: document.getElementById('detail-history-meta'),
   btnHistoryLoadMore: document.getElementById('btn-history-load-more'),
   confirmModal: document.getElementById('confirm-modal'),
+  confirmTitle: document.getElementById('confirm-title'),
   confirmMessage: document.getElementById('confirm-message'),
   btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
   btnConfirmProceed: document.getElementById('btn-confirm-proceed')
@@ -277,9 +281,32 @@ async function executeDecision(action) {
       const replayNote = result.idempotent_replay ? ' (replay idempotente)' : '';
       renderAlert(
         dom.decisionFeedback,
-        `Autorización V2.7 registrada (evento ${data.decision_event_id}${replayNote}). Pendiente de confirmación final.`,
-        'success'
+        `Autorización registrada (evento ${data.decision_event_id}${replayNote}). Confirmando cita y enviando notificación al cliente...`,
+        'warning'
       );
+      try {
+        const outboxRes = await triggerBookingOutboxWorker(config, accessToken);
+        if (epoch !== getSessionEpoch()) return;
+        if (outboxRes && Number(outboxRes.processed || 0) >= 1) {
+          renderAlert(
+            dom.decisionFeedback,
+            `✓ Autorización aplicada y cita confirmada exitosamente (${outboxRes.message_es || 'notificación enviada al cliente'}).`,
+            'success'
+          );
+        } else {
+          renderAlert(
+            dom.decisionFeedback,
+            `Autorización registrada (evento ${data.decision_event_id}${replayNote}). Puedes usar «Procesar cola» en la barra superior si aún está pendiente.`,
+            'success'
+          );
+        }
+      } catch {
+        renderAlert(
+          dom.decisionFeedback,
+          `Autorización registrada (evento ${data.decision_event_id}${replayNote}). Haz clic en «Procesar cola» en la barra superior para completar la confirmación.`,
+          'success'
+        );
+      }
     } else if (action.id === 'approve' && result.outcome === 'confirmed' && hasVerifiedAppointment(data)) {
       const replayNote = result.response && result.response.idempotent_replay ? ' (replay idempotente sin re-notificar)' : '';
       renderAlert(
@@ -332,7 +359,19 @@ function handleActionRequest(action) {
   }
 
   if (IRREVERSIBLE_ACTIONS.has(action.id)) {
-    dom.confirmMessage.textContent = `¿Confirmas ejecutar "${action.label}" sobre el folio ${req.request_number}? Esta acción será validada y registrada por el backend.`;
+    const isPositiveAuth = action.id === 'authorize' || action.id === 'approve';
+    if (dom.confirmTitle) {
+      dom.confirmTitle.textContent = isPositiveAuth ? 'Confirmar autorización de cita' : 'Confirmar acción';
+    }
+    dom.btnConfirmProceed.className = isPositiveAuth
+      ? 'btn btn-approve'
+      : (action.id === 'escalate_safety' ? 'btn btn-warning' : 'btn btn-danger');
+    dom.btnConfirmProceed.textContent = isPositiveAuth
+      ? 'Sí, autorizar cita'
+      : (action.id === 'reject' ? 'Confirmar rechazo' : 'Confirmar acción');
+    dom.confirmMessage.textContent = isPositiveAuth
+      ? `¿Confirmas autorizar la cita del folio ${req.request_number}? Se confirmará el horario apartado por el cliente y se le enviará correo de confirmación.`
+      : `¿Confirmas ejecutar "${action.label}" sobre el folio ${req.request_number}? Esta acción será validada y registrada por el backend.`;
     dom.confirmModal.classList.remove('hidden');
     pendingConfirmCallback = () => executeDecision(action);
     return;

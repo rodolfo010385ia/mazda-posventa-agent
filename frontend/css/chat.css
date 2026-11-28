@@ -4,6 +4,12 @@
   --mz-crimson: #9e1b32;
   --mz-crimson-hover: #7d1427;
   --mz-crimson-soft: #fdf2f4;
+  --mz-focus: #1e3a5f;
+  --mz-focus-ring: rgba(30, 58, 95, 0.22);
+  --mz-select-border: #14181f;
+  --mz-select-bg: #f0f5fa;
+  --mz-select-hover-bg: #f4f7fb;
+  --mz-select-text: #0f172a;
   --mz-bg: #f4f5f7;
   --mz-surface: #ffffff;
   --mz-surface-alt: #f8fafc;
@@ -207,24 +213,55 @@ body {
   align-items: center;
   gap: 8px;
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  padding: 8px 12px;
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 8px 13px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.step-chip:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.step-chip.is-current {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: #93c5fd;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.step-chip.is-complete {
+  background: rgba(18, 183, 106, 0.16);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #ecfdf5;
 }
 
 .step-num {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--mz-crimson);
+  background: #334155;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
   font-weight: 700;
+}
+
+.step-chip.is-current .step-num {
+  background: #2563eb;
+}
+
+.step-chip.is-complete .step-num {
+  background: #10b981;
 }
 
 /* Main booking layout */
@@ -297,6 +334,80 @@ body {
   border-radius: 999px;
   white-space: nowrap;
   margin-top: 2px;
+}
+
+.step-badge.is-complete {
+  background: #065f46;
+}
+
+.req-star {
+  color: #475569;
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+.label-optional {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--mz-muted);
+}
+
+.cp-filter-box {
+  margin-bottom: 14px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: #f4f7fb;
+  border: 1px solid #d5e0ed;
+}
+
+.cp-filter-field {
+  margin-bottom: 0;
+}
+
+.cp-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-input-row input {
+  max-width: 290px;
+}
+
+.btn-cp-clear {
+  background: #ffffff;
+  color: var(--mz-focus);
+  border: 1px solid #c3d2e4;
+  border-radius: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-cp-clear:hover {
+  background: #e6eef8;
+}
+
+.btn-vin-reschedule {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #edf2f8;
+  color: var(--mz-focus);
+  border: 1px solid #c3d2e4;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-vin-reschedule:hover {
+  background: var(--mz-focus);
+  color: #ffffff;
 }
 
 .card-step-header h2 {
@@ -548,13 +659,48 @@ body {
   line-height: 1.45;
 }
 
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.chat-form textarea:focus {
+  border-color: var(--mz-focus);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--mz-focus-ring);
+}
+
 .field input:focus-visible,
 .field select:focus-visible,
 .field textarea:focus-visible,
-.chat-form textarea:focus-visible,
+.chat-form textarea:focus-visible {
+  border-color: var(--mz-focus);
+  outline: 2px solid var(--mz-focus);
+  outline-offset: 0;
+  box-shadow: 0 0 0 3px var(--mz-focus-ring);
+}
+
 button:focus-visible {
-  outline: 2px solid var(--mz-crimson);
+  outline: 2px solid var(--mz-focus);
   outline-offset: 2px;
+}
+
+.field input.is-invalid,
+.field select.is-invalid,
+.field textarea.is-invalid {
+  border-color: var(--mz-error-border);
+  background: #fffafa;
+}
+
+.field input.is-invalid:focus,
+.field textarea.is-invalid:focus {
+  border-color: var(--mz-error-border);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+}
+
+.field-inline-error {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mz-error-text);
 }
 
 .field-helper {
@@ -650,8 +796,8 @@ button:focus-visible {
 
 .combo-option:hover,
 .combo-option.active {
-  background: var(--mz-crimson-soft);
-  color: var(--mz-crimson);
+  background: var(--mz-select-bg);
+  color: var(--mz-focus);
   font-weight: 600;
 }
 
@@ -748,13 +894,14 @@ button:focus-visible {
 }
 
 .slot-btn:hover {
-  border-color: var(--mz-crimson);
-  background: var(--mz-crimson-soft);
+  border-color: #64748b;
+  background: var(--mz-select-hover-bg);
 }
 
 .slot-btn.selected {
-  border: 2px solid var(--mz-crimson);
-  background: var(--mz-crimson-soft);
+  border: 2px solid var(--mz-select-border);
+  background: var(--mz-select-bg);
+  box-shadow: 0 2px 8px rgba(20, 24, 31, 0.08);
 }
 
 .slot-time {
@@ -767,9 +914,19 @@ button:focus-visible {
   color: var(--mz-muted);
 }
 
-.slot-btn.selected .slot-time,
+.slot-btn.selected .slot-time {
+  color: var(--mz-select-text);
+}
+
+.slot-btn.selected .slot-time::before {
+  content: "✓ ";
+  color: var(--mz-focus);
+  font-weight: 800;
+}
+
 .slot-btn.selected .slot-cap {
-  color: var(--mz-crimson);
+  color: var(--mz-focus);
+  font-weight: 600;
 }
 
 /* Checkbox & status cards */
@@ -787,7 +944,7 @@ button:focus-visible {
   width: 18px;
   height: 18px;
   margin-top: 2px;
-  accent-color: var(--mz-crimson);
+  accent-color: var(--mz-focus);
   flex-shrink: 0;
 }
 
@@ -873,7 +1030,7 @@ button:focus-visible {
   padding: 4px 0;
   font-size: 13px;
   font-weight: 700;
-  color: var(--mz-crimson);
+  color: var(--mz-focus);
   cursor: pointer;
 }
 
@@ -922,7 +1079,7 @@ button:focus-visible {
 }
 
 .assistant-callout:hover {
-  border-color: var(--mz-crimson);
+  border-color: var(--mz-focus);
 }
 
 .callout-dot {
@@ -1054,9 +1211,9 @@ button:focus-visible {
 }
 
 .quick-chip:hover {
-  border-color: var(--mz-crimson);
-  color: var(--mz-crimson);
-  background: var(--mz-crimson-soft);
+  border-color: var(--mz-focus);
+  color: var(--mz-focus);
+  background: var(--mz-select-bg);
 }
 
 .chat-messages {
@@ -1084,7 +1241,7 @@ button:focus-visible {
 
 .msg-user {
   align-self: flex-end;
-  background: var(--mz-crimson);
+  background: var(--mz-obsidian);
   color: #ffffff;
   border-bottom-right-radius: 2px;
 }
@@ -1098,7 +1255,7 @@ button:focus-visible {
 }
 
 .msg-alert {
-  border-left: 4px solid var(--mz-crimson);
+  border-left: 4px solid var(--mz-error-border);
   background: var(--mz-error-bg);
 }
 
@@ -1112,7 +1269,7 @@ button:focus-visible {
 .chat-status {
   padding: 6px 12px;
   font-size: 12px;
-  color: var(--mz-crimson);
+  color: var(--mz-focus);
   font-weight: 600;
   background: #ffffff;
   border-top: 1px solid #e5e7eb;
@@ -1297,8 +1454,8 @@ button:focus-visible {
 }
 
 .map-dealer-card.selected {
-  border-color: var(--mz-crimson);
-  background: var(--mz-crimson-soft);
+  border: 2px solid var(--mz-focus);
+  background: var(--mz-select-bg);
 }
 
 .map-dealer-title {
@@ -1334,7 +1491,7 @@ button:focus-visible {
 }
 
 .btn-map-select:hover {
-  background: var(--mz-crimson);
+  background: var(--mz-focus);
 }
 
 .map-canvas-pane {

@@ -3,7 +3,7 @@
 // y ejecuta apartados/citas/chat vía n8n sin exponer secretos en el navegador.
 
 import { RUNTIME_CONFIG } from './runtime-config.js';
-import { initDealerMapController } from './dealer-map.js';
+import { initDealerMapController, resolveStateFromPostalCode } from './dealer-map.js';
 
 const API_BASE = typeof RUNTIME_CONFIG.apiBaseUrl === 'string'
   ? RUNTIME_CONFIG.apiBaseUrl.trim().replace(/\/+$/, '')
@@ -106,12 +106,17 @@ const state = {
   pendingHoldTokenBySlot: {},
   pendingConfirmIdemKey: null,
   vinHasActiveBooking: false,
+  vinActiveBookingFolio: '',
   lastCheckedVin: '',
+  customerCpDigits: '',
   comboActiveIndex: -1,
   filteredModels: [...MAZDA_MODELS],
 };
 
 const els = {
+  customerCp: document.getElementById('customer-cp'),
+  btnClearCp: document.getElementById('btn-clear-cp'),
+  cpFilterHint: document.getElementById('cp-filter-hint'),
   dealerState: document.getElementById('dealer-state'),
   dealerCode: document.getElementById('dealer-code'),
   btnOpenMap: document.getElementById('btn-open-map'),
@@ -141,16 +146,30 @@ const els = {
   firstName: document.getElementById('cust-first-name'),
   lastName: document.getElementById('cust-last-name'),
   email: document.getElementById('cust-email'),
+  emailFieldHint: document.getElementById('email-field-hint'),
   phone: document.getElementById('cust-phone'),
+  phoneFieldHint: document.getElementById('phone-field-hint'),
   vehModel: document.getElementById('veh-model'),
   btnModelToggle: document.getElementById('btn-model-toggle'),
   vehModelListbox: document.getElementById('veh-model-listbox'),
   vehVin: document.getElementById('veh-vin'),
   vinStatusHint: document.getElementById('vin-status-hint'),
+  btnVinReschedule: document.getElementById('btn-vin-reschedule'),
   vehPlate: document.getElementById('veh-plate'),
   vehYear: document.getElementById('veh-year'),
   vehKm: document.getElementById('veh-km'),
   privacyAccepted: document.getElementById('privacy-accepted'),
+  stepChips: Array.from(document.querySelectorAll('.hero-steps .step-chip')),
+  stepBadges: {
+    1: document.getElementById('step-badge-1'),
+    2: document.getElementById('step-badge-2'),
+    3: document.getElementById('step-badge-3'),
+  },
+  stepSections: {
+    1: document.getElementById('step-section-1'),
+    2: document.getElementById('step-section-2'),
+    3: document.getElementById('step-section-3'),
+  },
   btnNewSession: document.getElementById('btn-new-session'),
   btnOpenAssistantTop: document.getElementById('btn-open-assistant-top'),
   btnOpenAssistantInline: document.getElementById('btn-open-assistant-inline'),
@@ -197,6 +216,118 @@ function cleanServiceName(name) {
     .replace(/\s*\(sint[eé]tico\)\s*/gi, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
+}
+
+function compactDealerDisplayName(rawName, fallbackCode = '') {
+  const txt = String(rawName || fallbackCode || '').trim();
+  const synMatch = txt.match(/Concesionaria\s+ficticia\s+(\d+)/i);
+  if (synMatch) {
+    return `Concesionaria ${synMatch[1]} (Demo)`;
+  }
+  return txt.replace(/\s*—\s*NO\s+REAL\s*/gi, ' (Demo)').trim();
+}
+
+function formatBranchOptionLabel(branch, isClosestToCp = false) {
+  const city = String(branch.city || '').trim();
+  const compact = compactDealerDisplayName(branch.name, branch.code);
+  const cpPart = branch.postal_code ? ` · C.P. ${branch.postal_code}` : '';
+  const closestTag = isClosestToCp ? ' ★ Cercana a tu C.P.' : '';
+  return city ? `${city} · ${compact}${cpPart}${closestTag}` : `${compact}${cpPart}${closestTag}`;
+}
+
+const DEFAULT_CP_HINT_TEXT =
+  'No necesitas conocer el C.P. de la agencia: ingresa el tuyo para seleccionar tu estado y ordenar las concesionarias más cercanas.';
+
+function validateEmailOrPhoneField(kind, forceShow = false) {
+  if (kind === 'email' && els.email) {
+    const val = els.email.value.trim();
+    const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+    if (!val && !forceShow) {
+      els.email.classList.remove('is-invalid');
+      if (els.emailFieldHint) {
+        els.emailFieldHint.textContent = '';
+        els.emailFieldHint.classList.add('hidden');
+      }
+      return false;
+    }
+    els.email.classList.toggle('is-invalid', !ok);
+    if (els.emailFieldHint) {
+      els.emailFieldHint.textContent = ok ? '' : '⚠ Ingresa un correo electrónico válido (ej. nombre@dominio.com).';
+      els.emailFieldHint.classList.toggle('hidden', ok);
+    }
+    return ok;
+  }
+
+  if (kind === 'phone' && els.phone) {
+    const norm = normalizePhone(els.phone.value);
+    const digits = norm.replace(/\D/g, '');
+    const ok = Boolean(norm && digits.length >= 10 && digits.length <= 15);
+    if (!els.phone.value.trim() && !forceShow) {
+      els.phone.classList.remove('is-invalid');
+      if (els.phoneFieldHint) {
+        els.phoneFieldHint.textContent = '';
+        els.phoneFieldHint.classList.add('hidden');
+      }
+      return false;
+    }
+    els.phone.classList.toggle('is-invalid', !ok);
+    if (els.phoneFieldHint) {
+      els.phoneFieldHint.textContent = ok ? '' : '⚠ Ingresa un teléfono válido de 10 dígitos (ej. 5512345678).';
+      els.phoneFieldHint.classList.toggle('hidden', ok);
+    }
+    return ok;
+  }
+  return true;
+}
+
+function updateHeroStepProgress() {
+  const emailOk = els.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(els.email.value.trim());
+  const phoneDigits = els.phone ? normalizePhone(els.phone.value).replace(/\D/g, '') : '';
+  const phoneOk = phoneDigits.length >= 10 && phoneDigits.length <= 15;
+  const vinVal = els.vehVin ? els.vehVin.value.trim().toUpperCase() : '';
+  const vinOk = /^[A-Z0-9]{17}$/.test(vinVal) && !state.vinHasActiveBooking;
+
+  const step1Done = Boolean(
+    els.firstName && els.firstName.value.trim() &&
+    emailOk &&
+    phoneOk &&
+    els.vehModel && els.vehModel.value.trim() &&
+    vinOk &&
+    els.vehYear && els.vehYear.value &&
+    els.vehKm && els.vehKm.value,
+  );
+
+  const isOther = els.serviceCode && els.serviceCode.value === 'SRV-CORR-OTRO';
+  const otherOk = !isOther || (els.customProblemDesc && els.customProblemDesc.value.trim().length >= 5);
+  const step2Done = Boolean(
+    els.dealerCode && els.dealerCode.value &&
+    els.serviceCode && els.serviceCode.value &&
+    otherOk,
+  );
+
+  const step3Done = Boolean(state.activeHold);
+  const currentStep = !step1Done ? 1 : (!step2Done ? 2 : 3);
+  const doneMap = { 1: step1Done, 2: step2Done, 3: step3Done };
+
+  for (const chip of els.stepChips) {
+    const n = Number(chip.dataset.step);
+    const isDone = Boolean(doneMap[n]);
+    const isCurrent = !isDone && n === currentStep;
+    chip.classList.toggle('is-complete', isDone);
+    chip.classList.toggle('is-current', isCurrent);
+    const numEl = chip.querySelector('.step-num');
+    if (numEl) {
+      numEl.textContent = isDone ? '✓' : String(n);
+    }
+  }
+
+  for (const [stepKey, badgeEl] of Object.entries(els.stepBadges)) {
+    if (!badgeEl) continue;
+    const n = Number(stepKey);
+    const isDone = Boolean(doneMap[n]);
+    badgeEl.classList.toggle('is-complete', isDone);
+    badgeEl.textContent = isDone ? `Paso ${n} ✓` : `Paso ${n}`;
+  }
 }
 
 function formatTimezoneLabel(tz) {
@@ -283,6 +414,7 @@ function openModelListbox() {
 function selectModelOption(modelName) {
   els.vehModel.value = modelName;
   closeModelListbox();
+  updateHeroStepProgress();
 }
 
 /* Control del Drawer del Asistente (colapsado por defecto) */
@@ -678,7 +810,7 @@ function resetServiceSelectorPlaceholder() {
   updateOtherProblemVisibility();
 }
 
-function populateDealersForState(stateName, preferredCode = null) {
+function populateDealersForState(stateName, preferredCode = null, customerCp = '') {
   els.dealerCode.textContent = '';
   const placeholder = document.createElement('option');
   placeholder.value = '';
@@ -690,16 +822,28 @@ function populateDealersForState(stateName, preferredCode = null) {
     state.selectedBranch = null;
     renderSelectedBranchHint();
     resetServiceSelectorPlaceholder();
+    updateHeroStepProgress();
     return null;
   }
 
-  const list = stateName ? state.branches.filter((b) => b.state === stateName) : state.branches;
-  for (const branch of list) {
+  let list = stateName ? state.branches.filter((b) => b.state === stateName) : [...state.branches];
+  const cpDigits = String(customerCp || state.customerCpDigits || '').replace(/\D/g, '');
+  const hasFullCp = cpDigits.length === 5;
+  if (hasFullCp && list.length > 1) {
+    const targetNum = Number.parseInt(cpDigits, 10);
+    list = [...list].sort((a, b) => {
+      const da = Math.abs(Number.parseInt(a.postal_code || '99999', 10) - targetNum);
+      const db = Math.abs(Number.parseInt(b.postal_code || '99999', 10) - targetNum);
+      return da - db;
+    });
+  }
+
+  list.forEach((branch, idx) => {
     const opt = document.createElement('option');
     opt.value = branch.code;
-    opt.textContent = `${branch.name || branch.code} — ${branch.city}`;
+    opt.textContent = formatBranchOptionLabel(branch, hasFullCp && idx === 0);
     els.dealerCode.appendChild(opt);
-  }
+  });
 
   const chosen = preferredCode ? (list.find((b) => b.code === preferredCode) || null) : null;
   if (chosen) {
@@ -712,7 +856,75 @@ function populateDealersForState(stateName, preferredCode = null) {
     renderSelectedBranchHint();
     resetServiceSelectorPlaceholder();
   }
+  updateHeroStepProgress();
   return chosen;
+}
+
+async function applyCustomerPostalCodeFilter(rawCp) {
+  const digits = String(rawCp || '').replace(/\D/g, '').slice(0, 5);
+  if (els.customerCp && els.customerCp.value !== digits) {
+    els.customerCp.value = digits;
+  }
+  state.customerCpDigits = digits;
+  if (els.btnClearCp) {
+    els.btnClearCp.classList.toggle('hidden', digits.length === 0);
+  }
+
+  if (digits.length === 0) {
+    if (els.cpFilterHint) {
+      els.cpFilterHint.textContent = DEFAULT_CP_HINT_TEXT;
+      els.cpFilterHint.style.color = '';
+    }
+    if (els.dealerState && els.dealerState.value) {
+      populateDealersForState(els.dealerState.value, els.dealerCode.value || null, '');
+    }
+    return;
+  }
+
+  if (digits.length < 5) {
+    if (els.cpFilterHint) {
+      els.cpFilterHint.textContent = `Ingresa los 5 dígitos de tu código postal (${digits.length}/5)...`;
+      els.cpFilterHint.style.color = '';
+    }
+    return;
+  }
+
+  const matchedState = resolveStateFromPostalCode(digits);
+  const stateBranches = matchedState ? state.branches.filter((b) => b.state === matchedState) : [];
+  if (!matchedState || stateBranches.length === 0) {
+    if (els.cpFilterHint) {
+      els.cpFilterHint.textContent = `No ubicamos agencias registradas para el C.P. ${digits}. Puedes seleccionar tu estado manualmente abajo.`;
+      els.cpFilterHint.style.color = '#78350f';
+    }
+    return;
+  }
+
+  const targetNum = Number.parseInt(digits, 10);
+  const sortedByProximity = [...stateBranches].sort((a, b) => {
+    const da = Math.abs(Number.parseInt(a.postal_code || '99999', 10) - targetNum);
+    const db = Math.abs(Number.parseInt(b.postal_code || '99999', 10) - targetNum);
+    return da - db;
+  });
+  const closest = sortedByProximity[0];
+
+  if (els.dealerState) {
+    els.dealerState.value = matchedState;
+  }
+  populateDealersForState(matchedState, closest ? closest.code : null, digits);
+  invalidateDraftIfContextChanged();
+
+  if (els.cpFilterHint) {
+    els.cpFilterHint.textContent = closest
+      ? `✓ Tu C.P. ${digits} corresponde a ${matchedState}. Ordenamos ${stateBranches.length} agencia(s) por cercanía y preseleccionamos ${closest.city} (puedes cambiarla si prefieres otra).`
+      : `✓ Tu C.P. ${digits} corresponde a ${matchedState}.`;
+    els.cpFilterHint.style.color = '#1e3a5f';
+  }
+
+  if (closest) {
+    await loadServicesForBranch(closest.code);
+    await loadAvailability();
+  }
+  updateHeroStepProgress();
 }
 
 async function loadBranches() {
@@ -826,7 +1038,9 @@ async function loadAvailability() {
       return;
     }
 
-    const branchLabel = (state.selectedBranch && state.selectedBranch.name) || branchCode;
+    const branchLabel = state.selectedBranch
+      ? `${state.selectedBranch.city} · ${compactDealerDisplayName(state.selectedBranch.name, branchCode)}`
+      : branchCode;
     els.availStatus.textContent = `${bookableSlots.length} horario(s) disponible(s) en ${branchLabel}:`;
     for (const slot of bookableSlots) {
       const btn = document.createElement('button');
@@ -871,9 +1085,10 @@ function selectSlotCandidate(slot, btnEl) {
   const startLabel = String(slot.local_starts_at).slice(0, 5);
   const endLabel = String(slot.local_ends_at).slice(0, 5);
   if (els.selectedSlotBanner) {
-    els.selectedSlotBanner.textContent = `Horario elegido: ${slot.local_date} de ${startLabel} a ${endLabel} hrs. Completa tus datos y confirma tu apartado.`;
+    els.selectedSlotBanner.textContent = `✓ Horario elegido: ${slot.local_date} de ${startLabel} a ${endLabel} hrs. Acepta el aviso de privacidad y confirma tu apartado.`;
     els.selectedSlotBanner.classList.remove('hidden');
   }
+  updateHeroStepProgress();
 }
 
 function normalizePhone(rawPhone) {
@@ -952,24 +1167,34 @@ async function verifyVinInRealTime() {
 
   if (!raw) {
     state.vinHasActiveBooking = false;
+    state.vinActiveBookingFolio = '';
     state.lastCheckedVin = '';
+    els.vehVin.classList.remove('is-invalid');
+    if (els.btnVinReschedule) els.btnVinReschedule.classList.add('hidden');
     if (els.vinStatusHint) {
       els.vinStatusHint.textContent = 'Obligatorio (17 caracteres alfanuméricos); verifica que tu auto no tenga otra cita activa.';
       els.vinStatusHint.style.color = '';
     }
+    updateHeroStepProgress();
     return false;
   }
 
   if (!/^[A-Z0-9]{17}$/.test(raw)) {
     state.vinHasActiveBooking = false;
+    state.vinActiveBookingFolio = '';
+    els.vehVin.classList.add('is-invalid');
+    if (els.btnVinReschedule) els.btnVinReschedule.classList.add('hidden');
     if (els.vinStatusHint) {
-      els.vinStatusHint.textContent = `Faltan caracteres o formato inválido (${raw.length}/17 alfanuméricos).`;
-      els.vinStatusHint.style.color = '#9e1b32';
+      els.vinStatusHint.textContent = `⚠ Faltan caracteres o formato inválido (${raw.length}/17 alfanuméricos).`;
+      els.vinStatusHint.style.color = '#991b1b';
     }
+    updateHeroStepProgress();
     return false;
   }
 
+  els.vehVin.classList.remove('is-invalid');
   if (state.lastCheckedVin === raw) {
+    updateHeroStepProgress();
     return !state.vinHasActiveBooking;
   }
 
@@ -981,20 +1206,31 @@ async function verifyVinInRealTime() {
     state.lastCheckedVin = raw;
     if (res.ok && body && body.has_active_booking) {
       state.vinHasActiveBooking = true;
+      state.vinActiveBookingFolio = body.request_number || '';
       if (els.vinStatusHint) {
-        els.vinStatusHint.textContent = body.message_es || `Este VIN ya tiene una cita o apartado activo (${body.request_number || ''}).`;
-        els.vinStatusHint.style.color = '#9e1b32';
+        els.vinStatusHint.textContent = `⚠ ${body.message_es || `Este VIN ya tiene una cita o apartado activo (${body.request_number || ''}).`}`;
+        els.vinStatusHint.style.color = '#92400e';
       }
+      if (els.btnVinReschedule) {
+        els.btnVinReschedule.classList.remove('hidden');
+      }
+      updateHeroStepProgress();
       return false;
     }
     state.vinHasActiveBooking = false;
+    state.vinActiveBookingFolio = '';
+    if (els.btnVinReschedule) els.btnVinReschedule.classList.add('hidden');
     if (els.vinStatusHint) {
-      els.vinStatusHint.textContent = `VIN válido (${raw}) · Sin citas duplicadas registradas.`;
+      els.vinStatusHint.textContent = `✓ VIN válido (${raw}) · Sin citas duplicadas registradas.`;
       els.vinStatusHint.style.color = '#065f46';
     }
+    updateHeroStepProgress();
     return true;
   } catch {
     state.vinHasActiveBooking = false;
+    state.vinActiveBookingFolio = '';
+    if (els.btnVinReschedule) els.btnVinReschedule.classList.add('hidden');
+    updateHeroStepProgress();
     return true;
   }
 }
@@ -1057,26 +1293,39 @@ async function ensureDraftRequest() {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const phoneDigits = phone.replace(/\D/g, '');
   const missing = [];
-  if (!firstName) missing.push('tu nombre');
-  if (!email || !emailRegex.test(email)) missing.push('un correo electrónico válido');
+  let firstInvalidEl = null;
+  const noteMissing = (label, targetEl) => {
+    missing.push(label);
+    if (!firstInvalidEl && targetEl) firstInvalidEl = targetEl;
+  };
+
+  if (!firstName) noteMissing('tu nombre', els.firstName);
+  if (!email || !emailRegex.test(email)) {
+    validateEmailOrPhoneField('email', true);
+    noteMissing('un correo electrónico válido', els.email);
+  }
   if (!phone || phoneDigits.length < 10 || phoneDigits.length > 15) {
-    missing.push('un teléfono válido de 10 dígitos (ej. 5512345678)');
+    validateEmailOrPhoneField('phone', true);
+    noteMissing('un teléfono válido de 10 dígitos (ej. 5512345678)', els.phone);
   }
-  if (!model) missing.push('el modelo de tu Mazda');
-  if (!/^[A-Z0-9]{17}$/.test(vin)) missing.push('el VIN de 17 caracteres alfanuméricos');
-  if (Number.isNaN(yearNum)) missing.push('el año de tu vehículo');
-  if (Number.isNaN(kmNum)) missing.push('el rango de kilometraje');
-  if (!els.dealerCode.value) missing.push('el distribuidor autorizado');
-  if (!els.serviceCode.value) missing.push('el servicio requerido');
+  if (!model) noteMissing('el modelo de tu Mazda', els.vehModel);
+  if (!/^[A-Z0-9]{17}$/.test(vin)) noteMissing('el VIN de 17 caracteres alfanuméricos', els.vehVin);
+  if (Number.isNaN(yearNum)) noteMissing('el año de tu vehículo', els.vehYear);
+  if (Number.isNaN(kmNum)) noteMissing('el rango de kilometraje', els.vehKm);
+  if (!els.dealerCode.value) noteMissing('el distribuidor autorizado', els.dealerState && !els.dealerState.value ? els.dealerState : els.dealerCode);
+  if (!els.serviceCode.value) noteMissing('el servicio requerido', els.serviceCode);
   if (isOtherCorrective && customProblem.length < 5) {
-    missing.push('describir brevemente el problema o síntoma de tu vehículo');
+    noteMissing('describir brevemente el problema o síntoma de tu vehículo', els.customProblemDesc);
   }
-  if (!privacyAccepted) missing.push('aceptar el aviso de privacidad');
+  if (!privacyAccepted) noteMissing('aceptar el aviso de privacidad', els.privacyAccepted);
 
   if (missing.length > 0) {
     showBookingFeedback(`Para apartar tu horario, por favor completa: ${missing.join(', ')}.`);
-    if (isOtherCorrective && customProblem.length < 5 && els.customProblemDesc) {
-      els.customProblemDesc.focus();
+    if (firstInvalidEl && typeof firstInvalidEl.focus === 'function') {
+      if (typeof firstInvalidEl.scrollIntoView === 'function') {
+        firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      firstInvalidEl.focus({ preventScroll: true });
     }
     return null;
   }
@@ -1212,6 +1461,7 @@ async function requestHoldForSlot(slot) {
         `Te enviamos un correo${emailTo ? ` a ${emailTo}` : ''} confirmando la recepción de tu solicitud.`;
     appendMessage('assistant', chatNote);
     updateConfirmButtonVisibility();
+    updateHeroStepProgress();
   } catch {
     showBookingFeedback('No pudimos completar el apartado en este momento. Intenta nuevamente.');
   } finally {
@@ -1524,6 +1774,9 @@ function resetSession() {
   if (els.customProblemDesc) {
     els.customProblemDesc.value = '';
   }
+  state.vinHasActiveBooking = false;
+  state.vinActiveBookingFolio = '';
+  if (els.btnVinReschedule) els.btnVinReschedule.classList.add('hidden');
   updateOtherProblemVisibility();
   clearError();
   clearBookingFeedback();
@@ -1538,6 +1791,7 @@ function resetSession() {
     node.setAttribute('aria-checked', 'false');
   }
   updateConfirmButtonVisibility();
+  updateHeroStepProgress();
   els.messages.textContent = '';
   appendMessage(
     'assistant',
@@ -1575,9 +1829,72 @@ if (els.btnOpenMap) {
   });
 }
 
+if (els.customerCp) {
+  els.customerCp.addEventListener('input', () => {
+    void applyCustomerPostalCodeFilter(els.customerCp.value);
+  });
+}
+
+if (els.btnClearCp) {
+  els.btnClearCp.addEventListener('click', () => {
+    void applyCustomerPostalCodeFilter('');
+    if (els.customerCp) els.customerCp.focus();
+  });
+}
+
+for (const chip of els.stepChips) {
+  chip.addEventListener('click', () => {
+    const n = Number(chip.dataset.step);
+    const sec = els.stepSections[n];
+    if (sec && typeof sec.scrollIntoView === 'function') {
+      sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+}
+
+if (els.email) {
+  els.email.addEventListener('blur', () => {
+    validateEmailOrPhoneField('email', false);
+    updateHeroStepProgress();
+  });
+  els.email.addEventListener('input', () => {
+    if (els.email.classList.contains('is-invalid')) {
+      validateEmailOrPhoneField('email', false);
+    }
+    updateHeroStepProgress();
+  });
+}
+
+if (els.phone) {
+  els.phone.addEventListener('blur', () => {
+    validateEmailOrPhoneField('phone', false);
+    updateHeroStepProgress();
+  });
+  els.phone.addEventListener('input', () => {
+    if (els.phone.classList.contains('is-invalid')) {
+      validateEmailOrPhoneField('phone', false);
+    }
+    updateHeroStepProgress();
+  });
+}
+
+for (const stepField of [els.firstName, els.vehModel, els.vehYear, els.privacyAccepted]) {
+  if (!stepField) continue;
+  stepField.addEventListener('input', updateHeroStepProgress);
+  stepField.addEventListener('change', updateHeroStepProgress);
+}
+
+if (els.btnVinReschedule) {
+  els.btnVinReschedule.addEventListener('click', () => {
+    const vinTxt = els.vehVin ? els.vehVin.value.trim().toUpperCase() : '';
+    const folioPart = state.vinActiveBookingFolio ? ` con folio ${state.vinActiveBookingFolio}` : '';
+    openAssistantDrawer(`Quiero consultar o reagendar mi cita activa${folioPart} del vehículo con VIN ${vinTxt}.`);
+  });
+}
+
 if (els.dealerState) {
   els.dealerState.addEventListener('change', async () => {
-    populateDealersForState(els.dealerState.value);
+    populateDealersForState(els.dealerState.value, null, state.customerCpDigits);
     invalidateDraftIfContextChanged();
     els.slotsList.textContent = '';
     state.selectedSlot = null;
@@ -1585,6 +1902,7 @@ if (els.dealerState) {
     els.availStatus.textContent = els.dealerState.value
       ? 'Elige un distribuidor autorizado para consultar sus servicios y horarios.'
       : 'Elige un estado y un distribuidor para consultar disponibilidad.';
+    updateHeroStepProgress();
   });
 }
 
@@ -1627,6 +1945,7 @@ els.serviceCode.addEventListener('change', () => {
   updateOtherProblemVisibility();
   updateReserveButtonLabel();
   invalidateDraftIfContextChanged();
+  updateHeroStepProgress();
   if (code === 'SRV-CORR-OTRO' && els.customProblemDesc) {
     els.customProblemDesc.focus();
   }
@@ -1638,12 +1957,13 @@ els.serviceCode.addEventListener('change', () => {
 if (els.customProblemDesc) {
   els.customProblemDesc.addEventListener('input', () => {
     invalidateDraftIfContextChanged();
+    updateHeroStepProgress();
     if (!els.otherProblemHint) return;
     const val = els.customProblemDesc.value.trim();
     const dangerRe = /(sin frenos|no frena|pedal esponjoso|pedal al fondo|falla de frenos|volante trabado|sin direcci[oó]n|humo|fuego|incendio|olor a gasolina|olor a quemado|fuga de gasolina|fuga de combustible|fuga de l[ií]quido)/i;
     if (dangerRe.test(val)) {
-      els.otherProblemHint.textContent = 'Precaución de seguridad: por los síntomas que describes, te recomendamos no conducir el vehículo y comunicarte de inmediato con asistencia vial o directamente con tu distribuidor.';
-      els.otherProblemHint.style.color = '#9e1b32';
+      els.otherProblemHint.textContent = '⚠ Precaución de seguridad: por los síntomas que describes, te recomendamos no conducir el vehículo y comunicarte de inmediato con asistencia vial o directamente con tu distribuidor.';
+      els.otherProblemHint.style.color = '#991b1b';
     } else {
       els.otherProblemHint.textContent = 'Esta descripción llegará directamente al asesor de servicio para valorar tu solicitud antes de confirmar la cita.';
       els.otherProblemHint.style.color = '';
@@ -1654,6 +1974,7 @@ if (els.customProblemDesc) {
 if (els.vehKm) {
   els.vehKm.addEventListener('change', () => {
     updateKmSuggestionUI();
+    updateHeroStepProgress();
   });
 }
 
@@ -1665,13 +1986,17 @@ if (els.vehVin) {
       void verifyVinInRealTime();
     } else {
       state.vinHasActiveBooking = false;
+      state.vinActiveBookingFolio = '';
       state.lastCheckedVin = '';
+      els.vehVin.classList.remove('is-invalid');
+      if (els.btnVinReschedule) els.btnVinReschedule.classList.add('hidden');
       if (els.vinStatusHint) {
         els.vinStatusHint.textContent = cleaned.length > 0
           ? `VIN (${cleaned.length}/17 caracteres alfanuméricos)`
           : 'Obligatorio (17 caracteres alfanuméricos); verifica que tu auto no tenga otra cita activa.';
         els.vinStatusHint.style.color = '';
       }
+      updateHeroStepProgress();
     }
   });
   els.vehVin.addEventListener('blur', () => {

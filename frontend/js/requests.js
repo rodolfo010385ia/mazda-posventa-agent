@@ -39,6 +39,7 @@ export function createRequestsStore() {
     requests: [],
     slots: [],
     appointments: [],
+    holds: [],
     selectedRequestId: null,
     selectedEvents: [],
     historyStatus: 'idle',
@@ -77,6 +78,7 @@ export function createRequestsStore() {
       state.requests = data.requests;
       state.slots = data.slots;
       state.appointments = data.appointments;
+      state.holds = Array.isArray(data.holds) ? data.holds : [];
       if (state.selectedRequestId && !state.requests.some((r) => r.id === state.selectedRequestId)) {
         state.selectedRequestId = null;
         resetHistory('idle');
@@ -89,6 +91,7 @@ export function createRequestsStore() {
       state.requests = [];
       state.slots = [];
       state.appointments = [];
+      state.holds = [];
       state.selectedRequestId = null;
       state.filters.folio = '';
       state.filters.status = '';
@@ -180,6 +183,13 @@ export function createRequestsStore() {
     },
     getConfirmedAppointmentForRequest(requestId) {
       return state.appointments.find((a) => a.request_id === requestId && a.status === 'confirmed') || null;
+    },
+    getActiveHoldForRequest(requestId) {
+      return state.holds.find((h) => h.request_id === requestId && h.status === 'active') || null;
+    },
+    getSlotById(slotId) {
+      if (!slotId) return null;
+      return state.slots.find((s) => s.id === slotId) || null;
     },
     getEventsForRequest(requestId) {
       return state.selectedRequestId === requestId ? state.selectedEvents : [];

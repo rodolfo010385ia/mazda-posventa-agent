@@ -21,7 +21,7 @@
         <span id="advisor-name" class="session-name"></span>
         <span id="advisor-role-dealer" class="session-badge"></span>
       </div>
-      <button id="btn-process-outbox" type="button" class="btn btn-secondary">Procesar cola</button>
+      <button id="btn-process-outbox" type="button" class="btn btn-secondary" title="Ejecuta manualmente confirmaciones pendientes en cola (también se procesa en automático al autorizar)">Procesar cola</button>
       <button id="btn-refresh" type="button" class="btn btn-secondary">Actualizar</button>
       <button id="btn-logout" type="button" class="btn btn-outline">Cerrar sesión</button>
     </div>
@@ -143,6 +143,8 @@
             </div>
           </div>
 
+          <div id="detail-workflow-stepper" class="workflow-stepper" aria-label="Etapa operativa de la solicitud"></div>
+
           <div id="detail-safety-banner" class="alert alert-warning hidden" role="status">
             <strong>Alerta crítica de seguridad:</strong> requiere revisión prioritaria; solo el rol <code>admin</code> puede aprobar o rechazar esta solicitud.
           </div>
@@ -161,6 +163,11 @@
           <div class="info-block">
             <h3>Síntomas y motivo de servicio</h3>
             <p id="detail-symptoms" class="symptom-box"></p>
+          </div>
+
+          <div id="detail-hold-box" class="info-block hold-highlight-box hidden">
+            <h3>Horario apartado por el cliente</h3>
+            <dl id="detail-hold" class="kv-list"></dl>
           </div>
 
           <div id="detail-appointment-box" class="info-block hidden">
