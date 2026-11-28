@@ -25,6 +25,22 @@
 5. **Paso 5 — Pruebas automatizadas de trazabilidad y cero fuga de PII:**
    - Añadir suite `python/test_observability_and_tracing.py` que verifique: propagación de `X-Correlation-ID`, escritura sanitizada en `public.error_logs` ante fallo SMTP / PostgREST / `422` / fallback n8n, que un fallo al escribir el log nunca rompa la transacción del cliente, y que ningún correo, teléfono, token o API key quede en texto claro.
 
+### 2026-11-27 (bloque 5) — Opción abierta «Otro (especificar falla o síntoma)» (`SRV-CORR-OTRO`) en General / Correctivo con llegada directa al Panel del Asesor (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **Base de datos y catálogo ([20261127002300_add_other_corrective_service.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261127002300_add_other_corrective_service.sql), [04-servicios-precios-y-catalogo-mazda.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/seed/04-servicios-precios-y-catalogo-mazda.sql)):**
+    - Nuevo servicio correctivo `SRV-CORR-OTRO` (*«Otro (especificar falla o síntoma)»*, `service_category = 'corrective'`, `default_duration_minutes = 60`, cotización sujeta a revisión presencial) habilitado en `dealer_services` para todas las sucursales activas (catálogo ampliado a 20 servicios).
+  - **Portal Cliente ([chat.html](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/chat.html), [chat.css](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/css/chat.css), [chat.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/chat.js)):**
+    - Al elegir **General / Correctivo → «Otro (especificar falla o síntoma)»**, se despliega el campo obligatorio `#custom-problem-desc` (*«Describe el problema o síntoma de tu vehículo»*), se valida antes de apartar, incluye advertencia preventiva si el texto menciona peligro crítico al conducir y envía la descripción en `message` hacia `service_requests.customer_description` (y al contexto del chat en `n8n`).
+  - **Panel del Asesor y n8n ([api.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/api.js), [requests.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/requests.js), [ui.js](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/frontend/js/ui.js), [mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json), [mazda-posventa-multichannel-adapter-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json)):**
+    - El Panel del Asesor ahora consulta `services` y muestra explícitamente el **Servicio solicitado** (`Otro (especificar falla o síntoma) (SRV-CORR-OTRO)`), **VIN / Placa** del vehículo y la **descripción exacta del problema** escrita por el cliente.
+- **Qué se probó y resultado real:**
+  - `node --check` en `chat.js`, `api.js`, `requests.js` y `ui.js`: `exit 0`.
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **86/86 OK**.
+  - Despliegue en `TEST` (`./secrets/deploy_env.sh test --skip-api`): migración `023` aplicada, `20` servicios activos en API, `proyectoservicioposventa-web-test-00017-ndl` activa y workflows promovidos en `n8n-test`.
+- **Pendientes:**
+  - Validación del usuario en `/chat.html` probando la opción **Otro** y revisando/autorizando la solicitud en el Panel del Asesor (`/`).
+
 ### 2026-11-27 (bloque 4) — Corrección de flujo correctivo en Portal Cliente: bucle de seguridad en chat, error `409` por cambio Preventivo ↔ Correctivo y mensajes de error limpios (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**

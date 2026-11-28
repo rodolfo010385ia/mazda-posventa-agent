@@ -200,7 +200,7 @@
             <label class="category-radio-card" for="cat-corrective">
               <input id="cat-corrective" type="radio" name="service-category" value="corrective">
               <span class="category-radio-title">General / Correctivo</span>
-              <span class="category-radio-sub">Alineación, frenos, diagnóstico, A/C</span>
+              <span class="category-radio-sub">Alineación, frenos, diagnóstico, A/C u otro</span>
             </label>
           </div>
         </div>
@@ -213,6 +213,17 @@
           <select id="service-code">
             <option value="">Seleccione el servicio</option>
           </select>
+        </div>
+
+        <div id="other-problem-wrap" class="field hidden">
+          <label for="custom-problem-desc">Describe el problema o síntoma de tu vehículo <span aria-hidden="true">*</span></label>
+          <textarea
+            id="custom-problem-desc"
+            rows="3"
+            maxlength="800"
+            placeholder="Ej. Ruido al girar a baja velocidad, falla en elevador eléctrico, vibración o testigo encendido..."
+          ></textarea>
+          <p id="other-problem-hint" class="field-hint-quiet">Esta descripción llegará directamente al asesor de servicio para valorar tu solicitud antes de confirmar la cita.</p>
         </div>
 
         <div id="service-estimate-card" class="estimate-card hidden" aria-live="polite">

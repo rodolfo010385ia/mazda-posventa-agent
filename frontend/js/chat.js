@@ -62,6 +62,7 @@ const SERVICE_PRICE_FALLBACK = {
   'SRV-CORR-FRENOS': { price: 2890, modality: 'general', note: 'Precio base orientativo sujeto a revisión presencial de balatas y discos.' },
   'SRV-CORR-DIAG': { price: 1250, modality: 'general', note: 'Valoración inicial con escáner; cualquier reparación requiere autorización previa.' },
   'SRV-CORR-AC': { price: 1190, modality: 'general', note: 'Limpieza e higiene de ductos; recarga de gas o filtro se cotizan aparte.' },
+  'SRV-CORR-OTRO': { price: null, modality: 'general', note: 'Cotización sujeta a revisión presencial en taller con base en el problema descrito para el asesor.' },
 };
 
 const TIMEZONE_LABELS = {
@@ -117,6 +118,9 @@ const els = {
   branchAddressHint: document.getElementById('branch-address-hint'),
   categoryRadios: Array.from(document.querySelectorAll('input[name="service-category"]')),
   serviceCode: document.getElementById('service-code'),
+  otherProblemWrap: document.getElementById('other-problem-wrap'),
+  customProblemDesc: document.getElementById('custom-problem-desc'),
+  otherProblemHint: document.getElementById('other-problem-hint'),
   serviceSuggestedBadge: document.getElementById('service-suggested-badge'),
   serviceEstimateCard: document.getElementById('service-estimate-card'),
   estimateModalityBadge: document.getElementById('estimate-modality-badge'),
@@ -549,8 +553,38 @@ function applySuggestedServiceSelection() {
   }
 }
 
+function updateOtherProblemVisibility() {
+  if (!els.otherProblemWrap) return;
+  const isOther = state.selectedCategory === 'corrective' && els.serviceCode && els.serviceCode.value === 'SRV-CORR-OTRO';
+  els.otherProblemWrap.classList.toggle('hidden', !isOther);
+}
+
 function renderServiceOptionsForCategory(preferredServiceCode = null) {
-  const filtered = state.services.filter((s) => s.service_category === state.selectedCategory);
+  let filtered = state.services.filter((s) => s.service_category === state.selectedCategory);
+  if (state.selectedCategory === 'corrective' && filtered.length > 0) {
+    if (!filtered.some((s) => (s.service_code || s.code) === 'SRV-CORR-OTRO')) {
+      filtered = [
+        ...filtered,
+        {
+          service_code: 'SRV-CORR-OTRO',
+          service_name: 'Otro (especificar falla o síntoma)',
+          service_category: 'corrective',
+          service_modality: 'general',
+          description: 'Revisión personalizada de otro síntoma, ruido, testigo o requerimiento mecánico/eléctrico descrito por el cliente.',
+          effective_duration_minutes: 60,
+          estimated_price_mxn: null,
+          price_notes: 'Cotización sujeta a revisión presencial en taller con base en el problema descrito para el asesor.',
+        },
+      ];
+    }
+    filtered = [...filtered].sort((a, b) => {
+      const ca = a.service_code || a.code || '';
+      const cb = b.service_code || b.code || '';
+      if (ca === 'SRV-CORR-OTRO' && cb !== 'SRV-CORR-OTRO') return 1;
+      if (cb === 'SRV-CORR-OTRO' && ca !== 'SRV-CORR-OTRO') return -1;
+      return 0;
+    });
+  }
   els.serviceCode.textContent = '';
 
   const placeholderOpt = document.createElement('option');
@@ -562,6 +596,7 @@ function renderServiceOptionsForCategory(preferredServiceCode = null) {
     state.selectedService = null;
     if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
     renderServiceEstimateCard(null);
+    updateOtherProblemVisibility();
     return;
   }
 
@@ -575,7 +610,7 @@ function renderServiceOptionsForCategory(preferredServiceCode = null) {
     const price = svc.estimated_price_mxn ?? (lvlMeta && lvlMeta.price) ?? (fbMeta && fbMeta.price);
     opt.value = svcCode;
     const durTxt = durMin ? `${durMin} min` : '';
-    const priceTxt = price ? ` · ~${formatMxn(price)}` : '';
+    const priceTxt = price ? ` · ~${formatMxn(price)}` : (svcCode === 'SRV-CORR-OTRO' ? ' · Cotización en taller' : '');
     opt.textContent = durTxt ? `${svcName} (${durTxt}${priceTxt})` : `${svcName}${priceTxt ? ` (${priceTxt.slice(3)})` : ''}`;
     els.serviceCode.appendChild(opt);
   }
@@ -593,6 +628,7 @@ function renderServiceOptionsForCategory(preferredServiceCode = null) {
     state.selectedService = null;
     if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
     renderServiceEstimateCard(null);
+    updateOtherProblemVisibility();
     return;
   }
 
@@ -605,6 +641,7 @@ function renderServiceOptionsForCategory(preferredServiceCode = null) {
   );
   if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.toggle('hidden', !isSuggested);
   renderServiceEstimateCard(selected);
+  updateOtherProblemVisibility();
 }
 
 function populateStatesSelector(branches) {
@@ -638,6 +675,7 @@ function resetServiceSelectorPlaceholder() {
   els.serviceCode.value = '';
   if (els.serviceSuggestedBadge) els.serviceSuggestedBadge.classList.add('hidden');
   renderServiceEstimateCard(null);
+  updateOtherProblemVisibility();
 }
 
 function populateDealersForState(stateName, preferredCode = null) {
@@ -964,7 +1002,8 @@ function computeDraftFingerprint() {
   const category = state.selectedCategory || (isCurrentServicePreventive() ? 'preventive' : 'corrective');
   const svc = (els.serviceCode && els.serviceCode.value) || '';
   const vin = (els.vehVin && els.vehVin.value ? els.vehVin.value.trim().toUpperCase() : '');
-  return `${dealer}|${category}|${svc}|${vin}`;
+  const problem = (svc === 'SRV-CORR-OTRO' && els.customProblemDesc) ? els.customProblemDesc.value.trim() : '';
+  return `${dealer}|${category}|${svc}|${vin}|${problem}`;
 }
 
 function invalidateDraftIfContextChanged() {
@@ -1010,6 +1049,9 @@ async function ensureDraftRequest() {
   const kmNum = Number.parseInt(els.vehKm.value, 10);
   const privacyAccepted = Boolean(els.privacyAccepted.checked);
 
+  const isOtherCorrective = els.serviceCode.value === 'SRV-CORR-OTRO';
+  const customProblem = (isOtherCorrective && els.customProblemDesc) ? els.customProblemDesc.value.trim() : '';
+
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const phoneDigits = phone.replace(/\D/g, '');
   const missing = [];
@@ -1024,10 +1066,16 @@ async function ensureDraftRequest() {
   if (Number.isNaN(kmNum)) missing.push('el rango de kilometraje');
   if (!els.dealerCode.value) missing.push('el distribuidor autorizado');
   if (!els.serviceCode.value) missing.push('el servicio requerido');
+  if (isOtherCorrective && customProblem.length < 5) {
+    missing.push('describir brevemente el problema o síntoma de tu vehículo');
+  }
   if (!privacyAccepted) missing.push('aceptar el aviso de privacidad');
 
   if (missing.length > 0) {
     showBookingFeedback(`Para apartar tu horario, por favor completa: ${missing.join(', ')}.`);
+    if (isOtherCorrective && customProblem.length < 5 && els.customProblemDesc) {
+      els.customProblemDesc.focus();
+    }
     return null;
   }
 
@@ -1041,12 +1089,18 @@ async function ensureDraftRequest() {
     state.pendingDraftIdemKey = makeId('draft').slice(0, 96);
   }
 
+  const correctiveDefaultNote = (!isCurrentServicePreventive() && state.selectedService)
+    ? `Solicitud web: ${cleanServiceName(state.selectedService.service_name || state.selectedService.name || els.serviceCode.value)}`
+    : '';
+  const effectiveDraftMessage = customProblem || correctiveDefaultNote;
+
   const draftPayload = {
     idempotency_key: state.pendingDraftIdemKey,
     correlation_id: `corr_${state.sessionId}`.slice(0, 64),
     dealer_code: els.dealerCode.value,
     service_code: els.serviceCode.value || null,
     channel: 'web',
+    ...(effectiveDraftMessage ? { message: effectiveDraftMessage } : {}),
     privacy_notice_accepted: true,
     privacy_notice_version: 'v2.5-syn',
     customer: {
@@ -1262,6 +1316,9 @@ function buildPayload(messageText, reuseMsgId = null) {
     ...(state.selectedBranch && state.selectedBranch.name ? { dealer_name: state.selectedBranch.name } : {}),
     ...(state.selectedBranch && state.selectedBranch.state ? { dealer_state: state.selectedBranch.state } : {}),
     ...(els.serviceCode && els.serviceCode.value ? { service_code: els.serviceCode.value } : {}),
+    ...(els.serviceCode && els.serviceCode.value === 'SRV-CORR-OTRO' && els.customProblemDesc && els.customProblemDesc.value.trim()
+      ? { custom_problem_description: els.customProblemDesc.value.trim() }
+      : {}),
     customer,
   };
 
@@ -1462,6 +1519,10 @@ function resetSession() {
   state.pendingDraftIdemKey = null;
   state.pendingHoldTokenBySlot = {};
   state.pendingConfirmIdemKey = null;
+  if (els.customProblemDesc) {
+    els.customProblemDesc.value = '';
+  }
+  updateOtherProblemVisibility();
   clearError();
   clearBookingFeedback();
   els.holdSummary.classList.add('hidden');
@@ -1561,12 +1622,32 @@ els.serviceCode.addEventListener('change', () => {
     els.serviceSuggestedBadge.classList.toggle('hidden', !(match && (match.service_code || match.code) === code));
   }
   renderServiceEstimateCard(state.selectedService);
+  updateOtherProblemVisibility();
   updateReserveButtonLabel();
   invalidateDraftIfContextChanged();
+  if (code === 'SRV-CORR-OTRO' && els.customProblemDesc) {
+    els.customProblemDesc.focus();
+  }
   if (els.dealerCode.value && code) {
     void loadAvailability();
   }
 });
+
+if (els.customProblemDesc) {
+  els.customProblemDesc.addEventListener('input', () => {
+    invalidateDraftIfContextChanged();
+    if (!els.otherProblemHint) return;
+    const val = els.customProblemDesc.value.trim();
+    const dangerRe = /(sin frenos|no frena|pedal esponjoso|pedal al fondo|falla de frenos|volante trabado|sin direcci[oó]n|humo|fuego|incendio|olor a gasolina|olor a quemado|fuga de gasolina|fuga de combustible|fuga de l[ií]quido)/i;
+    if (dangerRe.test(val)) {
+      els.otherProblemHint.textContent = 'Precaución de seguridad: por los síntomas que describes, te recomendamos no conducir el vehículo y comunicarte de inmediato con asistencia vial o directamente con tu distribuidor.';
+      els.otherProblemHint.style.color = '#9e1b32';
+    } else {
+      els.otherProblemHint.textContent = 'Esta descripción llegará directamente al asesor de servicio para valorar tu solicitud antes de confirmar la cita.';
+      els.otherProblemHint.style.color = '';
+    }
+  });
+}
 
 if (els.vehKm) {
   els.vehKm.addEventListener('change', () => {

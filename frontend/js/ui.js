@@ -95,6 +95,7 @@ export function renderInboxList(listEl, countEl, requests, store, onSelect) {
 
   for (const req of requests) {
     const dealer = store.getDealerById(req.dealer_id);
+    const svc = typeof store.getServiceById === 'function' ? store.getServiceById(req.service_id) : null;
     const li = el('li', `inbox-item${req.id === selectedId ? ' active' : ''}`);
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', String(req.id === selectedId));
@@ -108,7 +109,8 @@ export function renderInboxList(listEl, countEl, requests, store, onSelect) {
     const vehicleTxt = req.vehicles ? `${req.vehicles.model} (${req.vehicles.model_year})` : 'Vehículo sin detalle';
     const priorityTxt = req.is_safety_critical ? 'CRÍTICA' : 'Estándar';
     const dealerTxt = dealer ? dealer.code : 'Agencia';
-    li.appendChild(el('div', 'inbox-item-meta', `${formatCustomerSafe(req.customers)} · ${vehicleTxt}`));
+    const svcShort = svc ? ` · ${svc.name}` : '';
+    li.appendChild(el('div', 'inbox-item-meta', `${formatCustomerSafe(req.customers)} · ${vehicleTxt}${svcShort}`));
     li.appendChild(el('div', 'inbox-item-meta', `${dealerTxt} · ${priorityTxt} · ${formatDateTime(req.created_at)}`));
 
     li.addEventListener('click', () => onSelect(req.id));
@@ -142,13 +144,16 @@ export function renderRequestDetail(elements, store, onActionClick) {
   elements.detailContent.classList.remove('hidden');
 
   const dealer = store.getDealerById(req.dealer_id);
+  const svc = typeof store.getServiceById === 'function' ? store.getServiceById(req.service_id) : null;
   const appt = store.getConfirmedAppointmentForRequest(req.id);
   const events = store.getEventsForRequest(req.id);
   const slots = store.getAvailableSlotsForRequest(req);
   const advisorRole = store.getState().advisorProfile?.role || 'advisor';
 
   elements.detailFolio.textContent = req.request_number;
-  elements.detailHeading.textContent = req.service_type === 'corrective' ? 'Mantenimiento correctivo' : 'Mantenimiento preventivo';
+  elements.detailHeading.textContent = svc
+    ? svc.name
+    : (req.service_type === 'corrective' ? 'Mantenimiento correctivo' : 'Mantenimiento preventivo');
 
   elements.detailPriorityBadge.className = req.is_safety_critical ? 'badge badge-critical' : 'badge';
   elements.detailPriorityBadge.textContent = req.is_safety_critical ? 'Alerta crítica de seguridad' : 'Prioridad estándar';
@@ -158,17 +163,27 @@ export function renderRequestDetail(elements, store, onActionClick) {
 
   elements.detailSafetyBanner.classList.toggle('hidden', !req.is_safety_critical);
 
+  const svcLabel = svc
+    ? `${svc.name} (${svc.code})`
+    : (req.service_type === 'corrective' ? 'General / Correctivo' : 'Mantenimiento Preventivo');
+
   renderKeyValueList(elements.detailMeta, [
     ['Agencia', dealer ? `${dealer.code} — ${dealer.name} (${dealer.city})` : req.dealer_id],
+    ['Servicio solicitado', svcLabel],
     ['Canal', req.channel],
     ['Fecha de solicitud', formatDateTime(req.created_at)],
     ['Estado interno', req.status]
   ]);
 
+  const vinPlateParts = [];
+  if (req.vehicles?.vin_demo) vinPlateParts.push(`VIN: ${req.vehicles.vin_demo}`);
+  if (req.vehicles?.plate_demo) vinPlateParts.push(`Placa: ${req.vehicles.plate_demo}`);
+
   renderKeyValueList(elements.detailCustomerVehicle, [
     ['Cliente', formatCustomerSafe(req.customers)],
     ['Contacto preferido', req.customers?.preferred_contact_channel || req.channel],
     ['Vehículo', req.vehicles ? `${req.vehicles.make} ${req.vehicles.model} (${req.vehicles.model_year})` : '—'],
+    ['Identificación', vinPlateParts.length > 0 ? vinPlateParts.join(' · ') : '—'],
     ['Kilometraje', req.vehicles?.odometer_km != null ? `${req.vehicles.odometer_km} km` : '—']
   ]);
 

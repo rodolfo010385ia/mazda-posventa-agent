@@ -35,6 +35,7 @@ export function createRequestsStore() {
   const state = {
     advisorProfile: null,
     dealers: [],
+    services: [],
     requests: [],
     slots: [],
     appointments: [],
@@ -72,6 +73,7 @@ export function createRequestsStore() {
     setWorkspaceData(data) {
       state.advisorProfile = data.advisorProfile;
       state.dealers = data.dealers;
+      state.services = Array.isArray(data.services) ? data.services : [];
       state.requests = data.requests;
       state.slots = data.slots;
       state.appointments = data.appointments;
@@ -83,6 +85,7 @@ export function createRequestsStore() {
     resetWorkspace() {
       state.advisorProfile = null;
       state.dealers = [];
+      state.services = [];
       state.requests = [];
       state.slots = [];
       state.appointments = [];
@@ -162,6 +165,10 @@ export function createRequestsStore() {
     },
     getDealerById(dealerId) {
       return state.dealers.find((d) => d.id === dealerId) || null;
+    },
+    getServiceById(serviceId) {
+      if (!serviceId) return null;
+      return state.services.find((s) => s.id === serviceId) || null;
     },
     getAvailableSlotsForRequest(req) {
       if (!req) return [];

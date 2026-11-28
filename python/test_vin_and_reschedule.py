@@ -402,6 +402,26 @@ console.log('NODE_VERIFICATION_OK');
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
         self.assertIn("NODE_VERIFICATION_OK", proc.stdout)
 
+    def test_other_corrective_service_migration_and_ui_wiring(self) -> None:
+        mig_sql = (ROOT / "supabase/migrations/20261127002300_add_other_corrective_service.sql").read_text(encoding="utf-8")
+        self.assertIn("'SRV-CORR-OTRO'", mig_sql)
+        self.assertIn("Otro (especificar falla o síntoma)", mig_sql)
+
+        chat_html = (ROOT / "frontend/chat.html").read_text(encoding="utf-8")
+        self.assertIn('id="other-problem-wrap"', chat_html)
+        self.assertIn('id="custom-problem-desc"', chat_html)
+
+        chat_js = (ROOT / "frontend/js/chat.js").read_text(encoding="utf-8")
+        self.assertIn("SRV-CORR-OTRO", chat_js)
+        self.assertIn("updateOtherProblemVisibility", chat_js)
+        self.assertIn("describir brevemente el problema o síntoma", chat_js)
+
+        panel_api = (ROOT / "frontend/js/api.js").read_text(encoding="utf-8")
+        panel_ui = (ROOT / "frontend/js/ui.js").read_text(encoding="utf-8")
+        self.assertIn("services?select=id,code,name,service_category&is_active=eq.true", panel_api)
+        self.assertIn("Servicio solicitado", panel_ui)
+        self.assertIn("vin_demo", panel_ui)
+
 
 if __name__ == "__main__":
     unittest.main()

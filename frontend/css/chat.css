@@ -528,7 +528,8 @@ body {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-height: 42px;
   padding: 9px 12px;
@@ -541,8 +542,15 @@ body {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.field textarea {
+  min-height: 82px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
 .field input:focus-visible,
 .field select:focus-visible,
+.field textarea:focus-visible,
 .chat-form textarea:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--mz-crimson);

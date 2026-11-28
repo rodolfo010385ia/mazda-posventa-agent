@@ -286,6 +286,20 @@ VALUES
     'Precio de referencia orientativo; recarga de refrigerante o filtro de cabina adicional se cotizan aparte.',
     false,
     true
+  ),
+  (
+    'SRV-CORR-OTRO',
+    'Otro (especificar falla o síntoma)',
+    'corrective',
+    'general',
+    'Revisión personalizada de otro síntoma, ruido, testigo o requerimiento mecánico/eléctrico descrito por el cliente.',
+    60,
+    NULL,
+    NULL,
+    NULL,
+    'Cotización sujeta a revisión presencial en taller con base en el problema descrito para el asesor.',
+    true,
+    true
   )
 ON CONFLICT (code) DO UPDATE
 SET
