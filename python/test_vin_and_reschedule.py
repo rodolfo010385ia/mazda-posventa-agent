@@ -845,6 +845,26 @@ const evalReal = runNode(evalCode, realOrch, store, { 'Normalizar Contrato Multi
 if (evalReal.should_persist !== true || evalReal.effective_ttl_minutes !== 60 || evalReal.is_preventive_flow !== true) {
   throw new Error('Debió permitir persistencia preventiva (60 min) cuando el cliente sí dio VIN real y eligió horario');
 }
+
+// El contrato permite omitir apellido en ambos canales, sin aceptar uno inventado.
+for (const channel of ['web', 'telegram']) {
+  const withoutSurname = JSON.parse(JSON.stringify(normReal));
+  withoutSurname.normalized.channel = channel;
+  withoutSurname.can_persist = true;
+  delete withoutSurname.customer_obj.last_name;
+  const optionalSurnameOrch = JSON.parse(JSON.stringify(realOrch));
+  optionalSurnameOrch.data.extracted.customer.last_name = 'ApellidoInventado';
+  const evaluated = runNode(evalCode, optionalSurnameOrch, {}, { 'Normalizar Contrato Multicanal': withoutSurname });
+  if (!evaluated.should_persist || evaluated.missing_fields_es.includes('tu apellido')) {
+    throw new Error('El apellido opcional no debe bloquear la reserva en ' + channel);
+  }
+  if ('last_name' in evaluated.draft_payload.customer) {
+    throw new Error('El apellido ausente no se debe rellenar con el propuesto por el LLM');
+  }
+  withoutSurname.customer_obj.privacy_notice_accepted = false;
+  const withoutConsent = runNode(evalCode, optionalSurnameOrch, {}, { 'Normalizar Contrato Multicanal': withoutSurname });
+  if (withoutConsent.should_persist) throw new Error('El consentimiento debe seguir siendo obligatorio');
+}
 console.log('ANTI_HALLUCINATION_AND_PREVENTIVE_PRIORITY_OK');
 """ % (
             json.dumps(nodes["Normalizar Contrato Multicanal"]),
