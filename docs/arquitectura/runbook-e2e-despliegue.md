@@ -53,9 +53,9 @@ Desde la raíz del repositorio en una rama de trabajo `feature/*`, `fix/*` o `do
 #### Estado operativo del perfil local DEV
 
 - `infra/docker-compose.dev.yml` administra `mazda-posventa-n8n-dev` en `127.0.0.1:5678` y reutiliza `n8n_data`; el perfil TEST es independiente (`n8n-test`, `:5679`, `infra_n8n_test_data`). No copiar volúmenes ni variables entre perfiles.
-- Tras la sincronización local del 2026-11-30, quedaron publicados solo `Mazda Posventa - Multichannel Adapter DEV` y `Mazda Posventa - IA_agentTools Orchestrator DEV`. El estado publicado vive en la base local de n8n y persiste en su volumen; los JSON sanitizados versionados conservan `active: false` para no activar workflows automáticamente al importar.
+- En n8n DEV están publicados `Mazda Posventa - Multichannel Adapter DEV`, `Mazda Posventa - IA_agentTools Orchestrator DEV` y Availability Bridge. El estado publicado vive en la base local de n8n y persiste en su volumen; los JSON sanitizados versionados conservan `active: false` para no activar workflows automáticamente al importar.
 - La consulta sintética `/horarios SYN-043 2026-12-01` desde el chat del portal comprobó Web → Adapter → FastAPI local y devolvió disponibilidad. No creó draft/hold/cita. Esta evidencia no cubre Gemini, Telegram, Slack, SMTP ni el flujo transaccional.
-- Availability Bridge y Request Persistence permanecen sin publicar. En particular, no habilitar `appointment-confirm` antes de revisar autenticación y aprobación humana: su nodo invoca `POST /api/v1/appointments` directamente.
+- Availability Bridge rechaza entradas inválidas con HTTP 422 antes de llamar a FastAPI. Antes del E2E de escritura, confirmar que su credencial Header Auth corresponde al token interno de API DEV. Un hold con UUID ficticios debe devolver el error de horario inexistente. Request Persistence permanece sin publicar. La confirmación correctiva requiere un evento de aprobación vigente vinculado al apartado.
 - Para volver a publicar/despublicar workflows, hacerlo solo en la instancia `http://127.0.0.1:5678` y documentar el estado; verificar que el puerto del navegador sea `5678`, nunca `5679`. Nunca usar despliegue TEST como método de sincronización de DEV.
 
 ### Flujo de prueba E2E (Modalidad A)

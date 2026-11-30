@@ -3,6 +3,15 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-11-30 — Filtros del Availability Bridge en n8n DEV
+
+- **Preflight:** `.venv/bin/python scripts/e2e_infra.py status` confirmó Supabase REST, FastAPI, portal y n8n en HTTP 200, con worker en ejecución.
+- **Hallazgo:** la primera publicación en DEV devolvió `401 INVALID_API_KEY` para los tres POST con `{}`. La ejecución #279 mostró que el validador produjo `valid=false` y el IF tomó la rama verdadera. El editor mostraba la condición antigua sin operandos.
+- **Corrección:** los tres IF usan el formato de n8n 2.x y el operador booleano `is true` sobre `$json.valid`. La versión corregida quedó publicada en n8n DEV (`:5678`). El export de Git conserva `active: false`.
+- **Comprobación:** POST con `Content-Type: application/json` y cuerpo `{}` devolvió `422 VALIDATION_ERROR` y `valid=false` para `request-draft`, `availability-hold` y `appointment-confirm` bajo `/webhook/v1/mazda-posventa/`. El mismo resultado se obtuvo por el proxy (`:4173`) para `/api/v1/requests/draft`, `/api/v1/availability/holds` y `/api/v1/appointments`.
+- **Bloqueo restante:** un hold con dos UUID ficticios y un token sintético pasó el filtro y recibió `401 INVALID_API_KEY` de FastAPI. Sincronizar la credencial Header Auth de n8n con `API_INTERNAL_TOKEN` de API DEV. Repetir con identificadores ficticios y verificar que FastAPI indique horario inexistente antes de probar escrituras.
+- **Alcance:** sin registros de negocio nuevos ni integraciones externas. TEST quedó intacto. Rama `feature/e2e-infra-automation`, base `1344ffb`, cambio previo de espacios en `requirements.txt` preservado.
+
 ### 2026-11-30 — Separación operativa DEV/TEST y smoke Web local
 
 - **Objetivo:** dejar DEV ejecutable y utilizable sin modificar el ambiente TEST, y fijar la regla de trabajo DEV primero y promoción autorizada después para relevos entre agentes/turnos.
