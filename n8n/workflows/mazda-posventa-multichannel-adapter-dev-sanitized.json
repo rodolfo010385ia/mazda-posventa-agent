@@ -3,6 +3,7 @@
   "nodes": [
     {
       "id": "4fbe7e92-58f4-47f5-b509-f65b11ebddc0",
+      "webhookId": "cd6e0efb-006d-5a2c-827c-2563361e4fe3",
       "name": "Webhook Chat Web",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
@@ -19,6 +20,7 @@
     },
     {
       "id": "300e0235-82d7-4973-a32b-ad4bb2a2f2c1",
+      "webhookId": "2b694efb-a190-56ae-abdc-c5622fae84c8",
       "name": "Webhook Telegram Adapter DEV",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,

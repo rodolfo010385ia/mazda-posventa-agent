@@ -9,6 +9,7 @@
         "options": {}
       },
       "id": "eb53cfae-dccd-4eec-b5a1-b7a67cf229c1",
+      "webhookId": "73ab6b11-866f-585a-b90f-011707f8a0f4",
       "name": "Webhook Solicitud Persistencia",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,

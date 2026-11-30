@@ -5,6 +5,28 @@
 #   docker compose -f infra/docker-compose.dev.yml down
 
 services:
+  n8n-dev:
+    # Mismo volumen histórico de la instancia DEV `n8n`; TEST usa un volumen distinto.
+    # La clave de cifrado se conserva en /home/node/.n8n/config, no regenerarla.
+    # Imagen existente verificada: n8n 2.47.5, linux/amd64.
+    image: docker.n8n.io/n8nio/n8n@sha256:e29e9cc965a16d07d989f115f729f8a1c7aff58688d4850247fa495d4d7aae2f
+    container_name: mazda-posventa-n8n-dev
+    restart: unless-stopped
+    environment:
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://127.0.0.1:5678/
+      N8N_EDITOR_BASE_URL: http://127.0.0.1:5678/
+      GENERIC_TIMEZONE: America/Mexico_City
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_dev_data:/home/node/.n8n
+    networks:
+      - supabase_local
+      - mazda_dev
+
   api-dev:
     build:
       context: ..
@@ -52,3 +74,9 @@ networks:
     name: supabase_network_mazda-posventa-agent
   mazda_dev:
     driver: bridge
+
+volumes:
+  # Reutiliza los workflows y credenciales ya existentes de la instancia DEV.
+  # Si el volumen no existe en una instalación nueva, Docker lo crea vacío.
+  n8n_dev_data:
+    name: n8n_data

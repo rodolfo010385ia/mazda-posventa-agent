@@ -10,6 +10,7 @@
         "options": {}
       },
       "id": "wh-draft-01",
+      "webhookId": "e663fc9d-1f4c-54cb-8065-fe0c0756faa5",
       "name": "Webhook Crear Draft",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -115,6 +116,7 @@
         "options": {}
       },
       "id": "wh-hold-01",
+      "webhookId": "afc973fe-5e98-516b-a0a7-2d248c03ec3a",
       "name": "Webhook Crear Hold",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -217,6 +219,7 @@
         "options": {}
       },
       "id": "wh-appt-07",
+      "webhookId": "7efe8e3a-bc68-5655-a635-b36dd703c185",
       "name": "Webhook Confirmar Cita",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,

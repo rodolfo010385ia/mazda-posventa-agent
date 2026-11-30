@@ -1,9 +1,10 @@
 # Decisiones técnicas
 
 ## Confirmadas
-- Canales de interacción previstos para el prototipo: web HTML y Telegram. Su integración funcional contra n8n sigue pendiente.
+- **Ciclo de cambios DEV→TEST (decisión registrada 2026-11-30):** toda funcionalidad se desarrolla y se valida primero en `DEV` local (Supabase, n8n, FastAPI, worker y Web). `TEST` se conserva estable y sin cambios hasta que DEV pase las validaciones pertinentes y el usuario autorice la promoción concreta del mismo SHA. Un push a una rama no despliega ni autoriza cambios en TEST. Cada relevo entre agentes/turnos deja rama, HEAD, archivos preservados, resultados, bloqueos y siguiente paso en `Memory.md` y `docs/PROJECT_STATUS.md`.
+- Canales de interacción previstos para el prototipo: web HTML y Telegram. Verificación actual: Web local → Adapter n8n DEV → FastAPI local respondió consulta sintética de horarios; Telegram sigue sin prueba E2E.
 - Motor de orquestación seleccionado: n8n local (versión comprobada: `2.47.5`).
-- Modelo seleccionado: Gemini mediante Google AI Studio, plan gratuito. La ejecución HTTP real desde n8n con credenciales configuradas sigue pendiente.
+- Modelo seleccionado: Gemini mediante Google AI Studio, plan gratuito. Se ha comprobado una consulta sintética de solo lectura desde `IA_agentTools` en webhook-test local; no equivale a E2E integral ni valida persistencia.
 - **Aprobación humana:** se diseñó y versionó un módulo desacoplado en n8n mediante webhook dedicado (`02-mazda-posventa-human-approval.json`). La autenticación de extremo a extremo con Supabase Auth (`Bearer` JWT), la validación de concesionaria y las transiciones de la máquina de estados aún no se han ejecutado ni verificado en una integración viva. La vista del asesor, Slack o correo electrónico son posibles superficies de interacción/notificación; no se consideran integradas todavía.
 - **Persistencia:** Supabase es el motor de persistencia seleccionado. La configuración de credenciales de backend en n8n y las operaciones reales de lectura y escritura quedan pendientes de la fase de integración. No se han ejecutado escrituras remotas desde n8n.
 - Contratos JSON y esquemas de validación: definidos y versionados en `n8n/schemas/` (`assistant-request`, `assistant-response`, `approval-webhook-request`, `gemini-classification`).

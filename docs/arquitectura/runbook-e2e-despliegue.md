@@ -2,6 +2,8 @@
 
 > **Alcance:** Procedimiento reproducible y automatizado para preparar, validar y operar la arquitectura V2.7 en entorno **local** (Modalidad A sin túnel y Modalidad B con Slack/Telegram), **test** (QA/staging) y **producción**. Nunca versionar `.env`, tokens ni llaves privadas en Git.
 
+> **Regla vigente de promoción:** todo cambio se desarrolla y valida primero en `DEV` local. `TEST` es estable y permanece sin modificaciones hasta que DEV pase las validaciones pertinentes, se presente SHA/diff/evidencia/plan de reversa y el usuario autorice esa promoción específica. Un push de una rama no autoriza ni ejecuta un despliegue a TEST. Durante trabajo por turnos/agentes, dejar el relevo actualizado en `Memory.md` y `docs/PROJECT_STATUS.md` según `AGENTS.md`.
+
 ---
 
 ## 1. Topología de componentes
@@ -10,7 +12,7 @@
 2. **API transaccional (`FastAPI`):** `uvicorn api.main:app` (`/health`, `/api/v1/branches`, `/requests/draft`, `/availability/holds`, `/approvals/decision`, `/appointments`, `/slack/interactions`).
 3. **Worker Outbox (`api.jobs.process_booking_outbox`):** reclama eventos en `booking_continuation_outbox` y confirma citas llamando a `POST /api/v1/appointments` con `X-API-Key`.
 4. **Proxy y Portal Web (`scripts/dev_panel_server.py` en local / reverse proxy TLS en test-prod):** sirve `frontend/chat.html` y `frontend/index.html`.
-5. **Orquestación (`n8n`):** workflows sanitizados en `n8n/workflows/` (`active: false` en repositorio).
+5. **Orquestación (`n8n`):** `n8n-dev` local en `:5678`, ligado solo a loopback y gestionado por `infra/docker-compose.dev.yml`; reutiliza el volumen `n8n_data`. `n8n-test` vive aparte en `:5679` con volumen y compose independientes. Los workflows versionados empiezan inactivos (`active: false`) y se prueban primero en DEV mediante webhook de prueba o se activan solo en DEV para una prueba local controlada.
 
 ---
 
@@ -30,7 +32,7 @@
 
 ## 3. Procedimiento automatizado en `local` (Modalidad A — E2E completo)
 
-Desde la raíz del repositorio en `main` (o rama de trabajo):
+Desde la raíz del repositorio en una rama de trabajo `feature/*`, `fix/*` o `docs/*` (nunca desde `main`):
 
 ```bash
 # 1. Asegurar Supabase local arriba (sin resetear si ya tiene datos válidos)
@@ -39,12 +41,22 @@ Desde la raíz del repositorio en `main` (o rama de trabajo):
 # 2. Generar .env local automáticamente (sin imprimir secretos) y preparar asesor sintético
 .venv/bin/python scripts/e2e_infra.py bootstrap-local
 
-# 3. Levantar FastAPI (:8000) y Proxy + Portal Web (:4173)
+# 3. Construir/levantar API, worker y n8n DEV en Compose; el script inicia el Proxy + Portal Web (:4173)
 .venv/bin/python scripts/e2e_infra.py up
 
-# 4. Verificar salud de todos los servicios locales (Supabase, FastAPI, Proxy y n8n)
+# 4. Verificar Supabase, FastAPI, worker/outbox, Proxy/Portal y n8n DEV
 .venv/bin/python scripts/e2e_infra.py preflight --env local --check-services
 ```
+
+`up` y `down` se limitan a `api-dev`, `worker-dev`, `n8n-dev` y el proxy local. Supabase local se administra con Supabase CLI. No usan `infra/docker-compose.n8n-env.yml`, no llaman a `secrets/deploy_env.sh` y no modifican `n8n-test`.
+
+#### Estado operativo del perfil local DEV
+
+- `infra/docker-compose.dev.yml` administra `mazda-posventa-n8n-dev` en `127.0.0.1:5678` y reutiliza `n8n_data`; el perfil TEST es independiente (`n8n-test`, `:5679`, `infra_n8n_test_data`). No copiar volúmenes ni variables entre perfiles.
+- Tras la sincronización local del 2026-11-30, quedaron publicados solo `Mazda Posventa - Multichannel Adapter DEV` y `Mazda Posventa - IA_agentTools Orchestrator DEV`. El estado publicado vive en la base local de n8n y persiste en su volumen; los JSON sanitizados versionados conservan `active: false` para no activar workflows automáticamente al importar.
+- La consulta sintética `/horarios SYN-043 2026-12-01` desde el chat del portal comprobó Web → Adapter → FastAPI local y devolvió disponibilidad. No creó draft/hold/cita. Esta evidencia no cubre Gemini, Telegram, Slack, SMTP ni el flujo transaccional.
+- Availability Bridge y Request Persistence permanecen sin publicar. En particular, no habilitar `appointment-confirm` antes de revisar autenticación y aprobación humana: su nodo invoca `POST /api/v1/appointments` directamente.
+- Para volver a publicar/despublicar workflows, hacerlo solo en la instancia `http://127.0.0.1:5678` y documentar el estado; verificar que el puerto del navegador sea `5678`, nunca `5679`. Nunca usar despliegue TEST como método de sincronización de DEV.
 
 ### Flujo de prueba E2E (Modalidad A)
 
@@ -52,12 +64,12 @@ Desde la raíz del repositorio en `main` (o rama de trabajo):
    - Consultar disponibilidad (`SYN-064`), seleccionar horario (crea 1 borrador + 1 apartado temporal) y enviar solicitud (reutiliza `existing_request_id` y `existing_hold`, `appointment_confirmed = false`).
 2. Abrir **Panel del Asesor**: `http://127.0.0.1:4173/`
    - Iniciar sesión con el asesor sintético (`SYN-064`) y autorizar la solicitud (`outcome = pending_confirmation`).
-3. Ejecutar el **Worker Outbox** para procesar la continuación durable:
+3. El **Worker Outbox** de Compose procesa la continuación de manera continua. Para inspección puntual, solo si el worker Compose está detenido, se puede ejecutar el modo de una sola vez:
    ```bash
    .venv/bin/python scripts/e2e_infra.py run-outbox
    ```
 4. Verificar en Supabase local (`appointments` + `booking_continuation_outbox`) que la cita quedó `confirmed` con `confirmation_code` y el outbox en `processed`.
-5. Al terminar, apagar los servicios locales levantados:
+5. Al terminar, apagar los servicios DEV administrados (Supabase local y TEST permanecen intactos):
    ```bash
    .venv/bin/python scripts/e2e_infra.py down
    ```

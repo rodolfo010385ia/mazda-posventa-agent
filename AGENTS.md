@@ -55,6 +55,14 @@ No cambies una decisión confirmada sin explicar motivo, alternativas, costo/lim
 - No sobrescribir trabajo ajeno ni hacer force-push salvo autorización expresa.
 - Commits pequeños y descriptivos, preferentemente con prefijos `docs:`, `feat:`, `fix:`, `test:`, `chore:`.
 
+## Política obligatoria DEV primero, promoción después
+- Toda corrección o funcionalidad nueva se implementa y valida primero en `DEV` local: Supabase local, n8n DEV (`:5678`), FastAPI (`:8000`), worker/outbox y Web (`:4173`), además de mocks o simuladores necesarios. Usar exclusivamente datos sintéticos.
+- `TEST` es un ambiente estable. Ningún agente puede editar workflows, activar o publicar flujos, aplicar migraciones/seeds, desplegar código, resetear datos ni ejecutar scripts dirigidos a `TEST` sin autorización explícita del usuario para esa promoción concreta. No inferir seguridad del nombre de una variable o ambiente.
+- Promover solo después de que el mismo cambio haya pasado las validaciones pertinentes en DEV. Antes de una promoción, presentar el SHA, diff, evidencia, migraciones, impacto y plan de reversa; luego promover ese mismo SHA y verificarlo. Un push a una rama de funcionalidad no equivale a autorización para desplegar.
+- El trabajo puede continuar por turnos y entre agentes distintos según disponibilidad de contexto/tokens. Cada agente debe leer `Memory.md` y los documentos de estado; no debe pedir que se reconstruya lo ya registrado.
+- En cada relevo, registrar en `Memory.md` (máximo 100 líneas) y `docs/PROJECT_STATUS.md`: fecha, objetivo, rama y HEAD vigente, archivos modificados y trabajo local preservado, qué se implementó y probó con comandos/resultados, qué no se ejecutó, estado de DEV y TEST, bloqueos y siguiente paso concreto. No declarar aprobado lo que no tenga evidencia.
+- Antes de escribir o hacer commit, inspeccionar `git status` y el diff. Conservar cambios locales previos; nunca incluir secretos ni cambios ajenos al alcance. No trabajar en `main`.
+
 ## Idioma y convenciones de comunicación
 - El idioma oficial de documentación y comunicación del proyecto es el español.
 - Toda documentación, instrucciones, comentarios de código, mensajes de commit, descripciones de Pull Request y registros de actividad deberán redactarse en español.

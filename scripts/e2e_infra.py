@@ -186,6 +186,43 @@ def check_http_ok(url: str, timeout: float = 2.0) -> tuple[bool, int | None]:
         return False, None
 
 
+def docker_container_running(name: str) -> bool:
+    """Comprueba el estado de un contenedor sin mostrar configuración ni entorno."""
+    try:
+        proc = subprocess.run(
+            ["docker", "inspect", "--format", "{{.State.Status}}", name],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and proc.stdout.strip() == "running"
+
+
+def managed_process_running(pid: int, name: str) -> bool:
+    """Evita tratar un PID reutilizado como proceso propio del script."""
+    expected = {
+        "fastapi": "uvicorn api.main:app",
+        "panel_proxy": "scripts/dev_panel_server.py",
+    }.get(name)
+    if not expected:
+        return False
+    try:
+        os.kill(pid, 0)
+        proc = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "command="],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and expected in proc.stdout
+
+
 def cmd_bootstrap_local(repo_root: Path) -> int:
     status_data = fetch_local_supabase_status(repo_root)
     env_path = repo_root / ".env"
@@ -264,6 +301,10 @@ def cmd_preflight(repo_root: Path, target_env: str, require_slack: bool, require
             services[name] = {"ok": ok or (name == "supabase_rest" and code == 401), "status": code}
             if not services[name]["ok"]:
                 errors.append(f"Servicio local no disponible: {name} ({url}, status={code})")
+        worker_ok = docker_container_running("mazda-posventa-worker-dev")
+        services["worker_outbox"] = {"ok": worker_ok, "status": "running" if worker_ok else None}
+        if not worker_ok:
+            errors.append("Servicio local no disponible: worker_outbox (contenedor mazda-posventa-worker-dev)")
 
     print(json.dumps({"ok": not errors, "env": target_env, "errors": errors, "services": services}, ensure_ascii=False))
     return 0 if not errors else 1
@@ -275,11 +316,9 @@ def _start_daemon(name: str, cmd: list[str], cwd: Path, env: dict[str, str]) -> 
     pid_path = PID_DIR / f"{name}.pid"
     if pid_path.is_file():
         old_pid = int(pid_path.read_text(encoding="utf-8").strip())
-        try:
-            os.kill(old_pid, 0)
+        if managed_process_running(old_pid, name):
             return old_pid
-        except OSError:
-            pid_path.unlink(missing_ok=True)
+        pid_path.unlink(missing_ok=True)
 
     with log_path.open("ab") as log_file:
         proc = subprocess.Popen(
@@ -301,41 +340,58 @@ def cmd_up(repo_root: Path) -> int:
         print(json.dumps({"ok": False, "errors": errors}, ensure_ascii=False))
         return 1
 
+    compose_file = repo_root / "infra/docker-compose.dev.yml"
+    compose_proc = subprocess.run(
+        ["docker", "compose", "-f", str(compose_file), "up", "-d", "--build", "api-dev", "worker-dev", "n8n-dev"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if compose_proc.returncode != 0:
+        print(json.dumps({"ok": False, "error": "No fue posible iniciar los servicios DEV con Docker Compose."}, ensure_ascii=False))
+        return 1
+
     proc_env = {**os.environ, **env_map}
     py_bin = _python_bin(repo_root)
-    fastapi_pid = _start_daemon(
-        "fastapi",
-        [py_bin, "-m", "uvicorn", "api.main:app", "--host", "127.0.0.1", "--port", "8000"],
-        repo_root,
-        proc_env,
-    )
-    panel_pid = _start_daemon(
-        "panel_proxy",
-        [py_bin, str(repo_root / "scripts/dev_panel_server.py")],
-        repo_root,
-        proc_env,
-    )
+    fastapi_pid = None
+    panel_port = proc_env.get("PANEL_PORT", "4173")
+    panel_ok, _ = check_http_ok(f"http://127.0.0.1:{panel_port}/")
+    panel_pid = None
+    if not panel_ok:
+        panel_pid = _start_daemon(
+            "panel_proxy",
+            [py_bin, str(repo_root / "scripts/dev_panel_server.py")],
+            repo_root,
+            proc_env,
+        )
 
     api_ok = False
     panel_ok = False
+    n8n_ok = False
+    worker_ok = False
     for _ in range(20):
         api_ok, _ = check_http_ok("http://127.0.0.1:8000/health")
-        panel_ok, _ = check_http_ok(f"http://127.0.0.1:{proc_env.get('PANEL_PORT', '4173')}/")
-        if api_ok and panel_ok:
+        panel_ok, _ = check_http_ok(f"http://127.0.0.1:{panel_port}/")
+        n8n_ok, _ = check_http_ok("http://127.0.0.1:5678/healthz")
+        worker_ok = docker_container_running("mazda-posventa-worker-dev")
+        if api_ok and panel_ok and n8n_ok and worker_ok:
             break
         time.sleep(0.5)
 
     print(
         json.dumps(
             {
-                "ok": api_ok and panel_ok,
+                "ok": api_ok and panel_ok and n8n_ok and worker_ok,
                 "fastapi_pid": fastapi_pid,
                 "fastapi_ready": api_ok,
                 "panel_pid": panel_pid,
                 "panel_ready": panel_ok,
+                "n8n_ready": n8n_ok,
+                "worker_ready": worker_ok,
                 "urls": {
-                    "chatbot_web": f"http://127.0.0.1:{proc_env.get('PANEL_PORT', '4173')}/chat.html",
-                    "panel_asesor": f"http://127.0.0.1:{proc_env.get('PANEL_PORT', '4173')}/",
+                    "chatbot_web": f"http://127.0.0.1:{panel_port}/chat.html",
+                    "panel_asesor": f"http://127.0.0.1:{panel_port}/",
                     "fastapi_docs": "http://127.0.0.1:8000/docs",
                     "n8n": "http://127.0.0.1:5678",
                 },
@@ -343,10 +399,17 @@ def cmd_up(repo_root: Path) -> int:
             ensure_ascii=False,
         )
     )
-    return 0 if (api_ok and panel_ok) else 1
+    return 0 if (api_ok and panel_ok and n8n_ok and worker_ok) else 1
 
 
-def cmd_down() -> int:
+def cmd_down(repo_root: Path) -> int:
+    compose_proc = subprocess.run(
+        ["docker", "compose", "-f", str(repo_root / "infra/docker-compose.dev.yml"), "stop", "api-dev", "worker-dev", "n8n-dev"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     stopped: dict[str, bool] = {}
     for name in ("fastapi", "panel_proxy"):
         pid_path = PID_DIR / f"{name}.pid"
@@ -354,14 +417,18 @@ def cmd_down() -> int:
             stopped[name] = False
             continue
         pid = int(pid_path.read_text(encoding="utf-8").strip())
-        try:
-            os.kill(pid, signal.SIGTERM)
-            stopped[name] = True
-        except OSError:
+        if managed_process_running(pid, name):
+            try:
+                os.kill(pid, signal.SIGTERM)
+                stopped[name] = True
+            except OSError:
+                stopped[name] = False
+        else:
             stopped[name] = False
         pid_path.unlink(missing_ok=True)
-    print(json.dumps({"ok": True, "stopped": stopped}, ensure_ascii=False))
-    return 0
+    stopped["docker_compose_dev"] = compose_proc.returncode == 0
+    print(json.dumps({"ok": compose_proc.returncode == 0, "stopped": stopped}, ensure_ascii=False))
+    return 0 if compose_proc.returncode == 0 else 1
 
 
 def cmd_run_outbox(repo_root: Path, loop: bool, interval: int) -> int:
@@ -392,8 +459,8 @@ def main() -> int:
     pf.add_argument("--require-telegram", action="store_true")
     pf.add_argument("--check-services", action="store_true")
 
-    sub.add_parser("up", help="Levanta FastAPI (:8000) y Proxy Web (:4173) en local.")
-    sub.add_parser("down", help="Detiene FastAPI y Proxy Web levantados con `up`.")
+    sub.add_parser("up", help="Levanta API, worker y n8n DEV con Docker Compose y el Proxy Web local.")
+    sub.add_parser("down", help="Detiene API, worker y n8n DEV con Docker Compose y el Proxy Web propio.")
     sub.add_parser("status", help="Consulta salud de servicios locales sin modificar estado.")
 
     ob = sub.add_parser("run-outbox", help="Ejecuta el worker del outbox V2.7.")
@@ -408,7 +475,7 @@ def main() -> int:
     if args.command == "up":
         return cmd_up(REPO_ROOT)
     if args.command == "down":
-        return cmd_down()
+        return cmd_down(REPO_ROOT)
     if args.command == "status":
         return cmd_preflight(REPO_ROOT, "local", False, False, True)
     if args.command == "run-outbox":
