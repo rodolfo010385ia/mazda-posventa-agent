@@ -58,6 +58,7 @@ Estado base en `feature/e2e-infra-automation`, HEAD `b203c36`. Supabase local ti
 | Firma Slack inválida | POST local a `/api/v1/slack/interactions` | `401 SLACK_SIGNATURE_INVALID`. Flujo con Slack real pendiente. |
 | Replay de confirmación correctiva | Misma clave original del outbox de `REQ-DRF-7DB65355` | HTTP 200, `idempotent_replay=true`, mismo ID de cita y una sola cita. |
 | Preventivo Web con SMTP real y confirmación del cliente | Bridge #304/#305, `REQ-DRF-50F1890C`, correo `sent`, cliente recibió y confirmó el enlace | Una cita `77189fd0-13bc-4250-af75-6fbfbabfd01c`, código `CONF-SYN064-8612338B`, solicitud/cita `confirmed`, hold convertido, registro de correo confirmado y cero eventos de asesor. Replay del enlace pendiente. |
+| Replay del enlace preventivo | Cliente reabrió el correo de `REQ-DRF-50F1890C`; consulta SQL posterior | Mensaje de confirmación previa y mismo código `CONF-SYN064-8612338B`. Una sola cita en BD. |
 | Ruta manual de cola DEV corregida | Proxy y cliente actualizados; proxy reiniciado | 14/14 pruebas proxy y 9/9 sesión. Endpoint vivo rechaza ausencia de JWT y JWT inválido con 401. Pendiente clic autenticado en navegador. |
 | Slack, SMTP y Telegram reales | Inventario efectivo de DEV | Falta verificar app/canal Slack dedicado y publicar su workflow de aviso. SMTP no configurado en API DEV. Secreto Telegram ausente en n8n DEV. Pendientes proveedores dedicados y autorización concreta para registro de webhooks o exposición. |
 

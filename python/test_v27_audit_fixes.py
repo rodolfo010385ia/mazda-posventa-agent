@@ -102,6 +102,16 @@ if (authOk._telegram_authorized !== true) throw new Error('Debió aceptar secret
 
 // 2. Flujo conversacional real en Telegram: rechazar grupo o chat.type ausente (fail-closed), aislar por remitente y pedir ACEPTO en privado
 const tgStatic = {};
+for (const body of [{}, { update_id: 7, callback_query: { data: 'sin_mensaje' } }, { update_id: 7, message: { chat: { id: 0 } } }]) {
+  const malformed = runNode(normCode, { _from_telegram_webhook: true, body }, {}, tgStatic);
+  if (malformed.is_live_telegram || !malformed.skip_orchestrator || malformed.can_persist || tgStatic.telegramSessions) {
+    throw new Error('Un update sin chat válido debe omitir persistencia y envío a Telegram');
+  }
+  const expectedStatus = body.update_id === undefined ? 422 : 200;
+  if (malformed.skip_response.http_status !== expectedStatus) {
+    throw new Error('Se debe rechazar la entrada vacía o reconocer el update no compatible');
+  }
+}
 const tgMissingType = runNode(normCode, {
   _from_telegram_webhook: true,
   body: { update_id: 8, message: { message_id: 8, date: 1699999980, chat: { id: 777 }, from: { id: 777, first_name: 'SinTipo' }, text: 'ACEPTO' } },
