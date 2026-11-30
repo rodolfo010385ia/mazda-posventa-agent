@@ -24,6 +24,13 @@ export const DEFAULT_CONFIG = {
 
 const STORAGE_KEY = 'mazda_posventa_panel_config_v1';
 
+function normalizeApprovalUrl(value) {
+  const url = typeof value === 'string' ? value.trim() : '';
+  // Migra la ruta relativa guardada por versiones anteriores del Panel.
+  if (!url || url === '/api/v1/approval') return DEFAULT_CONFIG.n8nApprovalWebhookUrl;
+  return url;
+}
+
 export function loadPublicConfig() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -37,9 +44,7 @@ export function loadPublicConfig() {
         ? parsed.supabaseAnonKey.trim()
         : DEFAULT_CONFIG.supabaseAnonKey,
       apiBaseUrl: DEFAULT_CONFIG.apiBaseUrl,
-      n8nApprovalWebhookUrl: typeof parsed.n8nApprovalWebhookUrl === 'string' && parsed.n8nApprovalWebhookUrl.trim()
-        ? parsed.n8nApprovalWebhookUrl.trim()
-        : DEFAULT_CONFIG.n8nApprovalWebhookUrl
+      n8nApprovalWebhookUrl: normalizeApprovalUrl(parsed.n8nApprovalWebhookUrl)
     };
   } catch {
     return { ...DEFAULT_CONFIG };
@@ -51,7 +56,7 @@ export function savePublicConfig(cfg) {
     supabaseUrl: String(cfg.supabaseUrl || DEFAULT_CONFIG.supabaseUrl).trim().replace(/\/+$/, ''),
     supabaseAnonKey: String(cfg.supabaseAnonKey || '').trim(),
     apiBaseUrl: DEFAULT_CONFIG.apiBaseUrl,
-    n8nApprovalWebhookUrl: String(cfg.n8nApprovalWebhookUrl || DEFAULT_CONFIG.n8nApprovalWebhookUrl).trim()
+    n8nApprovalWebhookUrl: normalizeApprovalUrl(cfg.n8nApprovalWebhookUrl)
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
   return safe;

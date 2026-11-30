@@ -26,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.e2e_infra import parse_env_file
+from scripts.e2e_infra import environment_file, parse_env_file
 
 
 def build_signed_slack_request(
@@ -102,7 +102,7 @@ def main() -> int:
     parser.add_argument("--request-id", required=True)
     parser.add_argument("--observations", default="Rechazo de prueba local DEV.")
     parser.add_argument("--message-ts", default=f"{int(time.time())}.000100")
-    parser.add_argument("--env-file", default=str(REPO_ROOT / ".env"))
+    parser.add_argument("--env-file", default=str(environment_file(REPO_ROOT)))
     args = parser.parse_args()
 
     env = parse_env_file(Path(args.env_file))
@@ -112,7 +112,7 @@ def main() -> int:
     api_base = env.get("API_BASE_URL", "http://127.0.0.1:8000").strip().rstrip("/")
     mapping = json.loads(env.get("SLACK_ADVISOR_MAPPING", "{}") or "{}")
     if not secret or not team_id or not channel_id or not mapping:
-        sys.stderr.write("Error: configura SLACK_SIGNING_SECRET, SLACK_TEAM_ID, SLACK_APPROVAL_CHANNEL_ID y SLACK_ADVISOR_MAPPING en .env.\n")
+        sys.stderr.write("Error: configura SLACK_SIGNING_SECRET, SLACK_TEAM_ID, SLACK_APPROVAL_CHANNEL_ID y SLACK_ADVISOR_MAPPING en el archivo DEV seleccionado.\n")
         return 1
 
     slack_user_id = next(iter(mapping.keys()))

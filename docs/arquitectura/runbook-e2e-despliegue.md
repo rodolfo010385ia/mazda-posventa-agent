@@ -6,6 +6,62 @@
 
 ---
 
+## Plan vigente para cerrar el E2E integral en DEV (2026-11-30)
+
+### Configuración unificada por ambiente
+
+| Ambiente | Archivo privado de entrada | Carga |
+|---|---|---|
+| DEV | `secrets/deploy.dev.env` | CLI E2E, API en host y Compose DEV |
+| TEST | `secrets/deploy.test.env` | Script de despliegue TEST y preflight de configuración TEST |
+| PROD | `secrets/deploy.prod.env` | Script de despliegue PROD y preflight de configuración PROD |
+
+La plantilla versionada `.env.example` prepara DEV. La configuración existente de la raíz se migró a `secrets/deploy.dev.env`; `.env` se conserva como respaldo. Mientras exista el archivo canónico, editar DEV en `secrets/deploy.dev.env`. Los lectores antiguos conservan compatibilidad con `.env` cuando falta el canónico. En Docker y Cloud Run el backend recibe variables de proceso. El preflight valida el archivo elegido y muestra su ruta, sin mezclar valores heredados de otro ambiente.
+
+Las variables comunes de aplicación son `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `API_INTERNAL_TOKEN`, `API_BASE_URL`, `API_PUBLIC_URL`, `SMTP_*` y `SLACK_*`. `API_BASE_URL` es el destino de servicio usado por el worker; `API_PUBLIC_URL` es la dirección accesible desde el navegador para confirmar por correo. Los valores se preparan por ambiente. Los parámetros `GCP_*`, `CLOUD_RUN_*`, `IMAGE_TAG`, `SUPABASE_DB_URL` y las referencias de credenciales n8n pertenecen al despliegue remoto. Los archivos técnicos `.env.n8n-test` y `.env.n8n-prod` siguen seleccionados por `N8N_ENV_FILE`; revisar su concordancia con el ambiente antes de promover.
+
+**Continuación DEV.** Completar en `secrets/deploy.dev.env` los campos SMTP, el bot Telegram y Slack real de pruebas. El secreto de webhook Telegram DEV ya está generado. Las credenciales Gemini y Telegram de los nodos se almacenan en n8n DEV. Identificar primero bot/canal/buzón y comprobar que sus webhooks y destinos permiten pruebas DEV. Definir la URL HTTPS entrante en `N8N_PUBLIC_WEBHOOK_BASE` y, cuando corresponda, `API_PUBLIC_URL` al preparar la exposición concreta. Después ejecutar:
+
+```bash
+.venv/bin/python scripts/e2e_infra.py preflight --env dev --require-slack --require-telegram --require-smtp --check-services
+.venv/bin/python scripts/e2e_infra.py up
+```
+
+El preflight de proveedores comprueba campos y formato. Se completa con autenticación real, recepción de mensajes/correos y recorridos Web/Telegram. Tras cambiar configuración, `up` aplica las variables a los servicios Compose DEV; si el proxy ya corre, verificar sus opciones efectivas antes de reiniciarlo. Registrar webhook o ampliar exposición requiere revisar el cambio concreto con el usuario.
+
+**Promoción.** Cerrar la matriz DEV con el mismo código candidato, registrar SHA y revisar diff, migraciones, pruebas y reversa. Preparar en el archivo destino los nombres comunes con sus valores propios y comprobar que las variables inyectadas en Cloud Run y las referencias n8n coinciden. El script privado actual actualiza SMTP y `API_PUBLIC_URL`; las demás variables de backend se verifican en la configuración del servicio. `preflight --env test` y `--env prod` seleccionan sus archivos propios y reportan faltantes, incluso si esas variables existen en el shell DEV. Ejecutar los scripts del destino y verificar proveedores solo después de la autorización concreta de promoción. TEST/PROD no se desplegaron durante esta uniformización.
+
+Estado base en `feature/e2e-infra-automation`, HEAD `b203c36`. Supabase local tiene registradas las migraciones `001`–`024`. El backend tiene evidencia previa de aprobación, outbox, replay, rechazo y recuperación. Web completó una consulta de disponibilidad. El Bridge publicado rechaza entradas inválidas con 422 y, tras sincronizar su credencial, devuelve `404 SLOT_NOT_FOUND` con identificadores ficticios desde n8n y el proxy. Las etapas siguientes están planeadas y requieren evidencia nueva.
+
+1. **Cerrar preflight y aislamiento.** Revisar Git, configuración efectiva de cada proceso y destinos HTTP, comprobar salud con `.venv/bin/python scripts/e2e_infra.py status`, confirmar migraciones por lectura y registrar conteos iniciales. Usar un identificador de corrida, claves idempotentes y sesiones independientes, agencias SYN y contactos sintéticos. Mantener el cambio previo de `requirements.txt` fuera del alcance. Conservar registros de prueba para auditoría. El contenedor `mazda-posventa-n8n-dev-legacy` observado requiere identificar volumen, procesos y consumidores antes de intervenir. Confirmar que no hay dos consumidores de los mismos eventos.
+2. **Completar conexiones DEV.** Revisar credenciales y condiciones de las ramas Draft/Hold del Adapter, destino del orquestador, aprobación del Panel y continuidad outbox. Identificar la ruta de persistencia realmente usada y habilitar únicamente sus dependencias. El Adapter versionado usa FastAPI Draft/Hold, por lo que publicar Request Persistence requiere demostrar una dependencia concreta. Probar primero payloads inválidos e identificadores inexistentes.
+3. **Recorrido Web correctivo.** Crear desde navegador una solicitud sintética completa con consentimiento y un horario válido. Verificar un draft y un hold persistidos, estado pendiente y cero citas antes de autorización. Comprobar visibilidad en el Panel del Asesor autenticado. La aprobación humana debe quedar ligada a sucursal, solicitud y hold. Verificar outbox procesado, una cita confirmada y trazabilidad en eventos y transiciones. Reutilizar la clave original para demostrar idempotencia.
+4. **Gemini real desde Web.** Completar conversación en lenguaje natural usando el orquestador oficial y herramientas locales. Guardar IDs de ejecución que demuestren invocación real de Gemini y consultas de catálogo/disponibilidad. Verificar solicitud de datos faltantes, ausencia de datos inventados y escalamiento de síntomas críticos. Si se usa respaldo, registrarlo como tal y comprobar por separado una ejecución satisfactoria del agente principal.
+5. **Proveedores reales dedicados a DEV.** Verificar bot Telegram, app/canal Slack, usuario asesor y buzones de prueba. Confirmar que sus identificadores y webhooks no se comparten con TEST. Preparar HTTPS solo para los endpoints entrantes requeridos y verificar firmas, secretos de webhook y allowlists. Revisar el cambio concreto y su autorización antes de registrar webhooks o cambiar exposición. Una modificación del webhook de un bot compartido puede interrumpir TEST. Probar SMTP hacia destinatarios controlados y conservar evidencia de recepción.
+6. **Recorridos integrales Web y Telegram.** En cada canal ejecutar (a) preventivo ordinario con apartado de 60 minutos, correo real y confirmación del cliente mediante enlace, sin aprobación de asesor, y (b) correctivo con aviso en Slack, decisión de un humano identificado y worker que confirma después de aprobar. Comprobar respuestas al canal de origen, visibilidad en Panel, recepción de correos y persistencia. El usuario realiza decisiones humanas de aprobación y la confirmación del enlace recibido. Si la ruta preventiva entra en conflicto con una regla general antigua de aprobación de todas las citas, aplicar la política específica de autonomía aprobada y alinear la documentación.
+7. **Casos negativos y recuperación.** Repetir mensaje, decisión y confirmación con la misma clave y, en Telegram, el mismo identificador de actualización. Verificar cero duplicados. Probar rechazo correctivo con cero citas, escalamiento crítico, petición sin consentimiento/datos completos, firma Slack inválida y acceso de asesor de otra sucursal. Probar enlace preventivo vencido y reutilizado. Inducir un fallo transitorio solo en una operación sintética acotada y demostrar reintento con la misma clave y una sola cita. La expiración y fallos se prueban con reloj/fixture aislados o espera real, sin alterar globalmente fechas, cuotas o conectividad del stack compartido. Verificar liberación efectiva de capacidad al expirar.
+8. **Cierre reproducible.** Elaborar matriz de escenarios con resultado observado, IDs de ejecución n8n, solicitud, aprobación, outbox y cita, además de evidencia sanitizada de mensajes/correos. Ejecutar las suites existentes afectadas por las correcciones. Actualizar estado, roadmap solo donde haya evidencia y memoria de máximo 100 líneas. Revisar diff y secretos, preparar commit/push y PR con SHA y limitaciones reales. La promoción a TEST requiere autorización específica posterior al cierre DEV.
+
+**Criterio de aprobación integral.** Ambos canales deben completar preventivo y correctivo con proveedores reales identificados, persistencia local comprobada, aprobación humana correctiva previa, una sola cita por operación, rechazo sin cita, recuperación demostrada y trazabilidad reproducible. Cada uso de mock o fallback queda explícito en la matriz. Cualquier caso obligatorio bloqueado mantiene abierto el E2E integral.
+
+### Evidencia de la corrida Web DEV del 2026-11-30
+
+| Escenario | Evidencia | Resultado |
+|---|---|---|
+| Preflight y aislamiento | `scripts/e2e_infra.py status`, `docker inspect`, SQL en solo lectura | Cuatro servicios HTTP 200, worker activo y 24 migraciones. Legacy corre n8n, comparte `n8n_data` y no publica puertos. Los workflows Mazda activos usan webhooks HTTP. Compose atiende `:5678` y TEST tiene volumen separado. |
+| Correctivo Web antes de decisión | Bridge #292/#293, `REQ-DRF-7DB65355`, hold `a7b429a4-af73-41b7-978a-5e9fe83d51fa` | `pending_parts_verification`, hold activo, cero decisiones, outbox y citas. Pendiente decisión humana en Panel DEV de SYN-064. |
+| Correctivo Web autorizado por humano | Evento `99437d20-ddd9-4c0a-9870-6752691626e7`, outbox `2f047892-4868-43b6-850a-093547231cdd` | Worker automático procesó en 1 intento. Una cita `81ef2841-31df-4085-9d4b-35296881150d`, código `CONF-SYN064-16961D94`, estado `confirmed`. Correo y Slack reales pendientes. El procesamiento manual del Panel requiere agregar su ruta al proxy DEV. |
+| Gemini con herramienta local | Adapter #294, IA_agentTools #295 | Gemini y `Consultar Sucursales Mazda` ejecutados en la consulta Web. Sin persistencia. |
+| Síntoma crítico | Adapter #296, IA_agentTools #297 | Gemini, orientación a asistencia humana, `escalated_to_human`, sin persistencia ni cita. `safety_alert=false` en Adapter. Pendiente validar señal prioritaria y aviso a una persona. |
+| Preventivo Web y consentimiento | Bridge #298/#299, `REQ-DRF-17C46071` | Intento sin consentimiento bloqueado en UI. Tras consentir se comprobó hold de 60 minutos y cero citas. Correo `skipped`. |
+| Mensaje de correo y replay de apartado | Bridge #300/#301/#302, `REQ-DRF-E4333813`, hold `0b293eea-92d5-436e-b628-f4910a161e9a` | La tarjeta y el chat mostraron que el correo no se envió. Mismo hold en el replay, un solo draft, cero citas y cero tokens de correo. |
+| Firma Slack inválida | POST local a `/api/v1/slack/interactions` | `401 SLACK_SIGNATURE_INVALID`. Flujo con Slack real pendiente. |
+| Replay de confirmación correctiva | Misma clave original del outbox de `REQ-DRF-7DB65355` | HTTP 200, `idempotent_replay=true`, mismo ID de cita y una sola cita. |
+| Ruta manual de cola DEV corregida | Proxy y cliente actualizados; proxy reiniciado | 14/14 pruebas proxy y 9/9 sesión. Endpoint vivo rechaza ausencia de JWT y JWT inválido con 401. Pendiente clic autenticado en navegador. |
+| Slack, SMTP y Telegram reales | Inventario efectivo de DEV | Falta verificar app/canal Slack dedicado y publicar su workflow de aviso. SMTP no configurado en API DEV. Secreto Telegram ausente en n8n DEV. Pendientes proveedores dedicados y autorización concreta para registro de webhooks o exposición. |
+
+El siguiente paso es que el asesor sintético de SYN-064 abra `REQ-DRF-7DB65355` en `http://127.0.0.1:4173/`, revise refacciones y registre la decisión humana. Después, verificar el evento, la continuación outbox, una sola cita y el replay. El aprobado de esta prueba por Panel deja pendiente el recorrido con Slack real.
+
 ## 1. Topología de componentes
 
 1. **Base de datos y Auth (`Supabase`):** migraciones `001`–`016` + datos semilla sintéticos en `local`/`test`.
@@ -38,7 +94,7 @@ Desde la raíz del repositorio en una rama de trabajo `feature/*`, `fix/*` o `do
 # 1. Asegurar Supabase local arriba (sin resetear si ya tiene datos válidos)
 ./node_modules/.bin/supabase status
 
-# 2. Generar .env local automáticamente (sin imprimir secretos) y preparar asesor sintético
+# 2. Generar secrets/deploy.dev.env (sin imprimir secretos) y preparar asesor sintético
 .venv/bin/python scripts/e2e_infra.py bootstrap-local
 
 # 3. Construir/levantar API, worker y n8n DEV en Compose; el script inicia el Proxy + Portal Web (:4173)
@@ -81,7 +137,7 @@ Desde la raíz del repositorio en una rama de trabajo `feature/*`, `fix/*` o `do
 1. Exponer con túnel HTTPS:
    - `:8000` → URL pública para Slack Interactivity (`https://<tu-tunel-api>/api/v1/slack/interactions`).
    - `:5678` → URL pública (`N8N_PUBLIC_WEBHOOK_BASE`) para Telegram (`https://<tu-tunel-n8n>/webhook/v1/mazda-posventa/telegram-adapter`).
-2. Completar `SLACK_*` en `.env` (con `SLACK_ADVISOR_MAPPING` apuntando al `user_id` del asesor sintético) y validar:
+2. Completar `SLACK_*` en `secrets/deploy.dev.env` (con `SLACK_ADVISOR_MAPPING` apuntando al `user_id` del asesor sintético) y validar:
    ```bash
    .venv/bin/python scripts/e2e_infra.py preflight --env local --require-slack --require-telegram --check-services
    ```

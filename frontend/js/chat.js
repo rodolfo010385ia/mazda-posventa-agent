@@ -1108,7 +1108,24 @@ function stopHoldCountdown() {
   }
 }
 
-function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber, isPreventive = true, emailSentTo = null }) {
+function describeHoldEmail(isPreventive, deliveryStatus, emailTo) {
+  if (deliveryStatus === 'sent') {
+    const recipient = emailTo ? ` a ${emailTo}` : '';
+    return isPreventive
+      ? `Enviamos un correo${recipient} con el enlace para confirmar la cita. Recuerda que solo dispones de 1 hora.`
+      : `Enviamos un correo${recipient} con el acuse de recepción de tu solicitud.`;
+  }
+  if (deliveryStatus === 'failed' || deliveryStatus === 'skipped') {
+    return isPreventive
+      ? 'No se envió el correo con el enlace. El apartado vence al cabo de una hora.'
+      : 'No se envió el correo de acuse.';
+  }
+  return isPreventive
+    ? 'El estado del correo con el enlace aún no está confirmado. El apartado vence al cabo de una hora.'
+    : '';
+}
+
+function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber, isPreventive = true, emailDeliveryStatus, emailTo }) {
   if (!els.holdSummary) return;
   stopHoldCountdown();
 
@@ -1119,17 +1136,18 @@ function renderFriendlyHoldCard({ slotDate, startTime, expiresAt, requestNumber,
   const title = document.createElement('span');
   title.className = 'hold-summary-title';
   title.textContent = isPreventive
-    ? 'Espacio reservado — Tienes 1 hora para confirmar por correo'
+    ? 'Espacio reservado — Vigencia de 1 hora'
     : 'Solicitud recibida — Horario apartado en espera de confirmación de asesor';
   els.holdSummary.appendChild(title);
 
   const desc = document.createElement('div');
   const slotInfo = slotDate && startTime ? `${slotDate} a las ${startTime} hrs` : 'el horario seleccionado';
   const folioTxt = requestNumber ? ` Folio de seguimiento: ${requestNumber}.` : '';
-  const emailTxt = emailSentTo ? ` a ${emailSentTo}` : '';
-  desc.textContent = isPreventive
-    ? `Reservamos ${slotInfo} hasta las ${expTime}.${folioTxt} Te enviaremos un correo${emailTxt} con el detalle de tu cita y un enlace de confirmación: solo dispones de 1 hora para confirmarla o el espacio se liberará y deberás generar una nueva cita.`
-    : `Hemos apartado ${slotInfo} para ti mientras un asesor de Servicio Mazda evalúa y confirma tu caso.${folioTxt} Te enviamos un correo${emailTxt} confirmando la recepción de tu solicitud; tu horario permanecerá apartado hasta ser revisado por el asesor.`;
+  const holdDescription = isPreventive
+    ? `Reservamos ${slotInfo} hasta las ${expTime}.${folioTxt}`
+    : `Hemos apartado ${slotInfo} mientras un asesor de Servicio Mazda evalúa y confirma tu caso.${folioTxt}`;
+  desc.textContent = [holdDescription, describeHoldEmail(isPreventive, emailDeliveryStatus, emailTo)]
+    .filter(Boolean).join(' ');
   els.holdSummary.appendChild(desc);
 
   if (isPreventive && expiresAt) {
@@ -1449,16 +1467,17 @@ async function requestHoldForSlot(slot) {
       expiresAt: body.expires_at,
       requestNumber: state.lastRequestNumber,
       isPreventive,
-      emailSentTo: emailTo,
+      emailDeliveryStatus: body.email_delivery_status,
+      emailTo,
     });
 
-    const chatNote = isPreventive
+    const slotDescription = isPreventive
       ? `Reservamos tu espacio del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs` +
-        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}. ` +
-        `Te llegará un correo${emailTo ? ` a ${emailTo}` : ''} con el detalle de tu cita: solo dispones de 1 hora para confirmarla desde el enlace del correo o el espacio se liberará y deberás generar una nueva cita.`
+        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''}.`
       : `Tu horario del ${slot.local_date} a las ${String(slot.local_starts_at).slice(0, 5)} hrs quedó apartado` +
-        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''} en espera de evaluación y confirmación por un asesor Mazda. ` +
-        `Te enviamos un correo${emailTo ? ` a ${emailTo}` : ''} confirmando la recepción de tu solicitud.`;
+        `${state.lastRequestNumber ? ` (Folio ${state.lastRequestNumber})` : ''} en espera de evaluación y confirmación por un asesor Mazda.`;
+    const chatNote = [slotDescription, describeHoldEmail(isPreventive, body.email_delivery_status, emailTo)]
+      .filter(Boolean).join(' ');
     appendMessage('assistant', chatNote);
     updateConfirmButtonVisibility();
     updateHeroStepProgress();
@@ -1733,7 +1752,8 @@ async function sendChatPayload(payload, isRetry = false) {
         expiresAt: body.expires_at,
         requestNumber: state.lastRequestNumber || body.request_number || null,
         isPreventive: isPreventiveHold,
-        emailSentTo: holdEmail || null,
+        emailDeliveryStatus: body.email_delivery_status,
+        emailTo: holdEmail,
       });
     }
 

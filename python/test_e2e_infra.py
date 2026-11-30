@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import json
+import io
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from api.config import Settings, get_settings
 from api.routers.slack import verify_slack_signature
 from api.supabase_client import SupabaseGateway
 from scripts.e2e_infra import (
+    cmd_bootstrap_local,
+    cmd_preflight,
+    environment_file,
     is_placeholder,
     parse_env_file,
     render_env_from_template,
@@ -22,6 +28,87 @@ from scripts.simulate_slack_callback import build_signed_slack_request, build_sl
 
 
 class TestE2EInfra(unittest.TestCase):
+    def test_environment_file_keeps_dev_test_and_prod_separate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("API_INTERNAL_TOKEN=legacy-dev\n")
+            self.assertEqual(environment_file(root), root / ".env")
+            for name in ("test", "prod"):
+                self.assertEqual(environment_file(root, name), root / "secrets" / f"deploy.{name}.env")
+            canonical = root / "secrets" / "deploy.dev.env"
+            canonical.parent.mkdir()
+            canonical.write_text("API_INTERNAL_TOKEN=canonical-dev\n")
+            self.assertEqual(environment_file(root, "local"), canonical)
+            self.assertEqual(environment_file(root, "dev"), canonical)
+
+    def test_bootstrap_migrates_legacy_dev_without_overwriting_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            legacy = "API_INTERNAL_TOKEN=token-dev-existente\nSMTP_PASSWORD=clave-local\n"
+            (root / ".env").write_text(legacy)
+            (root / ".env.example").write_text(
+                "SUPABASE_URL=http://127.0.0.1:54321\n"
+                "SUPABASE_ANON_KEY=REEMPLAZAR\n"
+                "SUPABASE_SERVICE_ROLE_KEY=REEMPLAZAR\n"
+            )
+            with patch("scripts.e2e_infra.fetch_local_supabase_status", return_value={
+                "API_URL": "http://127.0.0.1:54321",
+                "ANON_KEY": "anon-local",
+                "SERVICE_ROLE_KEY": "service-local",
+            }), redirect_stdout(io.StringIO()):
+                self.assertEqual(cmd_bootstrap_local(root), 0)
+            canonical = root / "secrets" / "deploy.dev.env"
+            env = parse_env_file(canonical)
+            self.assertEqual(env["API_INTERNAL_TOKEN"], "token-dev-existente")
+            self.assertEqual(env["SMTP_PASSWORD"], "clave-local")
+            self.assertEqual(canonical.stat().st_mode & 0o777, 0o600)
+            self.assertEqual((root / ".env").read_text(), legacy)
+
+    def test_preflight_uses_selected_file_despite_inherited_dev_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "secrets"
+            folder.mkdir()
+            (folder / "deploy.test.env").write_text(
+                "SUPABASE_URL=https://test.example.invalid\n"
+                "SUPABASE_ANON_KEY=anon-test\n"
+                "SUPABASE_SERVICE_ROLE_KEY=service-test\n"
+                "API_INTERNAL_TOKEN=internal-test\n"
+                "API_BASE_URL=https://api.test.example.invalid\n"
+            )
+            output = io.StringIO()
+            with patch.dict(os.environ, {"SUPABASE_URL": "http://localhost:54321"}), redirect_stdout(output):
+                self.assertEqual(cmd_preflight(root, "test", False, False, False), 0)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["env_file"], str(folder / "deploy.test.env"))
+            self.assertNotIn("internal-test", output.getvalue())
+
+    def test_smtp_preflight_checks_credentials_and_browser_link(self) -> None:
+        env = {
+            "SUPABASE_URL": "http://127.0.0.1:54321",
+            "SUPABASE_ANON_KEY": "anon-dev",
+            "SUPABASE_SERVICE_ROLE_KEY": "service-dev",
+            "API_INTERNAL_TOKEN": "internal-dev",
+            "API_BASE_URL": "http://127.0.0.1:8000",
+            "API_PUBLIC_URL": "http://127.0.0.1:8000",
+            "SMTP_HOST": "smtp.example.invalid",
+            "SMTP_USER": "qa@example.invalid",
+            "SMTP_PASSWORD": "clave-sintetica",
+            "SMTP_FROM": "qa@example.invalid",
+            "SMTP_PORT": "587",
+        }
+        self.assertEqual(validate_preflight_env(env, "dev", require_smtp=True), [])
+        self.assertEqual(validate_preflight_env(
+            {**env, "SMTP_USER": "", "SMTP_PASSWORD": ""}, "dev", require_smtp=True,
+        ), [])
+        for key in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
+            self.assertTrue(validate_preflight_env({**env, key: ""}, "dev", require_smtp=True))
+        for value in ("0", "65536", "abc"):
+            self.assertTrue(validate_preflight_env({**env, "SMTP_PORT": value}, "dev", require_smtp=True))
+        self.assertTrue(validate_preflight_env(
+            {**env, "API_PUBLIC_URL": "http://api-dev:8000"}, "dev", require_smtp=True,
+        ))
+
     def test_render_env_from_template_replaces_placeholders_and_preserves_custom_values(self) -> None:
         template = (
             "# Demo\n"

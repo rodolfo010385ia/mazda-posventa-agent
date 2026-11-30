@@ -77,6 +77,7 @@ class DevPanelServerTests(unittest.TestCase):
             timeout_sec=0.3,
             max_body_bytes=1024,
             quiet_logs=True,
+            availability_api_base=f"http://127.0.0.1:{cls.upstream_port}",
         )
         cls.proxy_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
         cls.proxy_port = cls.proxy_srv.server_address[1]
@@ -112,6 +113,27 @@ class DevPanelServerTests(unittest.TestCase):
         st, body = self._req("/index.html", method="GET")
         self.assertEqual(st, 200)
         self.assertIn(b"Mazda Posventa", body)
+
+    def test_outbox_requires_jwt_and_forwards_to_fastapi(self) -> None:
+        path = "/api/v1/appointments/outbox/process"
+        status, _ = self._req(
+            path, method="POST", body=b"{}", headers={"Content-Type": "application/json"}
+        )
+        self.assertEqual(status, 401)
+        self.assertEqual(self.state.calls, [])
+        status, _ = self._req(
+            path,
+            method="POST",
+            body=b"{}",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer synthetic_jwt_token_12345",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.state.calls), 1)
+        self.assertEqual(self.state.calls[0]["path"], path)
+        self.assertEqual(self.state.calls[0]["authorization"], "Bearer synthetic_jwt_token_12345")
 
     def test_02_accepts_allowed_post_route_and_preserves_jwt_and_keys(self) -> None:
         payload = {

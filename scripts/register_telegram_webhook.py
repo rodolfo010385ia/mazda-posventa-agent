@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Script auxiliar para registrar o consultar el webhook de Telegram en n8n.
 
-Lee TELEGRAM_BOT_TOKEN y N8N_PUBLIC_WEBHOOK_BASE desde variables de entorno
-(nunca almacena ni imprime el token en consola, archivos ni Git).
+Lee secrets/deploy.dev.env y admite variables de entorno explícitas.
+El token se mantiene fuera de la consola y de Git.
 """
 
 from __future__ import annotations
@@ -11,8 +11,15 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 import urllib.parse
 import urllib.request
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.e2e_infra import environment_file, parse_env_file
 
 DEFAULT_ADAPTER_PATH = "/webhook/v1/mazda-posventa/telegram-adapter"
 SECRET_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,256}$")
@@ -34,10 +41,11 @@ def build_webhook_params(base_url: str, path: str, secret_token: str) -> dict[st
 
 
 def main() -> int:
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    base_url = os.environ.get("N8N_PUBLIC_WEBHOOK_BASE", "").strip().rstrip("/")
-    path = os.environ.get("TELEGRAM_WEBHOOK_PATH", DEFAULT_ADAPTER_PATH).strip()
-    secret_token = os.environ.get("TELEGRAM_WEBHOOK_SECRET_TOKEN", "").strip()
+    env = {**parse_env_file(environment_file(REPO_ROOT)), **os.environ}
+    token = env.get("TELEGRAM_BOT_TOKEN", "").strip()
+    base_url = env.get("N8N_PUBLIC_WEBHOOK_BASE", "").strip().rstrip("/")
+    path = env.get("TELEGRAM_WEBHOOK_PATH", DEFAULT_ADAPTER_PATH).strip()
+    secret_token = env.get("TELEGRAM_WEBHOOK_SECRET_TOKEN", "").strip()
 
     if not token:
         sys.stderr.write("Error: define TELEGRAM_BOT_TOKEN en tu entorno antes de ejecutar.\n")

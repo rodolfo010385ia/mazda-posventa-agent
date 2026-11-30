@@ -1,8 +1,8 @@
 # Stack Docker Compose de DESARROLLO (DEV) — 100% local en macOS Intel (linux/amd64).
 # Requiere Supabase local activo (`npx supabase start`), que crea `supabase_network_mazda-posventa-agent`.
 # Uso:
-#   docker compose -f infra/docker-compose.dev.yml up -d --build
-#   docker compose -f infra/docker-compose.dev.yml down
+#   docker compose --env-file secrets/deploy.dev.env -f infra/docker-compose.dev.yml up -d --build
+#   docker compose --env-file secrets/deploy.dev.env -f infra/docker-compose.dev.yml down
 
 services:
   n8n-dev:
@@ -16,9 +16,12 @@ services:
       N8N_HOST: 0.0.0.0
       N8N_PORT: "5678"
       N8N_PROTOCOL: http
-      WEBHOOK_URL: http://127.0.0.1:5678/
+      WEBHOOK_URL: ${N8N_PUBLIC_WEBHOOK_BASE:-http://127.0.0.1:5678}/
       N8N_EDITOR_BASE_URL: http://127.0.0.1:5678/
       GENERIC_TIMEZONE: America/Mexico_City
+      TELEGRAM_WEBHOOK_SECRET_TOKEN: ${TELEGRAM_WEBHOOK_SECRET_TOKEN:-}
+      # El validador Telegram del Adapter lee exclusivamente este secreto de DEV.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
     ports:
       - "127.0.0.1:5678:5678"
     volumes:
@@ -33,7 +36,7 @@ services:
       dockerfile: Dockerfile
     container_name: mazda-posventa-api-dev
     env_file:
-      - ../.env
+      - ${MAZDA_DEV_ENV_FILE:-../secrets/deploy.dev.env}
     environment:
       # Dentro de Docker, Supabase local es accesible vía el gateway Kong en su red compartida.
       SUPABASE_URL: http://supabase_kong_mazda-posventa-agent:8000
@@ -56,7 +59,7 @@ services:
       dockerfile: Dockerfile
     container_name: mazda-posventa-worker-dev
     env_file:
-      - ../.env
+      - ${MAZDA_DEV_ENV_FILE:-../secrets/deploy.dev.env}
     environment:
       SUPABASE_URL: http://supabase_kong_mazda-posventa-agent:8000
       API_BASE_URL: http://api-dev:8000

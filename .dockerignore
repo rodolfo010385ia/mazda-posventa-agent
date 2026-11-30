@@ -1,4 +1,5 @@
 .git/
+secrets/
 .venv/
 __pycache__/
 *.pyc

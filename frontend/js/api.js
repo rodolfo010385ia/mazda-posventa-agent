@@ -173,8 +173,10 @@ export async function triggerBookingOutboxWorker(config, accessToken) {
       method: 'POST',
       headers: {
         Accept: 'application/json',
+        'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`
-      }
+      },
+      body: '{}'
     });
   } catch {
     throw new ApiError('No fue posible contactar a la API para procesar la cola de confirmaciones.', {

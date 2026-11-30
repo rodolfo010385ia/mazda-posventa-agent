@@ -2,7 +2,7 @@
 """Automatización de infraestructura E2E para Mazda Posventa (local, test y prod).
 
 Subcomandos:
-  - bootstrap-local: lee `supabase status` local, genera `.env` sin exponer secretos
+  - bootstrap-local: lee `supabase status` local, genera `secrets/deploy.dev.env` sin exponer secretos
     y ejecuta el bootstrap del asesor sintético si existe `.env.local-advisor`.
   - preflight: valida variables de entorno, ausencia de placeholders y conectividad
     de servicios según el entorno (`local`, `test`, `prod`).
@@ -29,6 +29,15 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PID_DIR = Path("/tmp/mazda-posventa-e2e")
 PLACEHOLDER_PREFIXES = ("REEMPLAZAR", "T00000000", "C00000000")
+
+
+def environment_file(repo_root: Path, target_env: str = "local") -> Path:
+    """Selecciona configuración por ambiente; conserva compatibilidad con DEV anterior."""
+    name = "dev" if target_env == "local" else target_env
+    path = repo_root / "secrets" / f"deploy.{name}.env"
+    if name == "dev" and not path.is_file() and (repo_root / ".env").is_file():
+        return repo_root / ".env"
+    return path
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -90,6 +99,7 @@ def validate_preflight_env(
     *,
     require_slack: bool = False,
     require_telegram: bool = False,
+    require_smtp: bool = False,
 ) -> list[str]:
     """Valida variables requeridas y reglas de seguridad por entorno sin exponer valores."""
     errors: list[str] = []
@@ -112,6 +122,8 @@ def validate_preflight_env(
         )
     if require_telegram:
         required.extend(["TELEGRAM_BOT_TOKEN", "N8N_PUBLIC_WEBHOOK_BASE", "TELEGRAM_WEBHOOK_SECRET_TOKEN"])
+    if require_smtp:
+        required.extend(["SMTP_HOST", "SMTP_FROM", "API_PUBLIC_URL"])
 
     for key in required:
         val = env_map.get(key, "")
@@ -124,8 +136,28 @@ def validate_preflight_env(
         host = (parsed.hostname or "").lower()
         if target_env in {"test", "prod"} and parsed.scheme != "https":
             errors.append(f"SUPABASE_URL debe usar https:// en entorno {target_env}.")
-        if target_env == "local" and host not in {"127.0.0.1", "localhost", "supabase_kong_mazda-posventa-agent"}:
+        if target_env in {"local", "dev"} and host not in {"127.0.0.1", "localhost", "supabase_kong_mazda-posventa-agent"}:
             errors.append(f"SUPABASE_URL en entorno local no puede apuntar a {host!r}.")
+
+    if target_env in {"local", "dev"}:
+        api_host = urllib.parse.urlsplit(env_map.get("API_BASE_URL", "")).hostname
+        if api_host and api_host not in {"127.0.0.1", "localhost", "api-dev", "host.docker.internal"}:
+            errors.append("API_BASE_URL de DEV debe apuntar a la API local.")
+
+    if require_smtp:
+        if bool(env_map.get("SMTP_USER", "").strip()) != bool(env_map.get("SMTP_PASSWORD", "").strip()):
+            errors.append("SMTP_USER y SMTP_PASSWORD deben configurarse juntos para SMTP autenticado.")
+        try:
+            port = int(env_map.get("SMTP_PORT", "587"))
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            errors.append("SMTP_PORT debe ser un puerto válido entre 1 y 65535.")
+        public_url = urllib.parse.urlsplit(env_map.get("API_PUBLIC_URL", ""))
+        if public_url.scheme not in {"http", "https"} or not public_url.hostname:
+            errors.append("API_PUBLIC_URL debe ser una URL HTTP válida para el enlace de correo.")
+        if public_url.hostname in {"api-dev", "host.docker.internal"}:
+            errors.append("API_PUBLIC_URL debe ser accesible desde el navegador del destinatario.")
 
     if require_slack:
         raw_mapping = env_map.get("SLACK_ADVISOR_MAPPING", "")
@@ -225,12 +257,12 @@ def managed_process_running(pid: int, name: str) -> bool:
 
 def cmd_bootstrap_local(repo_root: Path) -> int:
     status_data = fetch_local_supabase_status(repo_root)
-    env_path = repo_root / ".env"
+    env_path = repo_root / "secrets" / "deploy.dev.env"
     template_path = repo_root / ".env.example"
     if not template_path.is_file():
         raise FileNotFoundError(f"No se encontró {template_path}")
 
-    existing = parse_env_file(env_path)
+    existing = parse_env_file(environment_file(repo_root))
     updates = {
         "SUPABASE_URL": str(status_data.get("API_URL") or "http://127.0.0.1:54321"),
         "SUPABASE_ANON_KEY": str(status_data.get("ANON_KEY") or ""),
@@ -241,6 +273,7 @@ def cmd_bootstrap_local(repo_root: Path) -> int:
         "API_BASE_URL": existing.get("API_BASE_URL") or "http://127.0.0.1:8000",
     }
     rendered = render_env_from_template(template_path.read_text(encoding="utf-8"), existing, updates)
+    env_path.parent.mkdir(parents=True, exist_ok=True)
     env_path.write_text(rendered, encoding="utf-8")
     os.chmod(env_path, 0o600)
 
@@ -275,25 +308,33 @@ def cmd_bootstrap_local(repo_root: Path) -> int:
     return 0
 
 
-def cmd_preflight(repo_root: Path, target_env: str, require_slack: bool, require_telegram: bool, check_services: bool) -> int:
-    merged = parse_env_file(repo_root / ".env")
-    for k, v in os.environ.items():
-        if v:
-            merged[k] = v
+def cmd_preflight(
+    repo_root: Path,
+    target_env: str,
+    require_slack: bool,
+    require_telegram: bool,
+    check_services: bool,
+    require_smtp: bool = False,
+) -> int:
+    env_path = environment_file(repo_root, target_env)
+    merged = parse_env_file(env_path)
 
     errors = validate_preflight_env(
         merged,
         target_env,
         require_slack=require_slack,
         require_telegram=require_telegram,
+        require_smtp=require_smtp,
     )
+    if not env_path.is_file():
+        errors.insert(0, f"No existe el archivo de configuración: {env_path}")
 
     services: dict[str, Any] = {}
-    if check_services and target_env == "local":
+    if check_services and target_env in {"local", "dev"}:
         checks = {
             "supabase_rest": f"{merged.get('SUPABASE_URL', 'http://127.0.0.1:54321').rstrip('/')}/rest/v1/",
             "fastapi_health": f"{merged.get('API_BASE_URL', 'http://127.0.0.1:8000').rstrip('/')}/health",
-            "panel_proxy": f"http://127.0.0.1:{os.environ.get('PANEL_PORT', '4173')}/",
+            "panel_proxy": f"http://127.0.0.1:{merged.get('PANEL_PORT', '4173')}/",
             "n8n_local": "http://127.0.0.1:5678/healthz",
         }
         for name, url in checks.items():
@@ -306,7 +347,7 @@ def cmd_preflight(repo_root: Path, target_env: str, require_slack: bool, require
         if not worker_ok:
             errors.append("Servicio local no disponible: worker_outbox (contenedor mazda-posventa-worker-dev)")
 
-    print(json.dumps({"ok": not errors, "env": target_env, "errors": errors, "services": services}, ensure_ascii=False))
+    print(json.dumps({"ok": not errors, "env": target_env, "env_file": str(env_path), "errors": errors, "services": services}, ensure_ascii=False))
     return 0 if not errors else 1
 
 
@@ -334,7 +375,8 @@ def _start_daemon(name: str, cmd: list[str], cwd: Path, env: dict[str, str]) -> 
 
 
 def cmd_up(repo_root: Path) -> int:
-    env_map = parse_env_file(repo_root / ".env")
+    env_path = environment_file(repo_root)
+    env_map = parse_env_file(env_path)
     errors = validate_preflight_env(env_map, "local")
     if errors:
         print(json.dumps({"ok": False, "errors": errors}, ensure_ascii=False))
@@ -342,11 +384,12 @@ def cmd_up(repo_root: Path) -> int:
 
     compose_file = repo_root / "infra/docker-compose.dev.yml"
     compose_proc = subprocess.run(
-        ["docker", "compose", "-f", str(compose_file), "up", "-d", "--build", "api-dev", "worker-dev", "n8n-dev"],
+        ["docker", "compose", "--env-file", str(env_path), "-f", str(compose_file), "up", "-d", "--build", "api-dev", "worker-dev", "n8n-dev"],
         cwd=str(repo_root),
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, **env_map, "MAZDA_DEV_ENV_FILE": str(env_path)},
     )
     if compose_proc.returncode != 0:
         print(json.dumps({"ok": False, "error": "No fue posible iniciar los servicios DEV con Docker Compose."}, ensure_ascii=False))
@@ -404,11 +447,12 @@ def cmd_up(repo_root: Path) -> int:
 
 def cmd_down(repo_root: Path) -> int:
     compose_proc = subprocess.run(
-        ["docker", "compose", "-f", str(repo_root / "infra/docker-compose.dev.yml"), "stop", "api-dev", "worker-dev", "n8n-dev"],
+        ["docker", "compose", "--env-file", str(environment_file(repo_root)), "-f", str(repo_root / "infra/docker-compose.dev.yml"), "stop", "api-dev", "worker-dev", "n8n-dev"],
         cwd=str(repo_root),
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "MAZDA_DEV_ENV_FILE": str(environment_file(repo_root))},
     )
     stopped: dict[str, bool] = {}
     for name in ("fastapi", "panel_proxy"):
@@ -432,7 +476,11 @@ def cmd_down(repo_root: Path) -> int:
 
 
 def cmd_run_outbox(repo_root: Path, loop: bool, interval: int) -> int:
-    env_map = parse_env_file(repo_root / ".env")
+    env_map = parse_env_file(environment_file(repo_root))
+    errors = validate_preflight_env(env_map, "dev")
+    if errors:
+        print(json.dumps({"ok": False, "errors": errors}, ensure_ascii=False))
+        return 1
     proc_env = {**os.environ, **env_map}
     py_bin = _python_bin(repo_root)
     while True:
@@ -451,12 +499,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Infraestructura E2E Mazda Posventa")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("bootstrap-local", help="Genera .env local y prepara asesor sintético.")
+    sub.add_parser("bootstrap-local", help="Genera secrets/deploy.dev.env y prepara asesor sintético.")
 
     pf = sub.add_parser("preflight", help="Valida configuración y salud según entorno.")
-    pf.add_argument("--env", choices=["local", "test", "prod"], default="local")
+    pf.add_argument("--env", choices=["local", "dev", "test", "prod"], default="dev")
     pf.add_argument("--require-slack", action="store_true")
     pf.add_argument("--require-telegram", action="store_true")
+    pf.add_argument("--require-smtp", action="store_true")
     pf.add_argument("--check-services", action="store_true")
 
     sub.add_parser("up", help="Levanta API, worker y n8n DEV con Docker Compose y el Proxy Web local.")
@@ -471,7 +520,7 @@ def main() -> int:
     if args.command == "bootstrap-local":
         return cmd_bootstrap_local(REPO_ROOT)
     if args.command == "preflight":
-        return cmd_preflight(REPO_ROOT, args.env, args.require_slack, args.require_telegram, args.check_services)
+        return cmd_preflight(REPO_ROOT, args.env, args.require_slack, args.require_telegram, args.check_services, args.require_smtp)
     if args.command == "up":
         return cmd_up(REPO_ROOT)
     if args.command == "down":

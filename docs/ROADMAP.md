@@ -61,6 +61,7 @@
 **Estado:** prototipo desplegado en `TEST` (`91fa735` / `fa9f859` / `8ea2434`); nuevo flujo de confirmación preventiva por correo (1 h) y ajustes UX documentados en `TO DO`.
 
 ### Fase 4 — Orquestación e IA con n8n + Gemini
+- [x] Uniformar la entrada de configuración DEV en `secrets/deploy.dev.env` con la convención TEST/PROD, seleccionar archivo por ambiente en preflight y comprobar carga efectiva en DEV (2026-11-30, 95/95 unittest y servicios saludables). Proveedores reales y promoción remota pendientes.
 - [x] Reutilizar la instancia n8n local existente y comprobar acceso a su interfaz.
 - [x] Conectar el contenedor n8n a la red Docker de Supabase.
 - [x] Comprobar resolución DNS del servicio PostgreSQL desde n8n.
