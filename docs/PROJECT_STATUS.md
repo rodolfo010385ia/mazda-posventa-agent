@@ -25,6 +25,28 @@
 5. **Paso 5 — Pruebas automatizadas de trazabilidad y cero fuga de PII:**
    - Añadir suite `python/test_observability_and_tracing.py` que verifique: propagación de `X-Correlation-ID`, escritura sanitizada en `public.error_logs` ante fallo SMTP / PostgREST / `422` / fallback n8n, que un fallo al escribir el log nunca rompa la transacción del cliente, y que ningún correo, teléfono, token o API key quede en texto claro.
 
+### 2026-11-29 — Blindaje anti-invención de datos en n8n, encabezados SMTP RFC 5322 y recuadro amarillo pastel degradado en correo (`feature/e2e-infra-automation`)
+
+- **Qué cambió:**
+  - **Correos transaccionales ([email_service.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/email_service.py)):**
+    - Añadidos encabezados estándar RFC 5322 (`Date` con `formatdate(localtime=True)` y `Message-ID` alineado al dominio del remitente con `make_msgid`) mediante `_apply_standard_headers`, más bitácora SMTP sanitizada con correo enmascarado (`_mask_email`) y verificación explícita de destinatarios rechazados.
+    - Actualizado `build_corrective_received_email` para mostrar el aviso **«En espera de confirmación por un asesor»** en un **recuadro amarillo pastel degradado** (`background-color:#fef9c3; background:linear-gradient(135deg,#fefce8 0%,#fef3c7 100%); border:1px solid #f59e0b; color:#78350f`).
+  - **Orquestación IA y guardias deterministas en n8n ([mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json), [mazda-posventa-multichannel-adapter-dev-sanitized.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json)):**
+    - Regla estricta en `systemMessage` y en descripciones del `Structured Output Parser`: **prohibición absoluta de inventar, suponer o deducir datos de la cita** (incluyendo VIN de demostración, horario, sucursal si no fue elegida o mensajes adelantados de apartado/correo).
+    - Validación determinista en `Validar Decision y Reglas Negocio` y `Evaluar Persistencia`: solo acepta `vin_demo`, `plate_demo`, `email`, `phone`, `model_year`, `odometer_km` y `privacy_notice_accepted` corroborados en la entrada del cliente, descarta cualquier VIN citado en quejas, limpia `slot_id` si el usuario aún no eligió horario, prioriza `SRV-PREV-*` sobre valores residuales del formulario en segundo plano y reemplaza confirmaciones falsas en `Formatear Respuesta Canal`.
+  - **Gobernanza compartida entre agentes ([AGENTS.md](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/AGENTS.md), [Memory.md](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/Memory.md)):**
+    - Incorporada la regla de lectura/actualización de `Memory.md` (máx. 100 líneas, sin secretos ni PII) al inicio y cierre de cada sesión.
+  - **Pruebas ([test_vin_and_reschedule.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/test_vin_and_reschedule.py)):**
+    - Nueva prueba `test_anti_hallucination_vin_slot_and_email_rfc_headers` que valida encabezados RFC 5322, recuadro amarillo pastel degradado en acuse correctivo y la reproducción exacta del caso `REQ-DRF-E595FBFF` en nodos JS de `Multichannel Adapter`.
+- **Qué se probó y resultado real:**
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: **90/90 OK** (con FastAPI `TestClient`, `SmtpQaMockServer` local y ejecución real en `node` de los nodos JS de n8n; sin llamadas reales a Gemini/Slack/Telegram dentro de `unittest`).
+  - `import api.main`: `API_IMPORTS_OK`.
+  - Despliegue en `TEST`: API **`proyectoservicioposventa-api-test-00038-5l7`** (`./secrets/deploy_env.sh test --skip-db --skip-web --skip-n8n`) y 6 workflows activos en `n8n-test` (`http://127.0.0.1:5679`), con smoke checks `200 OK` (`/health`, `services` 20, `catalog` 132, `chat.html`).
+  - Verificación viva en `n8n-test`: turno `"mazda 3 2021, con 49999km, ACEPTO"` sin VIN ni hora eligiendo `SRV-PREV-50K` devolvió `request_id: null`, `hold_id: null`, `extracted_vin: null`, `extracted_slot: null` y solicitó explícitamente VIN y fecha/horario (`LIVE_N8N_TEST_ZERO_HALLUCINATION_OK`).
+- **Pendientes:**
+  - Validar en correo real el nuevo recuadro amarillo pastel degradado tras una solicitud correctiva en `TEST`.
+  - Ejecutar y documentar prueba **E2E local DEV** reproducible (Supabase local `54321`, FastAPI, worker outbox, replay idempotente y fallo controlado) y revisar ausencia de workflows CI/CD en `.github/workflows`.
+
 ### 2026-11-28 (bloque 2) — Implementación de las 4 mejoras de Auditoría UX/UI en Portal Cliente y Panel del Asesor (`feature/e2e-infra-automation`)
 
 - **Qué cambió:**

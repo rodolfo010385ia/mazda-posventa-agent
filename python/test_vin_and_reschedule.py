@@ -699,6 +699,162 @@ console.log('NODE_VERIFICATION_OK');
         self.assertIn("Horario apartado por el cliente", index_html)
         self.assertIn("await triggerBookingOutboxWorker(config, accessToken);", main_js)
 
+    def test_anti_hallucination_vin_slot_and_email_rfc_headers(self) -> None:
+        import subprocess
+        from api.email_service import build_corrective_received_email, build_preventive_confirmation_email
+
+        # 1) Encabezados RFC 5322 (Date y Message-ID alineado al dominio del remitente)
+        msg = build_preventive_confirmation_email(
+            to_email="rodolfo010385@gmail.com",
+            from_email="Mazda Posventa <rodolfo010385@yahoo.com.mx>",
+            customer_name="Rodolfo Anaya",
+            request_number="REQ-DRF-TEST99",
+            dealer_name="Mazda CDMX",
+            dealer_address="Av. Insurgentes Sur 100",
+            service_name="S5 · 50,000 km",
+            slot_date="2026-11-30",
+            slot_time="13:00",
+            expires_at_label="14:00 hrs",
+            confirm_url="https://test.mx/confirm?token=xyz",
+        )
+        self.assertIsNotNone(msg["Date"])
+        self.assertIsNotNone(msg["Message-ID"])
+        self.assertIn("@yahoo.com.mx>", msg["Message-ID"])
+
+        # 1b) El correo correctivo usa recuadro amarillo pastel degradado para espera de asesor
+        corr_msg = build_corrective_received_email(
+            to_email="rodolfo010385@gmail.com",
+            from_email="Mazda Posventa <rodolfo010385@yahoo.com.mx>",
+            customer_name="Rodolfo Anaya",
+            request_number="REQ-DRF-TEST99",
+            dealer_name="Mazda CDMX",
+            dealer_address="Av. Insurgentes Sur 100",
+            service_name="Alineación y balanceo",
+            slot_date="2026-11-30",
+            slot_time="13:00",
+        )
+        corr_html = corr_msg.get_body(preferencelist=("html",)).get_content()
+        self.assertIn("linear-gradient(135deg,#fefce8 0%,#fef3c7 100%)", corr_html)
+        self.assertIn("#78350f", corr_html)
+        self.assertNotIn("#eff6ff", corr_html)
+
+        # 2) Reproducción exacta del caso REQ-DRF-E595FBFF en nodos JS de Multichannel Adapter:
+        #    - Si el usuario escribe "mazda 3 2021, con 49999km, ACEPTO" (SIN VIN y SIN elegir hora)
+        #    - Y el LLM inventa vin_demo="1YVHP83A3M5123456" y slot_id="9d9eec75-f19e-44e9-a347-f35287c73975"
+        #    - Y el formulario tenía SRV-CORR-ALIN en segundo plano mientras el chat extrajo SRV-PREV-50K
+        #    => Evaluar Persistencia DEBE descartar el VIN inventado, descartar el slot no elegido,
+        #       priorizar SRV-PREV-50K (preventive) y poner should_persist=false.
+        adapt = json.loads((ROOT / "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json").read_text(encoding="utf-8"))
+        nodes = {n["name"]: n["parameters"]["jsCode"] for n in adapt["nodes"] if "jsCode" in n.get("parameters", {})}
+        driver = """
+const normCode = %s;
+const evalCode = %s;
+const fmtCode = %s;
+
+function runNode(code, inputJson, staticStore = {}, refs = {}) {
+  const $input = { first: () => ({ json: inputJson }) };
+  const $env = {};
+  const $getWorkflowStaticData = () => staticStore;
+  const $ = (name) => ({ first: () => ({ json: refs[name] }), all: () => (refs[name] ? [{ json: refs[name] }] : []) });
+  const fn = new Function('$input', '$env', '$getWorkflowStaticData', '$', code);
+  return fn($input, $env, $getWorkflowStaticData, $)[0].json;
+}
+
+const store = {};
+// Turno previo dejó cliente real en sesión y formulario tenía SRV-CORR-ALIN en segundo plano
+const normOut = runNode(normCode, {
+  body: {
+    session_id: 'web_repro_e595',
+    message_id: 'm_3',
+    message_text: 'mazda 3 2021, con 49999km, ACEPTO',
+    dealer_code: 'SYN-019',
+    service_code: 'SRV-CORR-ALIN',
+    customer: { first_name: 'Rodolfo', last_name: 'Anaya', phone: '+525545389189', email: 'rodolfo010385@gmail.com', privacy_notice_accepted: false },
+  }
+}, store);
+
+const fakeOrch = {
+  outcome: 'ok',
+  intent: 'preventive_maintenance',
+  source: 'ia_agent_tools',
+  safety_alert: false,
+  message_es: '¡Listo! Tu cita quedó apartada por 1 hora y te hemos enviado un correo.',
+  data: {
+    extracted: {
+      dealer_code: 'SYN-019',
+      service_code: 'SRV-PREV-50K',
+      slot_id: '9d9eec75-f19e-44e9-a347-f35287c73975',
+      slot_label: '2026-11-30 19:00–20:00',
+      customer: { first_name: 'Rodolfo', last_name: 'Anaya', phone: '5545389189', email: 'rodolfo010385@gmail.com', privacy_notice_accepted: true },
+      vehicle: { model: 'Mazda 3', model_year: 2021, odometer_km: 49999, vin_demo: '1YVHP83A3M5123456' }
+    }
+  }
+};
+
+const evalOut = runNode(evalCode, fakeOrch, store, { 'Normalizar Contrato Multicanal': normOut });
+if (evalOut.should_persist !== false) throw new Error('NO debe persistir cuando el VIN y el horario fueron inventados por el LLM');
+if (evalOut.extracted_context.vehicle && evalOut.extracted_context.vehicle.vin_demo) throw new Error('Debió limpiar el VIN inventado');
+if (evalOut.effective_slot_id !== null) throw new Error('Debió limpiar el slot_id no elegido por el cliente');
+if (evalOut.effective_service_code !== 'SRV-PREV-50K' || evalOut.is_preventive_flow !== true) {
+  throw new Error('Debió priorizar SRV-PREV-50K preventivo sobre SRV-CORR-ALIN residual del formulario');
+}
+
+const fmtOut = runNode(fmtCode, {}, store, { 'Normalizar Contrato Multicanal': normOut, 'Evaluar Persistencia': evalOut });
+if (/quedó apartad|hemos enviado un correo/i.test(fmtOut.body.message_es)) {
+  throw new Error('Formatear Respuesta Canal debió bloquear la falsa confirmación del LLM: ' + fmtOut.body.message_es);
+}
+if (!/VIN real de 17 caracteres/i.test(fmtOut.body.message_es) || !/fecha y hora exacta/i.test(fmtOut.body.message_es)) {
+  throw new Error('Debió solicitar explícitamente el VIN real y elegir fecha/hora: ' + fmtOut.body.message_es);
+}
+
+// Ahora el cliente cuestiona el VIN inventado ("de donde salio este Vin? 1YVHP83A3M5123456"): tampoco debe aceptarse como su VIN
+const normQuestion = runNode(normCode, {
+  body: {
+    session_id: 'web_repro_e595',
+    message_id: 'm_4',
+    message_text: 'de donde salio este Vin? 1YVHP83A3M5123456',
+    dealer_code: 'SYN-019',
+  }
+}, store);
+const evalQuestion = runNode(evalCode, fakeOrch, store, { 'Normalizar Contrato Multicanal': normQuestion });
+if (evalQuestion.extracted_context.vehicle && evalQuestion.extracted_context.vehicle.vin_demo) {
+  throw new Error('No debe tomar un VIN citado en una queja como VIN del cliente');
+}
+
+// Cuando el cliente SÍ proporciona su VIN real y elige hora ("Mi VIN es 3MZBPCCL7MM212726 y quiero a las 13:00"), SÍ persiste como preventivo 60 min
+const normReal = runNode(normCode, {
+  body: {
+    session_id: 'web_repro_e595',
+    message_id: 'm_5',
+    message_text: 'Mi VIN es 3MZBPCCL7MM212726 y quiero el lunes a las 13:00',
+    dealer_code: 'SYN-019',
+  }
+}, store);
+const realOrch = {
+  ...fakeOrch,
+  data: {
+    extracted: {
+      ...fakeOrch.data.extracted,
+      slot_id: '9d9eec75-f19e-44e9-a347-f35287c73975',
+      slot_label: '2026-11-30 13:00–14:00',
+      vehicle: { model: 'Mazda 3', model_year: 2021, odometer_km: 49999, vin_demo: '3MZBPCCL7MM212726' }
+    }
+  }
+};
+const evalReal = runNode(evalCode, realOrch, store, { 'Normalizar Contrato Multicanal': normReal });
+if (evalReal.should_persist !== true || evalReal.effective_ttl_minutes !== 60 || evalReal.is_preventive_flow !== true) {
+  throw new Error('Debió permitir persistencia preventiva (60 min) cuando el cliente sí dio VIN real y eligió horario');
+}
+console.log('ANTI_HALLUCINATION_AND_PREVENTIVE_PRIORITY_OK');
+""" % (
+            json.dumps(nodes["Normalizar Contrato Multicanal"]),
+            json.dumps(nodes["Evaluar Persistencia"]),
+            json.dumps(nodes["Formatear Respuesta Canal"]),
+        )
+        proc = subprocess.run(["node", "-e", driver], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}\nstdout={proc.stdout}")
+        self.assertIn("ANTI_HALLUCINATION_AND_PREVENTIVE_PRIORITY_OK", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

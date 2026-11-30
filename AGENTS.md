@@ -3,6 +3,12 @@
 ## Propósito y fuente de verdad
 Este repositorio contiene un prototipo académico de asistente IA para procesos de posventa Mazda. No es una integración oficial ni debe conectarse a sistemas productivos de Mazda.
 
+## Memoria compartida entre agentes
+- Al inicio de cada sesión, lee `Memory.md` si existe; úsalo junto con `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md` y `docs/DECISIONES_TECNICAS.md` para recuperar continuidad.
+- Antes de terminar cada sesión de trabajo, actualiza `Memory.md` con decisiones justificadas, resultados comprobados, errores y próximos pasos concretos. Distingue lo implementado, probado, simulado, pendiente y bloqueado.
+- Mantén `Memory.md` en un máximo absoluto de 100 líneas y nunca incluyas secretos, credenciales, datos personales ni información sensible.
+- Estas reglas aplican a Codex, Antigravity y cualquier agente o colaborador, sin depender del proveedor.
+
 Antes de proponer cambios o escribir código:
 1. Lee este archivo completo.
 2. Lee `docs/PROJECT_STATUS.md` para conocer el punto exacto del proyecto.

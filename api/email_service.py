@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 import hashlib
 import html
 import logging
@@ -20,6 +21,26 @@ MAZDA_SUPPORT_PHONE = "55 1234 5678"
 MAZDA_SUPPORT_WHATSAPP = "55 8765 4321"
 MAZDA_SUPPORT_EMAIL = "soportePostventa@mazda.com.mx"
 MAZDA_SUPPORT_LINE = f"Teléfono {MAZDA_SUPPORT_PHONE} · WhatsApp {MAZDA_SUPPORT_WHATSAPP} · {MAZDA_SUPPORT_EMAIL}"
+
+
+def _mask_email(addr: str) -> str:
+    clean = str(addr or "").strip()
+    if "@" not in clean:
+        return "***"
+    local, domain = clean.split("@", 1)
+    prefix = local[:2] if len(local) >= 2 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
+def _apply_standard_headers(msg: EmailMessage, *, subject: str, from_email: str, to_email: str) -> None:
+    effective_from = from_email or "Mazda Posventa <no-reply@mazda-posventa.local>"
+    _, parsed_addr = parseaddr(effective_from)
+    sender_domain = parsed_addr.split("@", 1)[1] if "@" in parsed_addr else "mazda-posventa.local"
+    msg["Subject"] = subject
+    msg["From"] = effective_from
+    msg["To"] = to_email
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=sender_domain)
 
 
 def build_support_footer_html() -> str:
@@ -110,13 +131,12 @@ def build_preventive_confirmation_email(
 ) -> EmailMessage:
     """Construye el mensaje MIME (texto plano + HTML Mazda) con enlace, auto, mapa y advertencia de 1 hora."""
     msg = EmailMessage()
-    msg["Subject"] = (
+    subj = (
         f"Confirma cambio de horario ({slot_date} {slot_time} hrs) · Mazda ({request_number})"
         if is_reschedule
         else f"Confirma tu cita Mazda Posventa ({request_number}) — Vigencia 1 hora"
     )
-    msg["From"] = from_email or "Mazda Posventa <no-reply@mazda-posventa.local>"
-    msg["To"] = to_email
+    _apply_standard_headers(msg, subject=subj, from_email=from_email, to_email=to_email)
 
     intro_plain = (
         f"Recibimos tu solicitud de reagendamiento (Folio {request_number}).\n"
@@ -238,9 +258,12 @@ def build_corrective_received_email(
 ) -> EmailMessage:
     """Construye acuse de solicitud correctiva recibida con horario apartado hasta revisión del asesor."""
     msg = EmailMessage()
-    msg["Subject"] = f"Solicitud recibida ({request_number}) — En revisión por un asesor Mazda"
-    msg["From"] = from_email or "Mazda Posventa <no-reply@mazda-posventa.local>"
-    msg["To"] = to_email
+    _apply_standard_headers(
+        msg,
+        subject=f"Solicitud recibida ({request_number}) — En revisión por un asesor Mazda",
+        from_email=from_email,
+        to_email=to_email,
+    )
 
     veh_plain = ""
     if vehicle_summary:
@@ -314,7 +337,7 @@ def build_corrective_received_email(
         {desc_html}
         <div><strong>Fecha y horario apartado:</strong> {esc(slot_date)} · {esc(slot_time)} hrs</div>
       </div>
-      <div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:12px 14px;color:#1e3a8a;font-size:13px;line-height:1.5;">
+      <div style="background-color:#fef9c3;background:linear-gradient(135deg,#fefce8 0%,#fef3c7 100%);border:1px solid #f59e0b;border-radius:8px;padding:12px 14px;color:#78350f;font-size:13px;line-height:1.5;">
         <strong>En espera de confirmación por un asesor:</strong> tu horario permanecerá apartado hasta que nuestro asesor revise tu solicitud y confirme la cita. Te notificaremos por este medio en cuanto quede autorizada.
       </div>
       {build_support_footer_html()}
@@ -358,9 +381,7 @@ def build_advisor_resolution_email(
     subj, header_title = titles.get(status_kind, titles["rejected"])
 
     msg = EmailMessage()
-    msg["Subject"] = subj
-    msg["From"] = from_email or "Mazda Posventa <no-reply@mazda-posventa.local>"
-    msg["To"] = to_email
+    _apply_standard_headers(msg, subject=subj, from_email=from_email, to_email=to_email)
 
     veh_plain = ""
     if vehicle_summary:
@@ -462,7 +483,9 @@ def build_advisor_resolution_email(
 
 def send_smtp_email_sync(settings: Settings, message: EmailMessage) -> tuple[str, str | None]:
     """Envía un correo vía SMTP síncrono con timeout acotado. Devuelve (status, error)."""
+    masked_to = _mask_email(str(message.get("To") or ""))
     if not settings.smtp_host:
+        logger.info("Envío SMTP omitido para %s: SMTP_HOST no configurado.", masked_to)
         return "skipped", "SMTP_HOST no configurado en este ambiente."
 
     try:
@@ -470,15 +493,19 @@ def send_smtp_email_sync(settings: Settings, message: EmailMessage) -> tuple[str
             with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout_seconds) as client:
                 if settings.smtp_user and settings.smtp_password:
                     client.login(settings.smtp_user, settings.smtp_password)
-                client.send_message(message)
+                refused = client.send_message(message)
         else:
             with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout_seconds) as client:
                 if settings.smtp_use_tls:
                     client.starttls()
                 if settings.smtp_user and settings.smtp_password:
                     client.login(settings.smtp_user, settings.smtp_password)
-                client.send_message(message)
+                refused = client.send_message(message)
+        if refused:
+            logger.warning("Destinatarios rechazados por SMTP para %s: %s", masked_to, list(refused.keys()))
+            return "failed", "Destinatario rechazado por el servidor SMTP."
+        logger.info("Correo SMTP aceptado por relay para %s (msg_id=%s)", masked_to, message.get("Message-ID"))
         return "sent", None
     except Exception as exc:
-        logger.warning("Fallo controlado al enviar correo SMTP: %s", type(exc).__name__)
+        logger.warning("Fallo controlado al enviar correo SMTP a %s: %s: %s", masked_to, type(exc).__name__, str(exc)[:160])
         return "failed", f"{type(exc).__name__}: {str(exc)[:180]}"
