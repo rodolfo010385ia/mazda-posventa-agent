@@ -114,6 +114,17 @@ class DevPanelServerTests(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertIn(b"Mazda Posventa", body)
 
+    def test_client_errors_forwards_without_jwt_and_rejects_get(self) -> None:
+        path = "/api/v1/client-errors"
+        status, _ = self._req(
+            path, method="POST", body=b'{"page":"chat.html","message":"TypeError sintetico"}',
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(self.state.calls[-1]["path"], path)
+        status, _ = self._req(path, method="GET")
+        self.assertIn(status, (404, 405))
+
     def test_outbox_requires_jwt_and_forwards_to_fastapi(self) -> None:
         path = "/api/v1/appointments/outbox/process"
         status, _ = self._req(

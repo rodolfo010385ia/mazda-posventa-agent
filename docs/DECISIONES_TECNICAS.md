@@ -120,3 +120,22 @@
 - **Adapter:** sin folio y sin alerta de seguridad, la respuesta ya no es `escalated_to_human`: un borrador rechazado responde `service_not_enabled` o `draft_rejected` con `error_code` y la causa real; un turno informativo correctivo responde `clarification_required` u `ok`. «Escalado» queda para alertas de seguridad o folios reales que revisa un asesor.
 - **Alternativas:** (1) responder 409 en la consulta de horarios: descartado, el panel y otros consumidores esperan 200 con horarios no reservables; (2) validar solo en el prompt de Gemini: insuficiente, el modelo puede omitir el código; se conserva como primera línea, con la API como barrera determinista; (3) consultar alternativas desde n8n: descartado, duplicaría reglas y llamadas.
 - **Límites:** el replay de un folio ya creado no se revalida (idempotencia). El mapeo solo cubre el mensaje exacto del borrador; los rechazos de hold/confirmación conservan `AVAILABILITY_CONFLICT` para no cambiar el worker. Los nombres de agencias provienen del catálogo sintético.
+
+### 2026-12-01 — Consola de auditoría con contenido completo (migración 027)
+- **Decisión:** página propia `auditoria.html`, solo rol `admin`, alimentada por `audit_events` con el contenido completo de entradas y salidas. El modo se controla con `AUDIT_PAYLOAD_MODE` (`full` en DEV/TEST con datos sintéticos; `masked` u `off` a decidir para PROD). Las credenciales se ocultan siempre en el backend antes de insertar.
+- **Motivo:** el usuario necesita analizar por qué falla una conversación o integración y preparar un agente de monitoreo en segundo plano; los metadatos sin contenido (migración 026) no bastan.
+- **Alternativas:** (1) solo metadatos: descartado por insuficiente; (2) herramienta externa (Grafana/Metabase): agrega dependencia y acceso directo a la BD; (3) pestaña dentro del Panel del Asesor: descartada por el usuario, la consola es de auditoría y administración.
+- **Riesgos y controles:** el contenido completo incluye datos de contacto (sintéticos y el buzón de prueba del usuario); lectura solo vía funciones `SECURITY DEFINER` con `is_active_admin()`, sin acceso directo a la tabla, retención 30 días, recorte a 64 KB. No promover a PROD sin decidir el modo.
+
+### 2026-12-01 — Colector de ejecuciones n8n para la Consola de auditoría (migración 028)
+- **Decisión:** obtener la entrada/salida de Gemini, herramientas, canales y recorrido de nodos leyendo las ejecuciones terminadas con la API pública de n8n (llave de solo lectura), en lugar de agregar nodos de registro a los workflows.
+- **Motivo:** los workflows en n8n DEV los editan otros agentes; el colector no requiere publicar cambios, no agrega latencia al cliente y funciona aunque la API compartida no tenga el código nuevo. n8n ya guarda prompts, respuestas, `tokenUsage` y tiempos por nodo.
+- **Alternativas:** (1) nodos HTTP de telemetría en cada workflow: más invasivo y propenso a conflictos; (2) leer directamente la base SQLite de n8n: acopla al esquema interno y requiere acceso al contenedor.
+- **Límites:** depende de la retención de ejecuciones de n8n y de que la API pública siga activa; llave con expiración y solo lectura; el colector es idempotente (`event_key`) y avanza con un punto de control.
+
+### 2026-12-01 — Hallazgos por reglas y errores del navegador (migración 029)
+- **Decisión:** reglas SQL deterministas sobre las bitácoras generan hallazgos con evidencia y recomendación; un administrador los revisa o descarta. El agente de monitoreo futuro usará la misma tabla para proponer hallazgos.
+- **Motivo:** convertir eventos en puntos de falla o mejora accionables sin depender todavía de un LLM; reglas explicables y probables con pgTAP.
+- **Errores del navegador:** endpoint público con esquema cerrado y límite por minuto, sin consulta en URLs (pueden traer tokens). Alternativa descartada: enviar a Supabase directo desde el navegador (requeriría abrir escritura a `anon`).
+- **Límite:** las violaciones CSP del HTML inicial no se capturan desde JavaScript; requieren `report-uri` en el servidor.
+

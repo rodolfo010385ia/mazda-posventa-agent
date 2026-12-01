@@ -6,6 +6,9 @@
 - Probado: test_service_enablement 19 (14 fallan sin el cambio), unittest 149/149, pytest 52/52, Node 25/25. DEV vía API de la rama en :8002 (detenida): ALIN/SYN-065 → 409 con SYN-064/066/001, 0 filas.
 - Pendiente con autorización: reconstruir api-dev, importar Orquestador y Adapter en n8n DEV (con respaldo) y repetir por Telegram. Abierto: «situación crítica» con safety_alert=false (2026-11-30).
 
+## Consola de auditoría integrada en main: 2026-12-01
+- Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV, PR #12 (CSP chat.html) y #13 (servicio por agencia), promoción a TEST.
+
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
 - Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
