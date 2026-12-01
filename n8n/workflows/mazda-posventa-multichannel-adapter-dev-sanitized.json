@@ -512,7 +512,8 @@
         "options": {
           "timeout": 8000
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "23311378-482f-45da-a1dc-4ffcd703fe33",
@@ -534,7 +535,7 @@
           "conditions": [
             {
               "id": "cond-replay",
-              "leftValue": "={{ $json.found }}",
+              "leftValue": "={{ $json.found === true }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -922,6 +923,13 @@
         [
           {
             "node": "If Replay Encontrado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Llamar Orquestador Central",
             "type": "main",
             "index": 0
           }

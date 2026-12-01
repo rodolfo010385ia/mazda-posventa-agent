@@ -9,6 +9,11 @@
 - Pendiente: publicación coordinada de API/worker y Adapter con telemetría en DEV compartido; comprobar replay y telemetría vivos después de publicar. Panel :4173/8000 aún tiene API anterior para decisiones multiagencia según relevo; no promover TEST/PROD ni integrar main. E2E integral sigue abierto.
 - Indicadores sobre filas RLS cargadas (hasta 100 solicitudes); reservas pendientes separadas de citas confirmadas. Umbrales de 24 h y 16:00 siguen siendo criterios provisionales. Queda la revisión de servicio no habilitado que Gemini ofreció en SYN-065.
 
+## Correcciones de revisión PR #9: 2026-11-30
+- Adapter: `Consultar Replay Persistido` con `onError: continueErrorOutput`; error → `Llamar Orquestador Central`; IF usa `$json.found === true`. Solo JSON, falta importar a n8n DEV y probar con API detenida.
+- PROJECT_STATUS: restaurada la entrada «Tablero Operativo HOTL» (aplicación manual 025, suites, asignación DEV).
+- Probado: unittest 112/112 (incluye `test_adapter_replay_resilience.py`), pytest 52/52, Node 25/25. Menores de la revisión siguen abiertos (ver PR #9).
+
 ## Estado DEV del checkpoint previo
 - Supabase local REST :54321, Studio :54323; API :8000; n8n DEV :5678; portal/proxy :4173; worker/outbox running.
 - Último `scripts/e2e_infra.py status`: cuatro HTTP 200 y worker activo.
