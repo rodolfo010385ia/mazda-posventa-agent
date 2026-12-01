@@ -3,7 +3,7 @@
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
 - Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
-- PR #8 fusionado en main (`2920502`, autorizado por el usuario); PR #9 ahora apunta a main (`CLEAN`). Pendiente: `git pull` en Documents, merge del PR #9 con autorización y promoción a TEST/PROD aparte.
+- PR #8 (`2920502`) y PR #9 (`bf15e9e`) fusionados en main con autorización del usuario. Pendiente: `git pull` en Documents y promoción a TEST/PROD con autorización concreta (migraciones 20261127002450, 025 y 026).
 
 ## Sesión Telegram 149cd2a: 2026-12-01
 - Adapter en DEV reinicia la sesión con /start, /nueva, «nueva consulta» o 12 h sin actividad; un nombre nuevo no hereda el apellido; reconoce «Soy Ana Prueba». Respaldo `/tmp/mazda-before-149cd2a-*.json`. unittest 130/130. Telegram real: REQ-DRF-C4A9F435 como Ana Prueba, VIN ...066, apartado de las 11:00 (pending_parts_verification).
