@@ -1,5 +1,10 @@
 # Memory.md — Relevo compartido
 
+## Bloqueos PR #8 corregidos: 2026-12-01
+- Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
+- Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
+- Siguiente: llevarlo a `feature/dashboard-asesor`, quitar borrador del PR #8 y merge a main con autorización. TEST/PROD sin tocar.
+
 ## Checkpoint autorizado: 2026-11-30
 - Usuario solicitó detener el cierre E2E en un checkpoint, hacer commit/push y preparar relevo para dashboard del asesor.
 - Rama actual: `feature/e2e-infra-automation`; base anterior al checkpoint `1b715547da5bababa46aeab8ef48e83e327a8f0d`.

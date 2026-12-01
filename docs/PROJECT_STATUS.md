@@ -3,6 +3,23 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Bloqueos de la revisión del PR #8 corregidos
+
+**Objetivo autorizado.** El usuario pidió corregir los dos bloqueos de la revisión previa a integrar el PR #8 en main.
+
+**Implementado.**
+1. Migración `20261127002450_revoke_service_role_direct_writes.sql`: revoca a `service_role` la escritura directa (y TRIGGER y REFERENCES) en las 10 tablas protegidas. Las 11 fallas de `approval_confirmation_v2`, que antes se registraron como preexistentes, las había introducido la migración 017 de este PR.
+2. El correo personal del usuario se reemplazó por uno sintético en `python/test_vin_and_reschedule.py` y aquí. Sigue en el historial de la rama; limpiar el historial queda a decisión del usuario.
+
+**Probado.**
+- Simulacro en DEV con `ROLLBACK`: `approval_confirmation_v2` 110/110 (antes 99/110); `process_advisor_decision_rpc` 54/54, `create_service_request_rpc` 22/22, `rls_advisor_isolation` 48/48, `branch_availability_model` 26/26, `vehicle_customer_relationships` 16/16 y `vehicle_relationships_hardening` 9/9; las suites del PR #9 `advisor_multi_dealer` 20/20 y `observability_logs` 22/22.
+- `notification_events_rpc` 26/27: la #17 espera `reconciled_count=1`, pero DEV tiene 10 citas confirmadas sin evento. Depende de los datos del entorno, no del código.
+- Aplicada en Supabase DEV con psql en una transacción y registrada en `supabase_migrations.schema_migrations`. Quedan 0 privilegios de escritura de `service_role` en esas tablas, la API responde 200 y el worker funciona sin errores de claim.
+- unittest 103/103 en la rama.
+- Antes de aplicar se verificó que FastAPI solo escribe directamente en `customer_email_confirmations` y que n8n solo lee `customers` por REST.
+
+**No ejecutado.** Merge a main ni migración en TEST/PROD. El checkout original en `Documents` necesita `git pull` de esta rama antes de cualquier `supabase migration up`.
+
 ### 2026-11-30 — Checkpoint solicitado y relevo al dashboard del asesor
 
 **Solicitud vigente:** el usuario pidió checkpoint, commit/push de los cambios de esta rama y una instrucción para que otro agente clone el repositorio y cree `feature/dashboard-asesor` desde el SHA exacto del checkpoint. No se inicia más trabajo E2E después de cerrar de forma segura la prueba que estaba en curso. Rama `feature/e2e-infra-automation`; base anterior `1b715547da5bababa46aeab8ef48e83e327a8f0d`; el SHA final se entrega tras commit/push. Relevo: `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`.
