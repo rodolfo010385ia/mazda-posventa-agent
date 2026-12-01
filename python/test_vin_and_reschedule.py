@@ -432,7 +432,7 @@ console.log('NODE_VERIFICATION_OK');
 
         panel_api = (ROOT / "frontend/js/api.js").read_text(encoding="utf-8")
         panel_ui = (ROOT / "frontend/js/ui.js").read_text(encoding="utf-8")
-        self.assertIn("services?select=id,code,name,service_category&is_active=eq.true", panel_api)
+        self.assertIn("services?select=id,code,name,service_category,default_duration_minutes&is_active=eq.true", panel_api)
         self.assertIn("Servicio solicitado", panel_ui)
         self.assertIn("vin_demo", panel_ui)
 

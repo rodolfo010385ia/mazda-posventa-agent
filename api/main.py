@@ -9,10 +9,51 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from api.auth import get_gateway
 from api.config import get_settings
+from api.observability import CORRELATION_HEADER, log_error_event, set_correlation_id
 from api.rate_limit import InMemoryRateLimiter, build_rate_limit_middleware
-from api.routers import appointments, approvals, availability, branches, requests, services, slack
+from api.routers import appointments, approvals, availability, branches, requests, services, slack, telemetry
 from api.schemas import ErrorResponse, HealthResponse
+from api.supabase_client import SupabaseGateway
+
+# Estados HTTP que se registran en error_logs. 404 se omite (sondeos y consultas sin resultado).
+LOGGED_HTTP_STATUSES = {400, 401, 403, 409, 410, 413, 422, 429}
+logger = logging.getLogger("api.main")
+
+
+def _log_gateway(request: Request):
+    """Gateway de bitácora; respeta la sustitución de dependencias usada en pruebas."""
+    override = request.app.dependency_overrides.get(get_gateway)
+    if override is not None:
+        try:
+            return override()
+        except Exception:  # noqa: BLE001
+            return None
+    cached = getattr(request.app.state, "log_gateway", None)
+    if cached is not None:
+        return cached
+    try:
+        gateway = SupabaseGateway(get_settings())
+    except Exception:  # noqa: BLE001 - sin service_role no hay bitácora persistente
+        gateway = None
+    request.app.state.log_gateway = gateway
+    return gateway
+
+
+async def _log_http_error(request: Request, status_code: int, error_code: str, message: str) -> None:
+    if status_code not in LOGGED_HTTP_STATUSES and status_code < 500:
+        return
+    await log_error_event(
+        _log_gateway(request),
+        component="api",
+        stage=f"{request.method} {request.url.path}",
+        http_status=status_code,
+        error_code=error_code,
+        message=message,
+        severity="error" if status_code >= 500 else "warning",
+        retryable=status_code >= 500 or status_code == 429,
+    )
 
 
 def create_app() -> FastAPI:
@@ -37,15 +78,26 @@ def create_app() -> FastAPI:
             allow_origins=list(settings.cors_allowed_origins),
             allow_credentials=False,
             allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+            allow_headers=["Authorization", "Content-Type", "X-API-Key", CORRELATION_HEADER],
+            expose_headers=[CORRELATION_HEADER],
         )
 
     limiter = InMemoryRateLimiter(settings.rate_limit_per_minute)
     app.state.rate_limiter = limiter
     app.middleware("http")(build_rate_limit_middleware(limiter))
 
+    # Externo al limitador: asigna X-Correlation-ID a toda respuesta y registra los 429.
+    @app.middleware("http")
+    async def correlation_middleware(request: Request, call_next):
+        cid = set_correlation_id(request.headers.get(CORRELATION_HEADER))
+        response = await call_next(request)
+        response.headers[CORRELATION_HEADER] = cid
+        if response.status_code == 429:
+            await _log_http_error(request, 429, "RATE_LIMITED", "Límite de solicitudes por minuto excedido.")
+        return response
+
     @app.exception_handler(HTTPException)
-    async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+    async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
         if isinstance(exc.detail, dict) and "error_code" in exc.detail:
             payload = ErrorResponse(**exc.detail).model_dump()
         else:
@@ -54,16 +106,33 @@ def create_app() -> FastAPI:
                 message=str(exc.detail),
                 detail=None,
             ).model_dump()
+        await _log_http_error(request, exc.status_code, str(payload.get("error_code")), str(payload.get("message")))
         return JSONResponse(status_code=exc.status_code, content=payload)
 
     @app.exception_handler(RequestValidationError)
-    async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         payload = ErrorResponse(
             error_code="VALIDATION_ERROR",
             message="Parámetros o cuerpo de solicitud inválidos.",
             detail=str(exc.errors()[:3]),
         ).model_dump()
+        # Solo se registran ubicación y tipo del error de validación, nunca los valores enviados.
+        fields = ", ".join(
+            f"{'.'.join(str(p) for p in err.get('loc', ())[1:])}:{err.get('type', '')}" for err in exc.errors()[:5]
+        )
+        await _log_http_error(request, 422, "VALIDATION_ERROR", f"Validación rechazada en {fields or 'cuerpo'}")
         return JSONResponse(status_code=422, content=payload)
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Error no controlado en %s %s", request.method, request.url.path)
+        await _log_http_error(request, 500, "UNHANDLED_ERROR", f"{type(exc).__name__} no controlado.")
+        payload = ErrorResponse(
+            error_code="INTERNAL_ERROR",
+            message="Error interno. Comparte el código de referencia con soporte.",
+            detail=None,
+        ).model_dump()
+        return JSONResponse(status_code=500, content=payload)
 
     @app.get("/health", response_model=HealthResponse, tags=["Salud"])
     async def health_check() -> HealthResponse:
@@ -77,6 +146,7 @@ def create_app() -> FastAPI:
     app.include_router(approvals.router, prefix=api_v1_prefix)
     app.include_router(slack.router, prefix=api_v1_prefix)
     app.include_router(appointments.router, prefix=api_v1_prefix)
+    app.include_router(telemetry.router, prefix=api_v1_prefix)
 
     return app
 

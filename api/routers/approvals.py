@@ -18,6 +18,7 @@ from api.email_service import (
     format_vehicle_summary,
     send_smtp_email_sync,
 )
+from api.observability import log_delivery, log_error_event
 from api.schemas import AdvisorDecisionRequest, AdvisorDecisionResponse
 from api.slack_notifications import notify_pending_approval
 from api.supabase_client import SupabaseAPIError, SupabaseGateway, map_rpc_error_payload
@@ -183,6 +184,17 @@ async def _notify_customer_advisor_status_update(
             vehicle_plate=veh_plate,
             google_maps_url=maps_url,
         )
-        await run_in_threadpool(send_smtp_email_sync, settings, msg)
+        sent_status, sent_error = await run_in_threadpool(send_smtp_email_sync, settings, msg)
+        await log_delivery(
+            gateway, channel="email", kind="decision_notice", status=sent_status,
+            request_id=request_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
+            provider_ref=str(msg.get("Message-ID") or "") or None,
+            error_code="SMTP_FAILED" if sent_status == "failed" else None, error_message=sent_error,
+        )
     except Exception as exc:
         logger.warning("Fallo controlado enviando correo de actualización de asesor: %s", type(exc).__name__)
+        await log_error_event(
+            gateway, component="email", stage="decision_notice", error_code="EMAIL_PIPELINE_ERROR",
+            message=f"{type(exc).__name__} al preparar o enviar el aviso de decisión ({action}).",
+            request_id=request_id,
+        )

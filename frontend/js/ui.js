@@ -5,14 +5,14 @@ import {
   getAllowedActionsForRequest
 } from './validators.js';
 
-function el(tag, className, text) {
+export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
 }
 
-function formatDateTime(iso) {
+export function formatDateTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
@@ -25,7 +25,7 @@ function formatDateTime(iso) {
   });
 }
 
-function formatTimeOnly(iso) {
+export function formatTimeOnly(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
@@ -77,7 +77,7 @@ function renderWorkflowStepper(stepperEl, req, hasConfirmedAppt) {
   }
 }
 
-function formatCustomerSafe(customer) {
+export function formatCustomerSafe(customer) {
   if (!customer) return 'Cliente sintético';
   const first = String(customer.first_name || '').trim();
   const last = String(customer.last_name || '').trim();
@@ -85,7 +85,7 @@ function formatCustomerSafe(customer) {
   return [first, initial].filter(Boolean).join(' ') || 'Cliente sintético';
 }
 
-function getStatusBadgeClass(status) {
+export function getStatusBadgeClass(status) {
   if (status === 'confirmed') return 'badge badge-confirmed';
   if (status === 'rejected' || status === 'cancelled' || status === 'expired') return 'badge badge-rejected';
   if (status === 'parts_unavailable' || status === 'awaiting_customer_info') return 'badge badge-warning';

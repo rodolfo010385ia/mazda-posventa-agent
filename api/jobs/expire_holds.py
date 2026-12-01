@@ -8,6 +8,7 @@ import logging
 import sys
 
 from api.config import get_settings
+from api.observability import log_error_event, run_burned_detection
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 logger = logging.getLogger("api.jobs.expire_holds")
@@ -16,7 +17,16 @@ logger = logging.getLogger("api.jobs.expire_holds")
 async def run_expire_holds() -> int:
     settings = get_settings()
     gateway = SupabaseGateway(settings)
-    expired_count = await gateway.rpc("expire_stale_slot_holds", payload={})
+    try:
+        expired_count = await gateway.rpc("expire_stale_slot_holds", payload={})
+    except Exception as exc:
+        await log_error_event(
+            gateway, component="expire_holds_job", stage="expire_stale_slot_holds",
+            error_code=type(exc).__name__, message="Fallo al expirar apartados vencidos.", retryable=True,
+        )
+        raise
+    # Tras expirar apartados se registran las citas quemadas (idempotente).
+    await run_burned_detection(gateway)
     return int(expired_count or 0)
 
 
