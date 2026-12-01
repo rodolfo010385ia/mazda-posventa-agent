@@ -14,7 +14,8 @@
 
 ## Agente: alternativas, horarios y respaldo retirado: 2026-12-01
 - Rama fix/agente-alternativas-iteraciones, publicada en n8n DEV (respaldo /tmp/mazda-before-agente-*.json). Nodo determinista Verificar Servicio Solicitado: servicio no habilitado → mensaje de la API con agencias alternativas, sin Gemini. Prompt con calendario en español y máx. 2 consultas de horarios. Orquestador de respaldo retirado (decisión del usuario).
-- Vivo: alineación SYN-065 3/3 con alternativas; frenos/AC con día correcto y 1 consulta. Pendiente: contacto determinista con dominio real de Mazda; Telegram real.
+- Vivo: alineación SYN-065 3/3 con alternativas; frenos/AC con día correcto y 1 consulta.
+- Contacto de soporte ficticio (fix/contacto-ficticio): 55 0000 0000 · WhatsApp 55 0000 0001 · soporte.posventa@prototipo-mazda.invalid en API, chat y workflows; publicado en DEV (respaldo :pre-contacto). Pendiente: rotar secreto Telegram y prueba real.
 
 ## Consola de auditoría integrada en main: 2026-12-01
 - Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV y promoción a TEST.
@@ -55,7 +56,6 @@
 
 ## Estado DEV del checkpoint previo
 - Supabase local REST :54321, Studio :54323; API :8000; n8n DEV :5678; portal/proxy :4173; worker/outbox running.
-- Último `scripts/e2e_infra.py status`: cuatro HTTP 200 y worker activo.
 - Migraciones 001–024 ya estaban aplicadas localmente; este checkpoint no añade migraciones ni resetea datos.
 - Configuración privada canónica `secrets/deploy.dev.env`; TEST/PROD conservan `deploy.test.env`/`deploy.prod.env`. Nunca mostrar ni versionar valores.
 - Credenciales privadas de asesor DEV en `.env.local-advisor`; asesor SYN-064 UUID sintético `d42a50e0-f24c-49c6-a2b9-215f06184e81`.

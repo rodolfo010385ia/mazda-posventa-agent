@@ -599,7 +599,7 @@ console.log('NODE_VERIFICATION_OK');
         )
         from api.schemas import AdvisorDecisionRequest
 
-        # 1) Todas las plantillas de correo incluyen teléfono, WhatsApp y soportePostventa@mazda.com.mx
+        # 1) Todas las plantillas de correo incluyen teléfono, WhatsApp y soporte.posventa@prototipo-mazda.invalid
         prev_msg = build_preventive_confirmation_email(
             to_email="cliente@test.mx",
             from_email="Mazda <no-reply@test.mx>",

@@ -162,3 +162,9 @@
 - **Decisión 3:** el prompt da la fecha con el día en español y un calendario de 14 días, y limita a 2 las consultas de horarios por mensaje. Motivo: Gemini calculaba mal el día de la semana y agotaba `maxIterations=6` probando fechas.
 - **Límite:** la detección por palabras cubre solo los servicios correctivos con código propio; los demás siguen dependiendo del agente y de la validación de la API al crear el borrador.
 
+### 2026-12-01 — Contacto de soporte ficticio
+- **Decisión:** el contacto «Soporte Servicio Mazda» que ven los clientes (mensajes del orquestador y del Adapter, pie de `chat.html` y plantillas de correo) pasa a `Teléfono 55 0000 0000 · WhatsApp 55 0000 0001 · soporte.posventa@prototipo-mazda.invalid`.
+- **Motivo:** el contacto anterior usaba un correo con dominio real de Mazda y teléfonos con formato de número real. El prototipo académico solo puede usar datos sintéticos y no debe dirigir a clientes de prueba a buzones o líneas reales.
+- **Alternativas descartadas:** `example.com` (dominio real reservado pero el Adapter ya lo trata como correo falso de cliente y podría confundirse) y eliminar el contacto (el prompt y la respuesta crítica lo exigen como salida humana).
+- **Alcance:** los teléfonos de ejemplo de clientes (`5512345678`) en formularios y pruebas se conservan: son datos sintéticos de cliente, no el contacto de soporte. Las entradas históricas de `PROJECT_STATUS` no se reescriben.
+
