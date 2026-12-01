@@ -3,6 +3,13 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — PR #9 integrado en main
+
+- Con autorización expresa del usuario, el PR #9 (`feature/dashboard-asesor`, HEAD `dc55386`) se fusionó en `main` con un commit de merge: `bf15e9e`. Antes se verificó la cabeza (`--match-head-commit`) y el estado `CLEAN`. El árbol de `main` es idéntico al de `dc55386`.
+- `main` contiene ahora la infraestructura E2E (PR #8), el tablero HOTL, multiagencia, bitácoras, replay por POST y las correcciones de Telegram (sesión, VIN y confirmaciones falsas).
+- **Estado de ambientes:** DEV corre el código de `9af7da7` en API/worker y el Adapter `149cd2a`; la diferencia con `main` es solo documentación. TEST y PROD no tienen las migraciones `20261127002450`, 025 ni 026, ni el código nuevo.
+- **Siguiente paso:** el checkout original en `Documents` necesita `git pull` de `main`. La promoción a TEST requiere autorización concreta, con SHA, migraciones, plan de reversa y verificación.
+
 ### 2026-12-01 — PR #8 integrado en main; PR #9 apunta a main
 
 - Con autorización expresa del usuario, el PR #8 (`feature/e2e-infra-automation`, HEAD `401b316`) se fusionó en `main` con un commit de merge: `2920502`. Antes se verificó que la cabeza era `401b316` (`--match-head-commit`) y que GitHub lo marcaba `CLEAN`/`MERGEABLE`. La rama no se borró.
