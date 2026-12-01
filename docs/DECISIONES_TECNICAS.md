@@ -114,3 +114,10 @@
 - **Alternativa:** una consulta independiente por detalle agregaría una llamada y otro estado de carga. La proyección usa columnas existentes en `customers` y el enlace ya autorizado por la política de solicitudes.
 - **Indicadores:** los conteos se calculan sobre las filas cargadas, incluidas hasta 100 solicitudes recientes. El conteo preventivo cruza citas confirmadas con solicitudes preventivas sin alerta crítica. Se evita atribuir ausencia de intervención humana sin evidencia suficiente. Los umbrales de 24 h y 16:00 quedan provisionales.
 - **Compatibilidad:** el Adapter de la rama aplica telemetría sobre la versión del checkpoint que consulta replay antes de Gemini. La telemetría conserva tiempo de espera acotado y usa la credencial configurada en DEV al publicar.
+
+### 2026-12-01 — Consola de auditoría con contenido completo (migración 027)
+- **Decisión:** página propia `auditoria.html`, solo rol `admin`, alimentada por `audit_events` con el contenido completo de entradas y salidas. El modo se controla con `AUDIT_PAYLOAD_MODE` (`full` en DEV/TEST con datos sintéticos; `masked` u `off` a decidir para PROD). Las credenciales se ocultan siempre en el backend antes de insertar.
+- **Motivo:** el usuario necesita analizar por qué falla una conversación o integración y preparar un agente de monitoreo en segundo plano; los metadatos sin contenido (migración 026) no bastan.
+- **Alternativas:** (1) solo metadatos: descartado por insuficiente; (2) herramienta externa (Grafana/Metabase): agrega dependencia y acceso directo a la BD; (3) pestaña dentro del Panel del Asesor: descartada por el usuario, la consola es de auditoría y administración.
+- **Riesgos y controles:** el contenido completo incluye datos de contacto (sintéticos y el buzón de prueba del usuario); lectura solo vía funciones `SECURITY DEFINER` con `is_active_admin()`, sin acceso directo a la tabla, retención 30 días, recorte a 64 KB. No promover a PROD sin decidir el modo.
+

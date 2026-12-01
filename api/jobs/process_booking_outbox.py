@@ -11,7 +11,7 @@ from uuid import UUID
 import httpx
 
 from api.config import Settings, get_settings
-from api.observability import log_error_event, run_burned_detection
+from api.observability import log_error_event, purge_expired_audit, run_burned_detection
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 logger = logging.getLogger("api.jobs.booking_outbox")
@@ -155,6 +155,7 @@ async def process_booking_outbox_batch(
 
 
 BURNED_DETECTION_EVERY_SECONDS = 60
+AUDIT_PURGE_EVERY_SECONDS = 24 * 60 * 60
 
 
 async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: int = 10) -> None:
@@ -163,6 +164,7 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
     Además, cada minuto registra citas quemadas (migración 026) para que el tablero use datos medidos.
     """
     last_burned_check = 0.0
+    last_audit_purge = 0.0
     loop = asyncio.get_running_loop()
     while True:
         gateway = None
@@ -182,6 +184,11 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
             burned = await run_burned_detection(gateway)
             if burned:
                 logger.info("Citas quemadas registradas: %d", burned)
+        if gateway is not None and loop.time() - last_audit_purge >= AUDIT_PURGE_EVERY_SECONDS:
+            last_audit_purge = loop.time()
+            purged = await purge_expired_audit(gateway)
+            if purged:
+                logger.info("Eventos de auditoría vencidos eliminados: %d", purged)
         await asyncio.sleep(max(1, interval_seconds))
 
 

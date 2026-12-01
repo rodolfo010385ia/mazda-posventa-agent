@@ -19,36 +19,38 @@ async def close_approval_message(
     """Retira botones tras una decisión persistida; un fallo visual no repite la RPC."""
     if not result.get("ok") or not settings.slack_bot_token or not message_ts:
         return
-    status, error_code = await _update_approval_message(settings, message_ts, request_id, decision, result)
+    status, error_code, sent, body = await _update_approval_message(settings, message_ts, request_id, decision, result)
     await log_delivery(
         gateway, channel="slack", kind="slack_update", status=status, request_id=request_id,
         provider_ref=f"{settings.slack_approval_channel_id}:{message_ts}", error_code=error_code,
+        audit_in={"method": "chat.update", **sent}, audit_out=body,
     )
 
 
 async def _update_approval_message(
     settings: Settings, message_ts: str, request_id: str, decision: str, result: dict,
-) -> tuple[str, str | None]:
+) -> tuple[str, str | None, dict, dict]:
     folio = str((result.get("data") or {}).get("request_number") or request_id)[:64]
     label = "Autorización registrada" if decision == "authorize" else "Rechazo registrado"
     text = f"{label} — {folio}. Consulta el estado actualizado en el Panel del Asesor."
+    sent = {
+        "channel": settings.slack_approval_channel_id, "ts": message_ts,
+        "text": text, "blocks": [{"type": "section", "text": {"type": "plain_text", "text": text}}],
+        "attachments": [],
+    }
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
             response = await client.post("https://slack.com/api/chat.update", headers={
-                "Authorization": f"Bearer {settings.slack_bot_token}"}, json={
-                "channel": settings.slack_approval_channel_id, "ts": message_ts,
-                "text": text, "blocks": [{"type": "section", "text": {"type": "plain_text", "text": text}}],
-                "attachments": [],
-            })
-        body = response.json() if response.status_code == 200 else {}
+                "Authorization": f"Bearer {settings.slack_bot_token}"}, json=sent)
+        body = response.json() if response.status_code == 200 else {"http_status": response.status_code}
         if body.get("ok") is True:
-            return "sent", None
+            return "sent", None, sent, body
         error_code = str(body.get("error") or f"HTTP_{response.status_code}")[:60]
     except Exception as exc:
         logger.warning("Actualización visual Slack falló (%s), solicitud %s", type(exc).__name__, request_id)
-        return "failed", type(exc).__name__
+        return "failed", type(exc).__name__, sent, {"exception": type(exc).__name__}
     logger.warning("Slack rechazó actualización visual de solicitud %s", request_id)
-    return "failed", error_code
+    return "failed", error_code, sent, body
 
 
 async def notify_pending_approval(gateway: SupabaseGateway, settings: Settings, request_id: str) -> str:
@@ -60,6 +62,8 @@ async def notify_pending_approval(gateway: SupabaseGateway, settings: Settings, 
             gateway, channel="slack", kind="slack_pending_approval", status=outcome["status"],
             request_id=request_id, dealer_id=outcome.get("dealer_id"), provider_ref=outcome.get("provider_ref"),
             error_code=outcome.get("error_code"),
+            audit_in={"method": "chat.postMessage", **outcome["sent"]} if outcome.get("sent") else None,
+            audit_out=outcome.get("body"),
         )
     return outcome["status"]
 
@@ -108,15 +112,16 @@ async def _post_pending_approval(gateway: SupabaseGateway, settings: Settings, r
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.post("https://slack.com/api/chat.postMessage",
                 headers={"Authorization": f"Bearer {settings.slack_bot_token}"}, json=payload)
-        body = response.json() if response.status_code == 200 else {}
+        body = response.json() if response.status_code == 200 else {"http_status": response.status_code}
         if body.get("ok") is True:
             ts = str(body.get("ts") or "")
-            return {"status": "sent", "dealer_id": dealer_id,
+            return {"status": "sent", "dealer_id": dealer_id, "sent": payload, "body": body,
                     "provider_ref": f"{settings.slack_approval_channel_id}:{ts}" if ts else None}
         error_code = str(body.get("error") or f"HTTP_{response.status_code}")[:60]
     except Exception as exc:
-        # No registrar cuerpo de Slack, secretos ni datos del cliente.
+        # El registro de auditoría guarda el mensaje enviado; las credenciales nunca forman parte de él.
         logger.warning("Aviso Slack falló (%s), solicitud %s", type(exc).__name__, request_id)
-        return {"status": "failed", "dealer_id": dealer_id, "error_code": type(exc).__name__}
+        return {"status": "failed", "dealer_id": dealer_id, "error_code": type(exc).__name__,
+                "sent": locals().get("payload"), "body": {"exception": type(exc).__name__}}
     logger.warning("Slack rechazó el aviso de solicitud %s", request_id)
-    return {"status": "failed", "dealer_id": dealer_id, "error_code": error_code}
+    return {"status": "failed", "dealer_id": dealer_id, "error_code": error_code, "sent": payload, "body": body}

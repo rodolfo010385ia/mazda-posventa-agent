@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Consola de auditoría Mazda Posventa: entradas y salidas de API, flujos, canales y notificaciones para administradores." />
+  <title>Consola de Auditoría Posventa</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/auditoria.css" />
+</head>
+<body>
+  <header class="topbar audit-topbar">
+    <div class="topbar-brand">
+      <span class="brand-mark audit-mark" aria-hidden="true">A</span>
+      <div>
+        <h1>Consola de auditoría · Mazda Posventa</h1>
+        <p class="topbar-subtitle">Entradas y salidas de API, flujos, canales y notificaciones · solo administradores</p>
+      </div>
+    </div>
+    <div id="audit-session" class="topbar-session hidden">
+      <div class="session-meta">
+        <span id="audit-user" class="session-name"></span>
+        <span class="session-badge">admin · contenido completo (credenciales ocultas)</span>
+      </div>
+      <button id="audit-refresh" type="button" class="btn btn-secondary">Actualizar</button>
+      <button id="audit-logout" type="button" class="btn btn-outline">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="audit-alert" class="alert hidden" role="alert"></div>
+
+    <section id="audit-login" class="card login-card" aria-labelledby="audit-login-title">
+      <h2 id="audit-login-title">Acceso de administrador</h2>
+      <p class="muted">Usa una cuenta con rol <code>admin</code>. Esta consola muestra el contenido completo de mensajes y payloads; las credenciales siempre aparecen ocultas.</p>
+      <form id="audit-login-form" novalidate>
+        <div class="field">
+          <label for="audit-email">Correo electrónico</label>
+          <input id="audit-email" type="email" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="audit-password">Contraseña</label>
+          <input id="audit-password" type="password" autocomplete="current-password" required />
+        </div>
+        <details id="audit-config" class="config-details">
+          <summary>Configuración local de entorno</summary>
+          <div class="field">
+            <label for="audit-cfg-url">URL Supabase local</label>
+            <input id="audit-cfg-url" type="url" />
+          </div>
+          <div class="field">
+            <label for="audit-cfg-anon">ANON_KEY pública local (sin service_role)</label>
+            <input id="audit-cfg-anon" type="password" autocomplete="off" placeholder="Pega la ANON_KEY local de desarrollo" />
+          </div>
+        </details>
+        <div id="audit-login-error" class="alert alert-error hidden" role="alert"></div>
+        <button id="audit-login-btn" type="submit" class="btn btn-primary btn-full">Iniciar sesión</button>
+        <p class="muted audit-small">Se comparte con el Panel del Asesor cuando ambos se abren desde la misma dirección.</p>
+      </form>
+    </section>
+
+    <div id="audit-app" class="audit-layout hidden">
+      <nav class="audit-nav" aria-label="Secciones de la consola">
+        <a id="nav-resumen" class="audit-nav-item" href="#resumen"><strong>Resumen</strong><span>mapa y errores principales</span></a>
+        <a id="nav-eventos" class="audit-nav-item" href="#eventos"><strong>Eventos</strong><span>entradas y salidas</span></a>
+        <a id="nav-traza" class="audit-nav-item" href="#traza"><strong>Traza</strong><span>folio o correlation_id</span></a>
+        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Conversaciones</strong><span>próxima fase (n8n + Gemini)</span></span>
+        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Flujos n8n</strong><span>próxima fase</span></span>
+        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Gemini</strong><span>próxima fase</span></span>
+        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Hallazgos</strong><span>fase 3 (reglas) y agente</span></span>
+        <div class="audit-period field">
+          <label for="audit-period">Periodo</label>
+          <select id="audit-period"></select>
+        </div>
+        <p class="muted audit-small">Retención: 30 días.</p>
+      </nav>
+
+      <div class="audit-main">
+        <section id="view-resumen" aria-labelledby="resumen-title">
+          <h2 id="resumen-title" class="audit-title">Resumen</h2>
+          <div id="audit-kpis" class="audit-kpis"></div>
+          <div class="card">
+            <h3 class="audit-subtitle">Componentes</h3>
+            <p class="muted audit-small">Haz clic en un componente para ver sus eventos.</p>
+            <div id="audit-tiles" class="audit-tiles"></div>
+          </div>
+          <div class="card">
+            <h3 class="audit-subtitle">Errores principales</h3>
+            <div class="audit-table-wrap"><table class="audit-table">
+              <thead><tr><th>Componente</th><th>Operación</th><th>HTTP</th><th class="num">Eventos</th><th>Último</th></tr></thead>
+              <tbody id="audit-top-errors"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="view-eventos" class="hidden" aria-labelledby="eventos-title">
+          <h2 id="eventos-title" class="audit-title">Eventos</h2>
+          <form id="audit-filters" class="card audit-filters" novalidate>
+            <div class="field"><label for="f-component">Componente</label><select id="f-component"></select></div>
+            <div class="field"><label for="f-level">Nivel</label>
+              <select id="f-level"><option value="">Todos</option><option value="error">Errores</option><option value="warning">Advertencias</option><option value="info">Información</option></select></div>
+            <div class="field audit-grow"><label for="f-search">Buscar en operación, folio, correlation_id o contenido</label><input id="f-search" type="search" placeholder="Ej. REQ-DRF-…, AVAILABILITY_CONFLICT, invalid_auth" /></div>
+            <button type="submit" class="btn btn-primary">Filtrar</button>
+          </form>
+          <div class="audit-split">
+            <div class="card audit-list-card">
+              <p id="audit-count" class="muted audit-small"></p>
+              <ul id="audit-events" class="audit-events"></ul>
+            </div>
+            <div class="card audit-detail" aria-live="polite">
+              <p id="audit-detail-empty" class="muted">Selecciona un evento para ver su entrada, salida y metadatos.</p>
+              <div id="audit-detail" class="hidden">
+                <p id="d-kicker" class="audit-kicker"></p>
+                <h3 id="d-title" class="audit-detail-title"></h3>
+                <dl id="d-meta" class="kv-list"></dl>
+                <div class="audit-tabs" role="tablist">
+                  <button type="button" role="tab" class="audit-tab" data-tab="payload_in">Entrada</button>
+                  <button type="button" role="tab" class="audit-tab" data-tab="payload_out">Salida</button>
+                  <button type="button" role="tab" class="audit-tab" data-tab="metadata">Metadatos</button>
+                </div>
+                <pre id="d-body" class="audit-pre"></pre>
+                <div class="actions-bar">
+                  <button id="d-trace" type="button" class="btn btn-secondary">Ver traza completa</button>
+                  <button id="d-copy" type="button" class="btn btn-secondary">Copiar contenido</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-traza" class="hidden" aria-labelledby="traza-title">
+          <h2 id="traza-title" class="audit-title">Traza de punta a punta</h2>
+          <form id="trace-form" class="card audit-filters" novalidate>
+            <div class="field audit-grow"><label for="trace-q">Folio o correlation_id</label><input id="trace-q" type="search" placeholder="REQ-DRF-… o corr_…" /></div>
+            <button type="submit" class="btn btn-primary">Buscar traza</button>
+          </form>
+          <div id="trace-result" class="card hidden">
+            <p id="trace-head" class="audit-trace-head"></p>
+            <ol id="trace-list" class="audit-trace"></ol>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./js/auditoria.js"></script>
+</body>
+</html>

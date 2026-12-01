@@ -1,5 +1,8 @@
 # Memory.md — Relevo compartido
 
+## Consola de auditoría Fase 1: 2026-12-01 (rama feature/tablero-log-monitoreo-telemetria, sin commit)
+- Migración 027 `audit_events` aplicada SOLO en DEV (respaldo, reversa probada); RPC solo admin. API registra entradas/salidas completas (credenciales ocultas, AUDIT_PAYLOAD_MODE). Consola `frontend/auditoria.html` (Resumen, Eventos, Traza). Asesor DEV ahora es admin. API de la rama en :8002 y consola en :4175 (no tocar :4174/:8000 de otros). Pruebas: pgTAP 18/18, API 86, Node 30. Falta revisión del usuario y Fase 2 (Gemini/n8n).
+
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
 - Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
