@@ -3,6 +3,23 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Servicio no habilitado y «escalado» sin folio (Consola de auditoría)
+
+**Objetivo autorizado.** Corregir los hallazgos SERVICE_NOT_ENABLED y ESCALATION_WITHOUT_REQUEST de la Consola de auditoría (PR #11). Caso real: `SRV-CORR-ALIN` está deshabilitado en SYN-065, Gemini lo ofreció y el borrador falló con `409 AVAILABILITY_CONFLICT` (ejecución n8n DEV #344). DEV tenía 12 respuestas `escalated_to_human` sin `request_id` ni `safety_alert`: rechazos del borrador (servicio, VIN activo) y turnos informativos.
+
+**Implementado** (rama `fix/servicio-habilitado-sin-escalamiento`).
+- `api/service_enablement.py`: valida servicio ↔ agencia y arma alternativas reales sin claves SYN en el texto. `POST /requests/draft` valida antes del VIN y de la RPC → `409 SERVICE_NOT_ENABLED` (el replay de un folio existente no se revalida). `map_postgrest_error` traduce el P0001 del borrador al mismo código. La disponibilidad con `service_code` informa `service_enabled`, `service_notice_es` y `service_alternatives`.
+- Orquestador IA_agentTools: `Consultar Horarios Disponibles` exige `service_code` cuando hay servicio elegido y prohíbe ofrecer horarios si `service_enabled=false`; `Consultar Servicios de Sucursal` y la regla 12 del prompt prohíben ofrecer servicios no listados.
+- Adapter: `Formatear Respuesta Canal` responde la causa real y alternativas, `outcome` `service_not_enabled`/`draft_rejected` con `error_code`, `requires_human_approval=false`, y borra de la sesión el servicio rechazado. Sin folio ni alerta, un turno correctivo informativo pasa a `clarification_required`/`ok`. La alerta de seguridad conserva su escalamiento y orientación. `Formatear Disponibilidad Canal` informa servicio no habilitado.
+
+**Probado.**
+- `python/test_service_enablement.py` (19): 14 fallan sobre `ca251b5` y pasan con el cambio. `unittest` de `python/` 149/149, `pytest` focalizado 52/52, Node 25/25, `git diff --check` limpio, workflows sin credenciales.
+- DEV (API de esta rama en `127.0.0.1:8002` contra Supabase DEV, sin tocar `api-dev`): ALIN en SYN-065 → `service_enabled=false` con alternativas SYN-064, SYN-066 y SYN-001 y servicios AC/DIAG/FRENOS; DIAG → 9 horarios; borrador ALIN → `409 SERVICE_NOT_ENABLED`; servicio inexistente → P0001 de la RPC mapeado a `SERVICE_NOT_ENABLED`; 0 filas en `service_requests`. El 409 real, con la forma de error de n8n de la ejecución #344, pasado por el nodo del Adapter → `service_not_enabled`, sin folio ni aprobación humana. `:8002` quedó detenida.
+
+**No ejecutado.** No se publicaron workflows en n8n DEV ni se reconstruyó `api-dev`/`worker-dev`: ambos requieren autorización y coordinación porque DEV es compartido. Sin prueba viva por Telegram/Web ni con Gemini. TEST/PROD sin cambios. Pendiente aparte: la respuesta del 2026-11-30 «¡Es una situación crítica!» salió con `safety_alert=false`; el guard determinista no detectó la señal.
+
+**Siguiente paso.** Con autorización: reconstruir `api-dev` desde esta rama, importar el Orquestador y el Adapter en n8n DEV con respaldo previo y repetir el caso ALIN/SYN-065 por Telegram, confirmando que la Consola deja de registrar ambos hallazgos.
+
 ### 2026-12-01 — PR #9 integrado en main
 
 - Con autorización expresa del usuario, el PR #9 (`feature/dashboard-asesor`, HEAD `dc55386`) se fusionó en `main` con un commit de merge: `bf15e9e`. Antes se verificó la cabeza (`--match-head-commit`) y el estado `CLEAN`. El árbol de `main` es idéntico al de `dc55386`.

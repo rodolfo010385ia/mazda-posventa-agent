@@ -61,6 +61,10 @@ def map_postgrest_error(response: httpx.Response) -> SupabaseAPIError:
         return SupabaseAPIError(422, "VALIDATION_ERROR", pg_msg)
     if pg_code == "P0001":
         lowered = pg_msg.lower()
+        # Rechazo de create_draft_service_request: el servicio no está habilitado en la agencia.
+        # No es un conflicto de horario; se distingue para responder con causa y alternativas.
+        if lowered.strip().rstrip(".") == "servicio no habilitado en la sucursal":
+            return SupabaseAPIError(status.HTTP_409_CONFLICT, "SERVICE_NOT_ENABLED", pg_msg)
         conflict_terms = (
             "capacidad",
             "expirado",
