@@ -3,6 +3,30 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Alerta de seguridad con variantes de redacción (rama `fix/alerta-seguridad-variantes`)
+
+**Objetivo autorizado.** Cerrar el pendiente «situación crítica con `safety_alert=false`». El usuario autorizó publicar la corrección en n8n DEV.
+
+**Causa (Consola de auditoría, ejecuciones #296/#297 del 2026-11-30).** «Mi Mazda perdió los frenos y el pedal se va hasta el fondo» no coincidía con la lista fija de la guardia previa. El mensaje pasó a Gemini, que sí reportó `safety_signals`, pero `Validar Decision y Reglas Negocio` las descarta si la guardia no ve peligro en el mensaje actual. La respuesta salió como `escalated_to_human` con `safety_alert=false` y sin aprobación humana marcada.
+
+**Implementado.** Patrones de frases de peligro activo en `Validar Contrato y Guardia Previa`, con etiqueta de señal, sumados a la lista fija. No cambian la regla contra señales arrastradas ni la respuesta determinista de escalamiento.
+
+**Probado localmente.**
+- `python/test_alerta_seguridad_variantes.py`: 12 mensajes críticos (incluido el caso real, con `frenos_perdidos` y `pedal_al_fondo`) se escalan; 7 ordinarios no («revisión de frenos», «perdí la dirección de la agencia», «¿me llamas más tarde?», …). Con el código anterior la suite falla.
+- `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: 156/156. `pytest tests/api`: 100 aprobadas y 1 falla de entorno (`test_03_register_telegram_webhook…`, faltan llaves de Supabase; falla igual en `main`). `node --test tests/qa/*.mjs`: 34/35, la falla es `run_qa_isolation.mjs` por falta de `.env.qa.local`.
+
+**Publicación DEV.** Respaldo `/tmp/mazda-before-guardia-QbN7I1c8NVP63122.json` en n8n DEV (el vivo coincidía con `main`). Solo cambió ese nodo; credenciales y `staticData` iguales; `import:workflow`, `publish:workflow` y reinicio de `n8n-dev`. Activo y publicado.
+
+| Verificación viva DEV (canal web, sesiones sintéticas) | Resultado |
+|---|---|
+| Caso real crítico | `escalated_to_human`, `safety_alert=true`, `requires_human_approval=true`, sin folio. Respuesta determinista sin llamar a Gemini (#380/#381). |
+| «Quiero agendar revisión de frenos para el sábado» | Guardia `continue` sin señales (sin falso positivo). Primer intento: Gemini agotó 6 iteraciones consultando horarios de varias fechas y el orquestador de respaldo respondió 404 (webhook no activo) → `error_fallback` (#383). Reintento: `clarification_required` con horarios del 5 de diciembre. |
+| Consola de auditoría | Ambas conversaciones registradas por el colector. |
+
+**Hallazgos nuevos (no corregidos aquí).** (1) El agente puede agotar `maxIterations=6` buscando fechas aunque la primera consulta ya tenía horarios. (2) El orquestador de respaldo (`dev/mazda-posventa/orchestrator`) no está activo en DEV, así que el respaldo no funciona. (3) Gemini llamó «viernes» al sábado 5 de diciembre. (4) La respuesta determinista usa un correo con dominio real de Mazda y teléfonos inventados.
+
+**Reversa.** `import:workflow` de `/tmp/mazda-before-guardia-QbN7I1c8NVP63122.json`, `publish:workflow` y reiniciar `n8n-dev`.
+
 ### 2026-12-01 — DEV actualizado con `main` `4f27055` (PR #13), autorizado por el usuario
 
 **Objetivo.** El usuario autorizó llevar a DEV la validación servicio ↔ agencia del PR #13. TEST y PROD no se tocaron; no hubo migraciones.

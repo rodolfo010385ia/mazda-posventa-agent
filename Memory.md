@@ -7,7 +7,11 @@
 ## DEV con main 4f27055 (PR #13): 2026-12-01
 - api-dev/worker-dev reconstruidos desde 4f27055 (respaldo `infra-*-dev:pre-4f27055`). IA_agentTools y Adapter publicados en n8n DEV solo con los nodos del PR #13; credenciales y staticData conservados; respaldo `/tmp/mazda-before-pr13-*.json` en n8n.
 - Comprobado: disponibilidad SYN-065 + SRV-CORR-ALIN → service_enabled=false con alternativas; chat web sintético → clarification_required sin folio ni escalado; colector registró la conversación (checkpoint 379).
-- Pendiente: prueba por Telegram real; el agente no menciona otras agencias aunque la API las da. Abierto: «situación crítica» con safety_alert=false.
+- Pendiente: prueba por Telegram real; el agente no menciona otras agencias aunque la API las da.
+
+## Alerta de seguridad por variantes: 2026-12-01
+- Rama fix/alerta-seguridad-variantes: patrones de frases críticas en la guardia previa (caso «perdió los frenos… pedal hasta el fondo»). Publicado solo ese nodo en n8n DEV (respaldo /tmp/mazda-before-guardia-*.json); vivo: safety_alert=true sin Gemini; «revisión de frenos» sin falso positivo.
+- Hallazgos abiertos: agente agota maxIterations=6 buscando fechas; orquestador de respaldo inactivo (404); Gemini erró el día de la semana; contacto determinista con dominio real de Mazda.
 
 ## Consola de auditoría integrada en main: 2026-12-01
 - Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV y promoción a TEST.
@@ -36,12 +40,10 @@
 - Rama `feature/dashboard-asesor`, checkout `/private/tmp/mazda-dashboard-asesor` sincronizado por avance rápido desde `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` como base de la corrección. Obtener el SHA nuevo con `git rev-parse HEAD`. El espacio preexistente de `requirements.txt` sigue en el checkout de infraestructura.
 - Replay por POST JSON solo para servicio interno; un asesor recibe 403 antes de consultar Supabase. Se conserva la alerta crítica y la orientación humana. Adapter mantiene timeout y ruta de error; registra `outcome=replay_short_circuit` en la telemetría existente, sin IDs de Telegram ni migración.
 - Se precisó el alcance multiagencia de la validación en ROADMAP, se unificó el relevo en `docs/relevos/2026-11-30-claude-dashboard-asesor.md` y la interfaz aclara que Modalidad filtra la cola.
-- Probado localmente: 117/117 unittest, 52/52 pytest focalizadas, 25/25 Node, JSON válido y workflows sin credenciales exportadas.
 - No se tocó DEV compartido, TEST, PROD ni main. Pendiente publicación coordinada de API y Adapter en DEV y prueba viva del POST, telemetría, fallback y decisión multiagencia.
 
 ## Integración del dashboard autorizada: 2026-11-30
 - Checkout separado `/private/tmp/mazda-dashboard-asesor`, rama `feature/dashboard-asesor`; primer padre del merge `e9e27047cf7a9e6fbd7ab1125bfb282e77eaa01a`, segundo `35df34abdb7a3f26cd16fbe588459bd7d79ecf72` (Claude). Obtener el HEAD exacto con `git rev-parse HEAD`. PR #9 con base `feature/e2e-infra-automation`; PR #8 mantiene el checkpoint hacia main.
-- Usuario autorizó incluir tablero, multiagencia y bitácoras. Relevo de Claude en `docs/relevos/2026-11-30-claude-dashboard-asesor.md`. Checkout original y su espacio preexistente en `requirements.txt` preservados.
 - Implementado: Panel HOTL, contacto en detalle, Modalidad combinable en bandeja y cola, migraciones 025/026 con reversas, API y workflows de telemetría. Adapter conserva consulta de replay antes de Gemini y agrega telemetría en paralelo a la respuesta normal/de error, sin credenciales.
 - Probado en este checkout: unittest 107/107, pytest focalizado 52/52, Node 25/25; pgTAP DEV 20/20 multiagencia y 22/22 bitácoras dentro de transacciones revertidas.
 - Chrome DEV `:4175` con Auth/Supabase real: indicadores, solo SYN-064/065, detalle del folio sintético confirmado en SYN-065 con teléfono/correo, partición de bandeja por modalidad y limpieza al cerrar sesión. Se comprobó worker activo y HTTP 200 en Supabase, n8n, API :8000/:8001 y web :4173/:4174.
@@ -65,8 +67,6 @@
 - Telegram preventivo REQ-DRF-CA1F5EBD: Gemini/SMTP y confirmación por cliente; CONF-SYN064-BF945049. Caso anterior a regla obligatoria de apellido, subsanado por autorización específica.
 - Web correctivo REQ-DRF-F5C6BDBF: Panel → aviso automático Slack → aprobación humana → outbox → una cita CONF-SYN064-78BB5BD8 → correo final recibido.
 - Telegram correctivo REQ-DRF-B18CFD19, request `b18cfd19-7994-4e04-974c-9fb179d760ed`: identidad sintética, Mazda 3/2021/50000 km/VIN SYNDEV20261130008 correctos en BD y correo final recibido.
-- Adapter #328/Gemini #329; autorización `632f7027-794d-417a-8a30-c899e972247e`; cita única `4843e217-fa31-443c-9607-7b4859a0417e`, CONF-SYN064-625A1D28; hold convertido.
-- Rechazo humano Slack REQ-DRF-66125C0C: evento `ee72b4a1-45e4-4796-9b96-97a8ac8a47c2`, actor/motivo verificados, rejected, hold released, slot capacity1/reserved0/held0, cero outbox/citas.
 - REQ-DRF-06DDEA35 conserva datos erróneos de una corrida anterior; no modificarlo ni presentarlo como prueba válida de integridad. La corrección se validó con B18CFD19.
 
 ## Último incremento de código y validación
