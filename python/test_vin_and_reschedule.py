@@ -100,7 +100,7 @@ class _FakeVinRescheduleGateway:
                 "id": self.cust_id,
                 "first_name": "Rodolfo",
                 "last_name": "Anaya",
-                "email": "rodolfo010385@yahoo.com.mx",
+                "email": "cliente.syn064@example.com",
                 "phone": "+525545389189",
             }]
 
@@ -188,7 +188,7 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         self.assertFalse(res_free.json()["has_active_booking"])
 
     def test_reschedule_requires_folio_and_ownership(self) -> None:
-        res_missing_id = self.client.post("/api/v1/appointments/reschedule", json={"email": "rodolfo010385@yahoo.com.mx"})
+        res_missing_id = self.client.post("/api/v1/appointments/reschedule", json={"email": "cliente.syn064@example.com"})
         self.assertEqual(res_missing_id.status_code, 422)
 
         res_missing_owner = self.client.post("/api/v1/appointments/reschedule", json={"request_number": "REQ-DRF-TEST0001"})
@@ -226,7 +226,7 @@ class VinAndRescheduleTestCase(unittest.TestCase):
                     "/api/v1/appointments/reschedule",
                     json={
                         "request_number": "REQ-DRF-TEST0001",
-                        "email": "rodolfo010385@yahoo.com.mx",
+                        "email": "cliente.syn064@example.com",
                         "new_slot_id": self.gateway.new_slot_id,
                         "channel": "web",
                     },
@@ -720,7 +720,7 @@ console.log('NODE_VERIFICATION_OK');
         # 1) Encabezados RFC 5322 (Date y Message-ID alineado al dominio del remitente)
         msg = build_preventive_confirmation_email(
             to_email="rodolfo010385@gmail.com",
-            from_email="Mazda Posventa <rodolfo010385@yahoo.com.mx>",
+            from_email="Mazda Posventa <cliente.syn064@example.com>",
             customer_name="Rodolfo Anaya",
             request_number="REQ-DRF-TEST99",
             dealer_name="Mazda CDMX",
@@ -733,12 +733,12 @@ console.log('NODE_VERIFICATION_OK');
         )
         self.assertIsNotNone(msg["Date"])
         self.assertIsNotNone(msg["Message-ID"])
-        self.assertIn("@yahoo.com.mx>", msg["Message-ID"])
+        self.assertIn("@example.com>", msg["Message-ID"])
 
         # 1b) El correo correctivo usa recuadro amarillo pastel degradado para espera de asesor
         corr_msg = build_corrective_received_email(
             to_email="rodolfo010385@gmail.com",
-            from_email="Mazda Posventa <rodolfo010385@yahoo.com.mx>",
+            from_email="Mazda Posventa <cliente.syn064@example.com>",
             customer_name="Rodolfo Anaya",
             request_number="REQ-DRF-TEST99",
             dealer_name="Mazda CDMX",

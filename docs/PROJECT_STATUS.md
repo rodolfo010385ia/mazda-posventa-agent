@@ -434,7 +434,7 @@
   - Despliegue a `TEST` con `./secrets/deploy_env.sh test --skip-db --skip-web`: revisión `proyectoservicioposventa-api-test-00014-h2r` activa, workflows promovidos en `n8n-test` (`http://127.0.0.1:5679`) y smoke checks `200 OK` (`/health`, `services` 19 registros, `catalog` 132 entradas, `chat.html`).
   - **Prueba en vivo de 2 turnos contra `n8n-test` (`http://127.0.0.1:5679/webhook/v1/mazda-posventa/chat`):**
     - Turno 1 sin correo (con `"ACEPTO"`): `request_id: null`, `hold_id: null` (no inventó correo ni persistió solicitud).
-    - Turno 2 con correo real (`rodolfo010385@yahoo.com.mx`): `request_number: "REQ-DRF-A6B15839"`, `hold_id: "4093173d-a957-4050-bee1-51b1a2fd52c4"`, `confirmation_window_minutes: 60`, **`email_delivery_status: "sent"`**.
+    - Turno 2 con correo real (`<buzón controlado del usuario>`): `request_number: "REQ-DRF-A6B15839"`, `hold_id: "4093173d-a957-4050-bee1-51b1a2fd52c4"`, `confirmation_window_minutes: 60`, **`email_delivery_status: "sent"`**.
 - **Pendientes:**
   - Confirmación manual del usuario desde la bandeja de Yahoo (`Nueva consulta` en `chat.html`) para validar el clic en el enlace de confirmación de 1 hora.
   - Auditoría final UX/UI, Producto y Diseño centrado en el consumidor (`Mazda Inspiration` / `SKYACTIV`).
