@@ -1,5 +1,8 @@
 # Memory.md — Relevo compartido
 
+## Observación A del PR #9: 2026-12-01
+- Replay crítico cerrado conserva `safety_alert` sin pedir intervención; abierto informa escalamiento prioritario. Pruebas: unittest 119/119, pytest 52/52, Node 25/25. Falta publicar en DEV.
+
 ## Menores del PR #9: 2026-12-01
 - Rama `feature/dashboard-asesor`, checkout `/private/tmp/mazda-dashboard-asesor` sincronizado por avance rápido desde `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` como base de la corrección. Obtener el SHA nuevo con `git rev-parse HEAD`. El espacio preexistente de `requirements.txt` sigue en el checkout de infraestructura.
 - Replay por POST JSON solo para servicio interno; un asesor recibe 403 antes de consultar Supabase. Se conserva la alerta crítica y la orientación humana. Adapter mantiene timeout y ruta de error; registra `outcome=replay_short_circuit` en la telemetría existente, sin IDs de Telegram ni migración.

@@ -66,7 +66,11 @@ const saved = {
 const replayCritical = runNode(nodes.replay, { ...saved, safety_alert: true }, store, replayRefs);
 const replayNormal = runNode(nodes.replay, { ...saved, safety_alert: false }, store, replayRefs);
 const replayTelemetry = runNode(nodes.prep, replayCritical, store, replayRefs);
-process.stdout.write(JSON.stringify({ telemetry, errTelemetry, fmtBody: fmtOut.body, replayCritical, replayNormal, replayTelemetry }));
+const replayCriticalClosed = Object.fromEntries(['confirmed', 'rejected', 'cancelled', 'expired', 'completed'].map((status) => [
+  status,
+  runNode(nodes.replay, { ...saved, status, safety_alert: true, appointment_confirmed: status === 'confirmed' }, store, replayRefs),
+]));
+process.stdout.write(JSON.stringify({ telemetry, errTelemetry, fmtBody: fmtOut.body, replayCritical, replayNormal, replayTelemetry, replayCriticalClosed }));
 """
 
 
@@ -125,6 +129,23 @@ class ConversationTelemetryN8nTests(unittest.TestCase):
         self.assertFalse(normal["safety_alert"])
         self.assertFalse(normal["requires_human_approval"])
         self.assertNotIn("atención humana", normal["message_es"])
+
+    def test_replay_critico_cerrado_no_pide_otra_intervencion(self) -> None:
+        closed = self.result["replayCriticalClosed"]
+        self.assertEqual(set(closed), {"confirmed", "rejected", "cancelled", "expired", "completed"})
+        for status, out in closed.items():
+            with self.subTest(status=status):
+                body = out["body"]
+                self.assertTrue(body["safety_alert"], "la alerta se conserva para trazabilidad")
+                self.assertFalse(body["requires_human_approval"])
+                self.assertNotIn("atención humana", body["message_es"])
+                self.assertEqual(body["internal_status"], status)
+                self.assertEqual(body["appointment_confirmed"], status == "confirmed")
+
+    def test_replay_critico_abierto_informa_escalamiento_sin_trasladarlo_al_cliente(self) -> None:
+        message = self.result["replayCritical"]["body"]["message_es"]
+        self.assertIn("escalado a atención humana prioritaria", message)
+        self.assertNotIn("solicita atención humana", message)
 
     def test_replay_registra_marca_sin_llm_ni_pii(self) -> None:
         from api.routers.telemetry import ConversationTurnTelemetry

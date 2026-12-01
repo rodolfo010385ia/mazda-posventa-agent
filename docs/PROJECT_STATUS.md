@@ -3,6 +3,18 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Replay crítico cerrado sin mensaje contradictorio (observación A del PR #9)
+
+**Objetivo autorizado:** el usuario pidió corregir la observación A de la revisión de `01643f1`. Rama `feature/dashboard-asesor`, base `01643f1`.
+
+**Implementado (solo JSON del Adapter).** `Formatear Replay Persistido` distingue los casos críticos abiertos de los cerrados (`confirmed`, `rejected`, `cancelled`, `expired`, `completed`). En un caso cerrado se conserva `safety_alert: true` para trazabilidad, pero `requires_human_approval` queda en false y el mensaje ya no pide intervención. En un caso abierto, el mensaje informa que el caso está escalado a atención humana prioritaria, en lugar de pedirle al cliente que la solicite. No cambian reglas de confirmación, aprobación ni escalamiento.
+
+**Probado.** `python/test_conversation_telemetry_n8n.py` agrega 2 pruebas (los cinco estados cerrados y la redacción del caso abierto) que fallan sin el cambio y pasan con él. `unittest` pasa 119/119, `pytest` focalizado 52/52 y Node 25/25. `git diff --check` está limpio y el workflow no contiene credenciales.
+
+**No ejecutado.** Importación a n8n DEV y replay crítico en vivo. TEST, PROD y main quedan intactos.
+
+**Siguiente paso.** Preparar el plan de publicación coordinada de API y Adapter en DEV para autorización del usuario.
+
 ### 2026-12-01 — Siete observaciones menores del PR #9
 
 **Objetivo y base.** Se corrigieron los siete puntos autorizados en `feature/dashboard-asesor` (PR #9 hacia `feature/e2e-infra-automation`). El checkout separado estaba limpio y se sincronizó por avance rápido a `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` antes del cambio. `git rev-parse HEAD` identifica el nuevo commit. El espacio de `requirements.txt` se preservó en el checkout original.
