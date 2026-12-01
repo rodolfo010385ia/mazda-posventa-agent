@@ -17,9 +17,10 @@ from api.config import Settings
 
 logger = logging.getLogger("api.email_service")
 
-MAZDA_SUPPORT_PHONE = "55 1234 5678"
-MAZDA_SUPPORT_WHATSAPP = "55 8765 4321"
-MAZDA_SUPPORT_EMAIL = "soportePostventa@mazda.com.mx"
+# Contacto de soporte FICTICIO del prototipo académico: teléfonos sin asignar y dominio reservado .invalid.
+MAZDA_SUPPORT_PHONE = "55 0000 0000"
+MAZDA_SUPPORT_WHATSAPP = "55 0000 0001"
+MAZDA_SUPPORT_EMAIL = "soporte.posventa@prototipo-mazda.invalid"
 MAZDA_SUPPORT_LINE = f"Teléfono {MAZDA_SUPPORT_PHONE} · WhatsApp {MAZDA_SUPPORT_WHATSAPP} · {MAZDA_SUPPORT_EMAIL}"
 
 

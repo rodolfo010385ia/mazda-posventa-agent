@@ -3,6 +3,26 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Contacto de soporte ficticio (rama `fix/contacto-ficticio`)
+
+**Objetivo autorizado.** Reemplazar el contacto con dominio real de Mazda por datos claramente ficticios. El usuario autorizó publicarlo en DEV.
+
+**Implementado.** `api/email_service.py` (constantes de las plantillas de correo), `frontend/chat.html` (pie legal), IA_agentTools (respuesta crítica, prompt, reglas de negocio y error del agente) y Adapter (error del orquestador y respuesta de canal). Nuevo contacto: `55 0000 0000 · WhatsApp 55 0000 0001 · soporte.posventa@prototipo-mazda.invalid`.
+
+**Probado localmente.** `python/test_contacto_ficticio.py` (4 pruebas: sin contacto anterior en archivos de cliente, constantes ficticias, mismo contacto en ambos workflows y el Adapter sigue rechazando `.invalid` como correo de cliente). `unittest discover -s python`: 171/171. `pytest tests/api`: 100 + la falla de entorno conocida. Node: 34/35 (falta `.env.qa.local`).
+
+**Publicación DEV.** Respaldos: imágenes `infra-api-dev:pre-contacto` e `infra-worker-dev:pre-contacto`; workflows en n8n DEV `/tmp/mazda-before-contacto-*.json` (ambos coincidían con `main`). `api-dev` y `worker-dev` reconstruidos (`--no-deps`, sin `--remove-orphans`); outbox con 8 filas `processed`. Orquestador (4 nodos) y Adapter (2 nodos) publicados con credenciales y `staticData` intactos.
+
+| Verificación viva DEV | Resultado |
+|---|---|
+| API y worker | `MAZDA_SUPPORT_LINE` con el contacto nuevo en ambos contenedores; API healthy. |
+| «Se me fueron los frenos en la carretera» (canal web) | `safety_alert=true`; la respuesta crítica muestra el contacto nuevo. |
+| `chat.html` servido en `:4175` | Pie con el contacto nuevo; 0 apariciones de `mazda.com.mx`. |
+
+**No ejecutado.** Envío real de correo con la plantilla nueva (cubierto por las constantes y pruebas existentes).
+
+**Reversa.** Etiquetar `infra-*-dev:pre-contacto` como `latest` y `docker compose ... up -d --no-build --no-deps api-dev worker-dev`; en n8n, `import:workflow` de `/tmp/mazda-before-contacto-*.json`, `publish:workflow` y reiniciar `n8n-dev`.
+
 ### 2026-12-01 — Agencias alternativas, búsqueda de horarios y respaldo retirado (rama `fix/agente-alternativas-iteraciones`)
 
 **Objetivo autorizado.** Cerrar los hallazgos del agente: no mencionaba agencias alternativas, agotaba iteraciones buscando fechas, nombraba mal el día de la semana y el respaldo inactivo daba 404. El usuario autorizó publicar en n8n DEV y retirar el respaldo.
