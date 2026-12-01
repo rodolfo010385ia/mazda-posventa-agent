@@ -3,6 +3,36 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-11-30 — Checkpoint solicitado y relevo al dashboard del asesor
+
+**Solicitud vigente:** el usuario pidió checkpoint, commit/push de los cambios de esta rama y una instrucción para que otro agente clone el repositorio y cree `feature/dashboard-asesor` desde el SHA exacto del checkpoint. No se inicia más trabajo E2E después de cerrar de forma segura la prueba que estaba en curso. Rama `feature/e2e-infra-automation`; base anterior `1b715547da5bababa46aeab8ef48e83e327a8f0d`; el SHA final se entrega tras commit/push. Relevo: `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`.
+
+**Implementado y desplegado solo DEV:** `api/routers/requests.py` permite replay del draft propio sin bloquearlo por su VIN, conservando validación de hash en RPC. Nuevo GET autenticado `/api/v1/requests/replay` devuelve estado mínimo con aislamiento por agencia y confirmación contrastada con appointments. Adapter agrega consulta/IF/formateador de replay antes del orquestador; la credencial interna existente se enlazó solo en n8n vivo y no se exporta a Git. El formateador conserva estados terminales verificados. No hay migración nueva.
+
+**Probado:** 103/103 `unittest` con `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`; 29/29 `pytest -q tests/api/test_slack_human_approval.py tests/api/test_slack_notifications.py tests/api/test_booking_outbox_worker.py -p no:cacheprovider`. Solo advertencias de deprecación conocidas. API/Adapter publicados DEV conservando credenciales/sesiones; respaldos privados `/tmp/mazda-before-replay-status-601b1d27a595.json` y `/tmp/mazda-before-replay-lookup-4b765d124f57.json`.
+
+| Verificación real DEV | Resultado observado |
+|---|---|
+| Confirmación repetida con clave original B18CFD19 | HTTP200, idempotent_replay=true, mismo ID y una cita |
+| Draft original / payload distinto / clave nueva y mismo VIN | 200 confirmed replay /409 DUPLICATE_CONFLICT /409 VIN_ACTIVE_BOOKING |
+| Update Telegram repetido | Ejecución #336: confirmed, sin Gemini/Draft/Hold; 1 hold, 2 eventos, 1 outbox, 1 cita |
+| Consulta informativa nueva | #337 tomó orquestador y no creó request; la rama normal sigue operativa |
+| Slack firma inválida y vencida | 401 SLACK_SIGNATURE_INVALID |
+| Slack workspace, miembro y canal ajenos | 403 con cada error específico; sin decisión nueva |
+| Asesor SYN064 sobre SYN043 | 403 DEALER_ISOLATION_VIOLATION |
+| Sin consentimiento o sin apellido | 422; cero solicitudes para la clave sintética de negativos |
+| Consulta crítica sintética | escalated_to_human, safety_alert=true, requires_human_approval=true, sin request/cita; orientación a atención humana |
+| Token vencido y liberación en fixture SQL | `docker exec -i supabase_db_mazda-posventa-agent psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/manual/preventive_expiry_fixture.sql`: token rechazado/job libera cupo/cero citas-outbox/ROLLBACK |
+| Recuperación real del worker | Continuación sintética ya autorizada B18CFD19: lease vencido simulado + timeout local → retry_pending/intento2; backoff real60s; API real con misma clave → processed/intento3, misma cita/conteo1 |
+
+**Aclaración de recuperación:** solo se intervino outbox `ceb50a2b-3ff1-4434-b95d-3e3193fb9d2d`, ligado a cita autorizada `4843e217-fa31-443c-9607-7b4859a0417e`; no se creó otra autorización ni cita. Se verificó ausencia de otras continuaciones activas, se pausó el worker DEV, se preservó snapshot privado, se venció el lease de esa fila y se inyectó timeout únicamente en la llamada local de prueba. Worker reanudado al terminar; cuatro servicios HTTP200 y worker running. El contador de esa fila ahora es3, por la prueba documentada, frente a1 en la corrida inicial. La primera fixture SQL usó channel=api y falló con restricción customers; conexión cerrada con rollback. Segunda con canal web pasó; el defecto de contrato api no se declara resuelto.
+
+**Límite del checkpoint:** base funcional comprobada para continuar el dashboard, no aprobación final del E2E integral. Faltan revisión final de matriz, despacho prioritario real de críticos, verificación del scheduling de expiración/enlace vencido HTTP y recuperación/fallback de proveedores según alcance. TEST/PROD no promovidos. PR #8 sigue en borrador; main sin cambios.
+
+**Estado de archivos:** código/pruebas/workflow/documentos de este incremento se incluyen; `requirements.txt` mantiene un espacio preexistente al final y queda fuera, como se acordó. Archivos privados no versionados. Memoria consolidada a menos de100 líneas; registros históricos siguientes se conservan como bitácora y no sustituyen este checkpoint.
+
+**Dashboard siguiente:** otro checkout y `feature/dashboard-asesor` desde el SHA entregado, por instrucción expresa del usuario. Reutilizar panel/login/aislamiento/decisiones actuales; mostrar contacto del cliente y filtro Modalidad solicitado. Usar datos reales sintéticos autorizados para indicadores, sin cambiar reglas de confirmación. Detalle y comandos en el relevo; no levantar una segunda copia del stack compartido ni promover ambientes.
+
 ### 2026-11-30 — Apellido obligatorio confirmado y cita preventiva Telegram validada
 
 - **Rechazo humano real comprobado 2026-11-30 (HEAD `c797868`):** REQ-DRF-66125C0C pasó pending_approval→rejected, evento `ee72b4a1-45e4-4796-9b96-97a8ac8a47c2`, asesor SYN-064 y motivo obligatorio verificados. Hold `365639a1-08d6-4380-9f7c-3cd31d5800de` released; slot `ea9ba232-abbe-43c3-a4d2-0f42a87245ab` capacity 1/reserved 0/held 0. Cero outbox y citas. Prueba negativa de negocio aprobada en DEV; restantes matriz/replay/seguridad y revisión final pendientes. No promover TEST/PROD.

@@ -244,7 +244,7 @@
         "url": "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.orchestrator_payload) }}",
+        "jsonBody": "={{ JSON.stringify($('Normalizar Contrato Multicanal').first().json.orchestrator_payload) }}",
         "options": {
           "timeout": 45000
         }
@@ -407,7 +407,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const normItem = $('Normalizar Contrato Multicanal').first().json;\nconst norm = normItem.normalized;\nconst evalData = $('Evaluar Persistencia').first().json;\nconst orch = evalData.orch || {};\nconst current = $input.first().json || {};\nlet draftRes = null;\ntry {\n  const draftAll = $('Llamar FastAPI Draft V2.7').all();\n  if (Array.isArray(draftAll) && draftAll.length > 0) draftRes = draftAll[0].json;\n} catch { draftRes = null; }\nif (!draftRes) {\n  try {\n    const slotIfAll = $('If Tiene Slot Para Hold').all();\n    if (Array.isArray(slotIfAll) && slotIfAll.length > 0 && slotIfAll[0].json && slotIfAll[0].json.request_number) {\n      draftRes = slotIfAll[0].json;\n    }\n  } catch { /* sin nodo previo */ }\n}\n\nconst reqId = normItem.existing_request_id || (draftRes && draftRes.request_id) || current.request_id || null;\nconst reqNum = normItem.existing_request_number || (draftRes && draftRes.request_number) || current.request_number || (reqId ? ('REQ-DRF-' + String(reqId).slice(0, 8).toUpperCase()) : null);\nconst existingHold = normItem.existing_hold && normItem.existing_hold.hold_token ? normItem.existing_hold : null;\nconst hasNewHold = Boolean(current.hold_id && current.hold_token && !current.error);\nconst hasHold = Boolean(hasNewHold || (normItem.existing_request_id && existingHold));\nconst effectiveHoldId = hasNewHold ? current.hold_id : (existingHold ? existingHold.hold_id : null);\nconst effectiveHoldToken = hasNewHold ? current.hold_token : (existingHold ? existingHold.hold_token : null);\nconst effectiveExpiresAt = hasNewHold ? current.expires_at : (existingHold ? existingHold.expires_at : null);\n\nif (norm.channel === 'telegram' && norm.tg_session_key && draftRes && draftRes.request_id) {\n  const staticData = $getWorkflowStaticData('global');\n  if (staticData.telegramSessions && staticData.telegramSessions[norm.tg_session_key]) {\n    staticData.telegramSessions[norm.tg_session_key].request_id = draftRes.request_id;\n    staticData.telegramSessions[norm.tg_session_key].request_number = reqNum || null;\n  }\n} else if (norm.channel === 'web' && norm.session_id && norm.session_id !== 'web_sess_default' && reqId) {\n  const staticData = $getWorkflowStaticData('global');\n  if (staticData.webSessions && staticData.webSessions[norm.session_id]) {\n    staticData.webSessions[norm.session_id].request_id = reqId;\n    staticData.webSessions[norm.session_id].request_number = reqNum || null;\n    staticData.webSessions[norm.session_id].request_dealer_code = evalData.effective_dealer_code || null;\n    staticData.webSessions[norm.session_id].request_service_category = evalData.is_preventive_flow ? 'preventive' : 'corrective';\n    if (effectiveHoldId && effectiveHoldToken) {\n      staticData.webSessions[norm.session_id].existing_hold = {\n        hold_id: effectiveHoldId,\n        hold_token: effectiveHoldToken,\n        request_id: reqId,\n        slot_id: evalData.effective_slot_id || null,\n        expires_at: effectiveExpiresAt,\n      };\n    }\n  }\n}\n\nconst idemReplay = Boolean((draftRes && draftRes.idempotent_replay) || current.idempotent_replay);\n\nlet messageEs = String(orch.message_es || 'Solicitud procesada.');\nlet internalStatus = String(orch.internal_status || 'draft');\nlet visibleStatus = String(orch.visible_status_es || 'En captura');\nlet requiresApproval = Boolean(orch.requires_human_approval);\n\nconst hasInformationalAnswer = Boolean(\n  orch.intent === 'appointment_availability' ||\n  orch.outcome === 'out_of_scope_blocked' ||\n  orch.outcome === 'security_blocked' ||\n  orch.safety_alert === true ||\n  ((orch.source === 'gemini_llm' || orch.source === 'ia_agent_tools') && orch.message_es)\n);\n\nconst isPreventiveFlow = Boolean(evalData.is_preventive_flow);\nconst extCustEmail = (evalData.extracted_context && evalData.extracted_context.customer && evalData.extracted_context.customer.email) || '';\nconst emailSuffix = extCustEmail ? (' a ' + extCustEmail) : '';\nconst emailStat = current.email_delivery_status || null;\nconst falseConfirmRe = /(qued[oó]\\s+(apartad[oa]|reservad[oa]|confirmad[oa])|hemos\\s+enviado\\s+un\\s+correo|te\\s+enviamos\\s+un\\s+correo|te\\s+enviaremos\\s+un\\s+correo|reservamos\\s+(temporalmente\\s+)?tu\\s+(espacio|horario))/i;\n\nif (!hasHold && !hasNewHold && falseConfirmRe.test(messageEs)) {\n  const missingList = Array.isArray(evalData.missing_fields_es) && evalData.missing_fields_es.length > 0\n    ? evalData.missing_fields_es\n    : ['el VIN real de 17 caracteres de tu vehículo', 'elegir la fecha y hora exacta de tu cita'];\n  messageEs = 'Ya registré los datos que me compartiste, pero aún no hemos apartado el horario ni enviado correo porque jamás suponemos ni inventamos datos faltantes. Para generar tu cita, por favor indícame: ' + missingList.join(', ') + '.';\n}\n\nif (normItem.existing_request_id && (reqNum || reqId)) {\n  internalStatus = (orch.safety_alert || orch.intent === 'corrective_triage') ? 'pending_parts_verification' : (hasHold ? (isPreventiveFlow ? 'pending_customer_confirmation' : 'pending_approval') : 'draft');\n  visibleStatus = orch.safety_alert ? 'Escalamiento prioritario registrado' : (hasHold ? (isPreventiveFlow ? 'Pendiente de confirmación por correo (1 hora)' : 'Horario apartado en espera de confirmación de asesor') : 'Borrador registrado');\n  requiresApproval = !isPreventiveFlow;\n  if (!hasNewHold && falseConfirmRe.test(messageEs)) {\n    messageEs = 'Tu solicitud actual sigue asociada al folio ' + reqNum + ' (en este mensaje no se generó un nuevo apartado ni se envió un correo adicional). Si deseas iniciar una solicitud nueva con tus datos corregidos, presiona «Nueva consulta» arriba a la derecha o contáctanos en Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.';\n  } else if (!hasInformationalAnswer) {\n    messageEs = hasHold\n      ? (isPreventiveFlow\n        ? 'Tu solicitud preventiva con folio ' + reqNum + ' está reservada temporalmente. Recuerda confirmarla desde el enlace de tu correo electrónico dentro del plazo máximo de 1 hora o se liberará el horario.'\n        : 'Tu solicitud con folio ' + reqNum + ' tiene su horario apartado en espera de evaluación y confirmación por un asesor Mazda.')\n      : 'Tu solicitud con folio ' + reqNum + ' fue actualizada. Elige un horario disponible para reservar tu espacio.';\n  }\n} else if (evalData.should_persist === true && (reqNum || reqId) && !current.error) {\n  internalStatus = (orch.safety_alert || orch.intent === 'corrective_triage') ? 'pending_parts_verification' : (hasHold ? (isPreventiveFlow ? 'pending_customer_confirmation' : 'pending_approval') : 'draft');\n  visibleStatus = orch.safety_alert ? 'Escalamiento prioritario registrado' : (hasHold ? (isPreventiveFlow ? 'Pendiente de confirmación por correo (1 hora)' : 'Horario apartado en espera de confirmación de asesor') : 'Borrador registrado');\n  requiresApproval = !isPreventiveFlow;\n  if (hasNewHold) {\n    const slotTxt = evalData.effective_slot_label ? (' (' + evalData.effective_slot_label + ')') : '';\n    const emailWarnFailed = (emailStat === 'failed' || emailStat === 'skipped');\n    if (isPreventiveFlow) {\n      messageEs = emailWarnFailed\n        ? 'Reservamos temporalmente tu horario' + slotTxt + ' con folio ' + reqNum + ' (solo dispones de 1 hora para confirmarla), pero el envío automático del correo presentó un inconveniente (' + emailStat + '). Por favor comunícate con Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.'\n        : '¡Listo! Reservamos temporalmente tu horario' + slotTxt + ' con folio ' + reqNum + '. Te enviamos un correo' + emailSuffix + ' (revisa tu Bandeja de entrada y también Spam / Correo no deseado) con el detalle de tu cita y un enlace de confirmación: solo dispones de 1 hora para confirmarla o el espacio se liberará y deberás generar una nueva cita.';\n    } else {\n      messageEs = emailWarnFailed\n        ? 'Tu horario' + slotTxt + ' quedó apartado con folio ' + reqNum + ' en espera de evaluación y confirmación por un asesor de Servicio Mazda, pero el envío del correo de acuse presentó un inconveniente (' + emailStat + '). Para seguimiento comunícate a Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.'\n        : '¡Listo! Tu horario' + slotTxt + ' quedó apartado con folio ' + reqNum + ' en espera de evaluación y confirmación por un asesor de Servicio Mazda. Te enviamos un correo' + emailSuffix + ' (revisa Bandeja de entrada o Spam / Correo no deseado) con el comprobante de recepción de tu solicitud.';\n    }\n  } else if (!hasInformationalAnswer) {\n    messageEs = isPreventiveFlow\n      ? 'Registramos tu solicitud con folio ' + reqNum + '. Te enviaremos el correo de confirmación en cuanto apartes tu horario (tendrás 1 hora para confirmar).'\n      : 'Registramos tu solicitud con folio ' + reqNum + '. Selecciona un horario disponible y espera confirmación de un asesor.';\n  } else {\n    messageEs = messageEs + '\\n\\n(Folio registrado: ' + reqNum + ')';\n  }\n} else if (evalData.should_persist === true && current.error) {\n  const rawErrMsg = String((current.error && current.error.message) || '');\n  let cleanErrDetail = '';\n  const subM = rawErrMsg.match(/^\\d{3}\\s*-\\s*(.+)$/s);\n  if (subM) {\n    try {\n      const p1 = JSON.parse(subM[1].trim());\n      const p2 = typeof p1 === 'string' ? JSON.parse(p1) : p1;\n      if (p2 && typeof p2 === 'object') cleanErrDetail = String(p2.message_es || p2.message || '');\n    } catch {}\n  }\n  messageEs = reqNum\n    ? 'Registramos tu solicitud con folio ' + reqNum + ', pero no fue posible apartar ese horario' + (cleanErrDetail ? (': ' + cleanErrDetail) : '. Por favor indícame otro horario disponible para reservarlo.')\n    : 'No pudimos completar el registro en este momento' + (cleanErrDetail ? (': ' + cleanErrDetail) : '. Por favor verifica tus datos o intenta con otro horario.');\n}\n\nreturn [{\n  json: {\n    http_status: 200,\n    body: {\n      ok: true,\n      channel: norm.channel,\n      session_id: norm.session_id,\n      chat_id: norm.chat_id,\n      message_id: norm.message_id,\n      correlation_id: norm.correlation_id,\n      idempotency_key: norm.idempotency_key,\n      outcome: orch.outcome || 'ok',\n      intent: orch.intent || 'ambiguous',\n      internal_status: internalStatus,\n      visible_status_es: visibleStatus,\n      requires_human_approval: requiresApproval,\n      safety_alert: Boolean(orch.safety_alert),\n      request_id: reqId,\n      request_number: reqNum,\n      hold_id: effectiveHoldId,\n      hold_token: effectiveHoldToken,\n      expires_at: effectiveExpiresAt,\n      appointment_confirmed: false,\n      idempotent_replay: idemReplay,\n      confirmation_window_minutes: (hasHold && isPreventiveFlow) ? (evalData.effective_ttl_minutes || 60) : null,\n      email_delivery_status: current.email_delivery_status || null,\n      extracted_context: evalData.extracted_context || null,\n      message_es: messageEs,\n    },\n  },\n}];"
+        "jsCode": "const normItem = $('Normalizar Contrato Multicanal').first().json;\nconst norm = normItem.normalized;\nconst evalData = $('Evaluar Persistencia').first().json;\nconst orch = evalData.orch || {};\nconst current = $input.first().json || {};\nlet draftRes = null;\ntry {\n  const draftAll = $('Llamar FastAPI Draft V2.7').all();\n  if (Array.isArray(draftAll) && draftAll.length > 0) draftRes = draftAll[0].json;\n} catch { draftRes = null; }\nif (!draftRes) {\n  try {\n    const slotIfAll = $('If Tiene Slot Para Hold').all();\n    if (Array.isArray(slotIfAll) && slotIfAll.length > 0 && slotIfAll[0].json && slotIfAll[0].json.request_number) {\n      draftRes = slotIfAll[0].json;\n    }\n  } catch { /* sin nodo previo */ }\n}\n\nconst reqId = normItem.existing_request_id || (draftRes && draftRes.request_id) || current.request_id || null;\nconst reqNum = normItem.existing_request_number || (draftRes && draftRes.request_number) || current.request_number || (reqId ? ('REQ-DRF-' + String(reqId).slice(0, 8).toUpperCase()) : null);\nconst existingHold = normItem.existing_hold && normItem.existing_hold.hold_token ? normItem.existing_hold : null;\nconst hasNewHold = Boolean(current.hold_id && current.hold_token && !current.error);\nconst hasHold = Boolean(hasNewHold || (normItem.existing_request_id && existingHold));\nconst effectiveHoldId = hasNewHold ? current.hold_id : (existingHold ? existingHold.hold_id : null);\nconst effectiveHoldToken = hasNewHold ? current.hold_token : (existingHold ? existingHold.hold_token : null);\nconst effectiveExpiresAt = hasNewHold ? current.expires_at : (existingHold ? existingHold.expires_at : null);\n\nif (norm.channel === 'telegram' && norm.tg_session_key && draftRes && draftRes.request_id) {\n  const staticData = $getWorkflowStaticData('global');\n  if (staticData.telegramSessions && staticData.telegramSessions[norm.tg_session_key]) {\n    staticData.telegramSessions[norm.tg_session_key].request_id = draftRes.request_id;\n    staticData.telegramSessions[norm.tg_session_key].request_number = reqNum || null;\n  }\n} else if (norm.channel === 'web' && norm.session_id && norm.session_id !== 'web_sess_default' && reqId) {\n  const staticData = $getWorkflowStaticData('global');\n  if (staticData.webSessions && staticData.webSessions[norm.session_id]) {\n    staticData.webSessions[norm.session_id].request_id = reqId;\n    staticData.webSessions[norm.session_id].request_number = reqNum || null;\n    staticData.webSessions[norm.session_id].request_dealer_code = evalData.effective_dealer_code || null;\n    staticData.webSessions[norm.session_id].request_service_category = evalData.is_preventive_flow ? 'preventive' : 'corrective';\n    if (effectiveHoldId && effectiveHoldToken) {\n      staticData.webSessions[norm.session_id].existing_hold = {\n        hold_id: effectiveHoldId,\n        hold_token: effectiveHoldToken,\n        request_id: reqId,\n        slot_id: evalData.effective_slot_id || null,\n        expires_at: effectiveExpiresAt,\n      };\n    }\n  }\n}\n\nconst idemReplay = Boolean((draftRes && draftRes.idempotent_replay) || current.idempotent_replay);\n\nlet messageEs = String(orch.message_es || 'Solicitud procesada.');\nlet internalStatus = String(orch.internal_status || 'draft');\nlet visibleStatus = String(orch.visible_status_es || 'En captura');\nlet requiresApproval = Boolean(orch.requires_human_approval);\n\nconst hasInformationalAnswer = Boolean(\n  orch.intent === 'appointment_availability' ||\n  orch.outcome === 'out_of_scope_blocked' ||\n  orch.outcome === 'security_blocked' ||\n  orch.safety_alert === true ||\n  ((orch.source === 'gemini_llm' || orch.source === 'ia_agent_tools') && orch.message_es)\n);\n\nconst isPreventiveFlow = Boolean(evalData.is_preventive_flow);\nconst extCustEmail = (evalData.extracted_context && evalData.extracted_context.customer && evalData.extracted_context.customer.email) || '';\nconst emailSuffix = extCustEmail ? (' a ' + extCustEmail) : '';\nconst emailStat = current.email_delivery_status || null;\nconst falseConfirmRe = /(qued[oó]\\s+(apartad[oa]|reservad[oa]|confirmad[oa])|hemos\\s+enviado\\s+un\\s+correo|te\\s+enviamos\\s+un\\s+correo|te\\s+enviaremos\\s+un\\s+correo|reservamos\\s+(temporalmente\\s+)?tu\\s+(espacio|horario))/i;\n\nif (!hasHold && !hasNewHold && falseConfirmRe.test(messageEs)) {\n  const missingList = Array.isArray(evalData.missing_fields_es) && evalData.missing_fields_es.length > 0\n    ? evalData.missing_fields_es\n    : ['el VIN real de 17 caracteres de tu vehículo', 'elegir la fecha y hora exacta de tu cita'];\n  messageEs = 'Ya registré los datos que me compartiste, pero aún no hemos apartado el horario ni enviado correo porque jamás suponemos ni inventamos datos faltantes. Para generar tu cita, por favor indícame: ' + missingList.join(', ') + '.';\n}\n\nif (normItem.existing_request_id && (reqNum || reqId)) {\n  internalStatus = (orch.safety_alert || orch.intent === 'corrective_triage') ? 'pending_parts_verification' : (hasHold ? (isPreventiveFlow ? 'pending_customer_confirmation' : 'pending_approval') : 'draft');\n  visibleStatus = orch.safety_alert ? 'Escalamiento prioritario registrado' : (hasHold ? (isPreventiveFlow ? 'Pendiente de confirmación por correo (1 hora)' : 'Horario apartado en espera de confirmación de asesor') : 'Borrador registrado');\n  requiresApproval = !isPreventiveFlow;\n  if (!hasNewHold && falseConfirmRe.test(messageEs)) {\n    messageEs = 'Tu solicitud actual sigue asociada al folio ' + reqNum + ' (en este mensaje no se generó un nuevo apartado ni se envió un correo adicional). Si deseas iniciar una solicitud nueva con tus datos corregidos, presiona «Nueva consulta» arriba a la derecha o contáctanos en Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.';\n  } else if (!hasInformationalAnswer) {\n    messageEs = hasHold\n      ? (isPreventiveFlow\n        ? 'Tu solicitud preventiva con folio ' + reqNum + ' está reservada temporalmente. Recuerda confirmarla desde el enlace de tu correo electrónico dentro del plazo máximo de 1 hora o se liberará el horario.'\n        : 'Tu solicitud con folio ' + reqNum + ' tiene su horario apartado en espera de evaluación y confirmación por un asesor Mazda.')\n      : 'Tu solicitud con folio ' + reqNum + ' fue actualizada. Elige un horario disponible para reservar tu espacio.';\n  }\n} else if (evalData.should_persist === true && (reqNum || reqId) && !current.error) {\n  internalStatus = (orch.safety_alert || orch.intent === 'corrective_triage') ? 'pending_parts_verification' : (hasHold ? (isPreventiveFlow ? 'pending_customer_confirmation' : 'pending_approval') : 'draft');\n  visibleStatus = orch.safety_alert ? 'Escalamiento prioritario registrado' : (hasHold ? (isPreventiveFlow ? 'Pendiente de confirmación por correo (1 hora)' : 'Horario apartado en espera de confirmación de asesor') : 'Borrador registrado');\n  requiresApproval = !isPreventiveFlow;\n  if (hasNewHold) {\n    const slotTxt = evalData.effective_slot_label ? (' (' + evalData.effective_slot_label + ')') : '';\n    const emailWarnFailed = (emailStat === 'failed' || emailStat === 'skipped');\n    if (isPreventiveFlow) {\n      messageEs = emailWarnFailed\n        ? 'Reservamos temporalmente tu horario' + slotTxt + ' con folio ' + reqNum + ' (solo dispones de 1 hora para confirmarla), pero el envío automático del correo presentó un inconveniente (' + emailStat + '). Por favor comunícate con Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.'\n        : '¡Listo! Reservamos temporalmente tu horario' + slotTxt + ' con folio ' + reqNum + '. Te enviamos un correo' + emailSuffix + ' (revisa tu Bandeja de entrada y también Spam / Correo no deseado) con el detalle de tu cita y un enlace de confirmación: solo dispones de 1 hora para confirmarla o el espacio se liberará y deberás generar una nueva cita.';\n    } else {\n      messageEs = emailWarnFailed\n        ? 'Tu horario' + slotTxt + ' quedó apartado con folio ' + reqNum + ' en espera de evaluación y confirmación por un asesor de Servicio Mazda, pero el envío del correo de acuse presentó un inconveniente (' + emailStat + '). Para seguimiento comunícate a Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.'\n        : '¡Listo! Tu horario' + slotTxt + ' quedó apartado con folio ' + reqNum + ' en espera de evaluación y confirmación por un asesor de Servicio Mazda. Te enviamos un correo' + emailSuffix + ' (revisa Bandeja de entrada o Spam / Correo no deseado) con el comprobante de recepción de tu solicitud.';\n    }\n  } else if (!hasInformationalAnswer) {\n    messageEs = isPreventiveFlow\n      ? 'Registramos tu solicitud con folio ' + reqNum + '. Te enviaremos el correo de confirmación en cuanto apartes tu horario (tendrás 1 hora para confirmar).'\n      : 'Registramos tu solicitud con folio ' + reqNum + '. Selecciona un horario disponible y espera confirmación de un asesor.';\n  } else {\n    messageEs = messageEs + '\\n\\n(Folio registrado: ' + reqNum + ')';\n  }\n} else if (evalData.should_persist === true && current.error) {\n  const rawErrMsg = String((current.error && current.error.message) || '');\n  let cleanErrDetail = '';\n  const subM = rawErrMsg.match(/^\\d{3}\\s*-\\s*(.+)$/s);\n  if (subM) {\n    try {\n      const p1 = JSON.parse(subM[1].trim());\n      const p2 = typeof p1 === 'string' ? JSON.parse(p1) : p1;\n      if (p2 && typeof p2 === 'object') cleanErrDetail = String(p2.message_es || p2.message || '');\n    } catch {}\n  }\n  messageEs = reqNum\n    ? 'Registramos tu solicitud con folio ' + reqNum + ', pero no fue posible apartar ese horario' + (cleanErrDetail ? (': ' + cleanErrDetail) : '. Por favor indícame otro horario disponible para reservarlo.')\n    : 'No pudimos completar el registro en este momento' + (cleanErrDetail ? (': ' + cleanErrDetail) : '. Por favor verifica tus datos o intenta con otro horario.');\n}\n\n\n// Una respuesta idempotente de backend conserva el estado ya persistido.\nconst replayStatus = idemReplay && draftRes ? String(draftRes.status || '') : '';\nconst replayFinal = ['confirmed', 'rejected', 'cancelled', 'expired', 'completed'].includes(replayStatus);\nif (replayFinal) {\n  internalStatus = replayStatus;\n  const labels = { confirmed: 'Cita confirmada', rejected: 'Solicitud rechazada', cancelled: 'Solicitud cancelada', expired: 'Solicitud vencida', completed: 'Servicio completado' };\n  visibleStatus = labels[replayStatus];\n  requiresApproval = false;\n  messageEs = 'Tu solicitud con folio ' + reqNum + ' ya fue procesada: ' + visibleStatus + '. Este mensaje repetido no creó otro apartado ni envió otro correo.';\n}\n\nreturn [{\n  json: {\n    http_status: 200,\n    body: {\n      ok: true,\n      channel: norm.channel,\n      session_id: norm.session_id,\n      chat_id: norm.chat_id,\n      message_id: norm.message_id,\n      correlation_id: norm.correlation_id,\n      idempotency_key: norm.idempotency_key,\n      outcome: replayFinal ? replayStatus : (orch.outcome || 'ok'),\n      intent: orch.intent || 'ambiguous',\n      internal_status: internalStatus,\n      visible_status_es: visibleStatus,\n      requires_human_approval: requiresApproval,\n      safety_alert: Boolean(orch.safety_alert),\n      request_id: reqId,\n      request_number: reqNum,\n      hold_id: effectiveHoldId,\n      hold_token: effectiveHoldToken,\n      expires_at: effectiveExpiresAt,\n      appointment_confirmed: replayFinal && replayStatus === 'confirmed',\n      idempotent_replay: idemReplay,\n      confirmation_window_minutes: (hasHold && isPreventiveFlow) ? (evalData.effective_ttl_minutes || 60) : null,\n      email_delivery_status: current.email_delivery_status || null,\n      extracted_context: evalData.extracted_context || null,\n      message_es: messageEs,\n    },\n  },\n}];"
       }
     },
     {
@@ -484,6 +484,82 @@
         "options": {
           "responseCode": "={{ $json.http_status || 200 }}"
         }
+      }
+    },
+    {
+      "id": "3fe26904-0fe9-4429-b30b-459494bd9bf7",
+      "name": "Consultar Replay Persistido",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8000/api/v1/requests/replay",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "idempotency_key",
+              "value": "={{ $('Normalizar Contrato Multicanal').first().json.normalized.idempotency_key }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000
+        }
+      }
+    },
+    {
+      "id": "23311378-482f-45da-a1dc-4ffcd703fe33",
+      "name": "If Replay Encontrado",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        900
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-replay",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "36f713bb-969b-4ee7-a6a8-2fcca2d11965",
+      "name": "Formatear Replay Persistido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        780
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const saved = $input.first().json;\nconst norm = $('Normalizar Contrato Multicanal').first().json.normalized;\nconst labels = { confirmed: 'Cita confirmada', rejected: 'Solicitud rechazada', cancelled: 'Solicitud cancelada', expired: 'Solicitud vencida', completed: 'Servicio completado', pending_parts_verification: 'Pendiente de verificar refacciones', pending_approval: 'Pendiente de aprobación', draft: 'Solicitud en captura' };\nconst label = labels[saved.status] || 'Solicitud registrada';\nreturn [{json:{http_status:200,body:{ok:true,channel:norm.channel,session_id:norm.session_id,chat_id:norm.chat_id,message_id:norm.message_id,correlation_id:norm.correlation_id,idempotency_key:norm.idempotency_key,request_id:saved.request_id,request_number:saved.request_number,internal_status:saved.status,visible_status_es:label,outcome:saved.status,appointment_confirmed:saved.appointment_confirmed===true,idempotent_replay:true,requires_human_approval:['pending_parts_verification','pending_approval'].includes(saved.status),safety_alert:false,message_es:'Tu mensaje ya fue procesado con folio '+saved.request_number+'. Estado actual: '+label+'. No se creó otro apartado ni se envió otro correo.'}}}];\n"
       }
     }
   ],
@@ -593,7 +669,7 @@
         ],
         [
           {
-            "node": "Llamar Orquestador Central",
+            "node": "Consultar Replay Persistido",
             "type": "main",
             "index": 0
           }
@@ -786,6 +862,46 @@
         [
           {
             "node": "Responder Canal Origen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Replay Persistido": {
+      "main": [
+        [
+          {
+            "node": "If Replay Encontrado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Replay Encontrado": {
+      "main": [
+        [
+          {
+            "node": "Formatear Replay Persistido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Llamar Orquestador Central",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Replay Persistido": {
+      "main": [
+        [
+          {
+            "node": "If Origen Telegram Bot",
             "type": "main",
             "index": 0
           }

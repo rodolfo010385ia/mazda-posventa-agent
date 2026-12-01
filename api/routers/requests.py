@@ -6,7 +6,7 @@ import re
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
 from api.routers.branches import resolve_branch
@@ -17,6 +17,29 @@ router = APIRouter(prefix="/requests", tags=["Solicitudes"])
 
 _VIN_PATTERN = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
 _VIN_ALNUM_PATTERN = re.compile(r"^[A-Z0-9]{17}$")
+
+
+@router.get("/replay", summary="Consultar estado de una solicitud por su clave idempotente")
+async def lookup_request_replay(
+    idempotency_key: str = Query(..., min_length=4, max_length=128),
+    actor: ActorContext = Depends(require_authenticated_actor),
+    gateway: SupabaseGateway = Depends(get_gateway),
+) -> dict[str, Any]:
+    rows = await gateway.rest_get("service_requests", params={
+        "select": "id,request_number,dealer_id,status", "idempotency_key": f"eq.{idempotency_key.strip()}", "limit": "1",
+    })
+    if not rows:
+        return {"found": False}
+    row = rows[0]
+    enforce_dealer_isolation(actor, UUID(str(row["dealer_id"])))
+    confirmed = False
+    if row["status"] == "confirmed":
+        appointments = await gateway.rest_get("appointments", params={
+            "select": "id", "request_id": f"eq.{row['id']}", "status": "eq.confirmed", "limit": "1",
+        })
+        confirmed = bool(appointments)
+    return {"found": True, "request_id": row["id"], "request_number": row["request_number"],
+            "status": row["status"], "appointment_confirmed": confirmed}
 
 
 def _normalize_and_validate_vin(raw_vin: str) -> str:
@@ -107,9 +130,15 @@ async def create_draft_request(
     raw_vin = (body.vehicle.vin or body.vehicle.vin_demo or "").strip()
     if raw_vin:
         vin_norm = _normalize_and_validate_vin(raw_vin)
+        # El mismo borrador debe poder llegar a la validación de hash de la RPC.
+        # Solo excluimos su propio folio; otra clave conserva el bloqueo por VIN.
+        existing = await gateway.rest_get("service_requests", params={
+            "select": "id", "idempotency_key": f"eq.{body.idempotency_key.strip()}",
+            "dealer_id": f"eq.{branch['id']}", "limit": "1",
+        })
         vin_check = await gateway.rpc(
             "check_active_booking_by_vin",
-            payload={"p_vin": vin_norm, "p_exclude_request_id": None},
+            payload={"p_vin": vin_norm, "p_exclude_request_id": existing[0]["id"] if existing else None},
         )
         if isinstance(vin_check, dict) and vin_check.get("has_active_booking"):
             req_num = vin_check.get("request_number") or "activa"

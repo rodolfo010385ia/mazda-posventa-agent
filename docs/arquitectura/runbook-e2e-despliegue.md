@@ -8,6 +8,8 @@
 
 ## Plan vigente para cerrar el E2E integral en DEV (2026-11-30)
 
+**Checkpoint solicitado por usuario.** Se congela la base DEV para relevo al dashboard; consultar primero `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md` y el inicio de PROJECT_STATUS. El commit que incorpora ese documento es la base exacta entregada para `feature/dashboard-asesor`. No equivale a aprobación final del E2E ni autoriza promoción.
+
 ### Configuración unificada por ambiente
 
 **Callback Slack DEV habilitado (2026-11-30, autorización expresa).** Request URL: `https://rodolfo010385ia.taila7fe53.ts.net/api/v1/slack/interactions`. Se agregó con `tailscale funnel --bg --https=443 --set-path=/api/v1/slack/interactions http://127.0.0.1:8000/api/v1/slack/interactions`; preserva raíz DEV y TEST8443. Prueba pública sin firma→401 y firma válida con payload vacío→400, sin decisiones. Reversa exclusiva: `tailscale funnel --https=443 --set-path=/api/v1/slack/interactions off`; no usar reset ni apagar el puerto completo. Interactivity pendiente de guardar en Slack; aviso real y E2E correctivo siguen pendientes.
@@ -52,6 +54,11 @@ Estado base en `feature/e2e-infra-automation`, HEAD `b203c36`. Supabase local ti
 
 | Escenario | Evidencia | Resultado |
 |---|---|---|
+| Replay Telegram determinista | #336 sobre update original de B18CFD19 | confirmed, sin Gemini/Draft/Hold; conserva 1 hold/2 eventos/1 outbox/1 cita. Consulta nueva #337 mantiene orquestador sin persistir. |
+| Seguridad viva DEV | Firmas Slack inválida/vencida, workspace/miembro/canal ajenos, asesor SYN064 sobre SYN043, consentimiento/apellido ausentes | 401/403/422 según caso, cero nuevas solicitudes negativas. Draft original200; payload distinto409; clave nueva con VIN reservado409. |
+| Expiración aislada | supabase/tests/manual/preventive_expiry_fixture.sql con psql ON_ERROR_STOP | Token vencido rechazado, job libera cupo, cero citas/outbox, ROLLBACK. No acredita scheduling ni enlace HTTP vencido. |
+| Recuperación acotada real de B18CFD19 | Outbox ceb50a2b-3ff1-4434-b95d-3e3193fb9d2d: lease vencido simulado y timeout local | retry_pending/intento2; backoff real60s; API real con misma clave → processed/intento3, misma cita/conteo1. Worker DEV reanudado, otras continuaciones activas0 al comenzar. |
+| Crítico Web al checkpoint | Consulta sintética de humo/olor a gasolina | escalated_to_human, safety_alert=true, requiere humano, sin request/cita. Orientación humana comprobada; despacho prioritario real pendiente. |
 | Rechazo humano real en Slack DEV | REQ-DRF-66125C0C, evento ee72b4a1-45e4-4796-9b96-97a8ac8a47c2 con asesor autorizado y motivo obligatorio | rejected, hold released, capacidad 1/reservados 0/apartados 0; cero outbox y citas. Rechazo comprobado por lectura tras acción humana. |
 | Telegram correctivo tras corrección de datos | Adapter #328, Gemini/herramienta #329; REQ-DRF-B18CFD19, autorización humana 632f7027-794d-417a-8a30-c899e972247e y outbox processed intento 1 | Una cita 4843e217-fa31-443c-9607-7b4859a0417e, CONF-SYN064-625A1D28. Cliente aportó correo final recibido con identidad sintética, modelo 2021, VIN y horario correctos. Caso positivo comprobado; rechazo y matriz negativa pendientes. |
 | Correctivo Telegram con Gemini, Slack y correo recibido | Adapter #326, IA_agentTools #327; REQ-DRF-06DDEA35; autorización humana; outbox processed en un intento; captura del correo recibido | Una cita CONF-SYN064-9925C2E6. Transporte y HITL comprobados, pero nombre/año no coinciden con lo declarado: normalizador corregido y 98/98 pruebas locales, pendiente repetir integridad de datos en corrida real. Registro anterior conservado como evidencia del defecto. |

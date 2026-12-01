@@ -86,10 +86,12 @@
 **Estado:** aprobación y rechazo humanos reales comprobados en DEV; confirmación posterior con cita única/correo y liberación de hold al rechazar verificadas. La matriz transversal restante mantiene abierto el E2E integral; TEST/PROD pendientes de promoción autorizada.
 
 ### Fase 6 — Pruebas, mejora y evidencias
+
+Checkpoint 2026-11-30: 103/103 unittest y 29/29 pytest focalizadas; expiración SQL reversible y negativos vivos documentados. E2E integral sigue abierto por pendientes explícitos del relevo. Nuevo objetivo autorizado: dashboard del asesor en `feature/dashboard-asesor` desde el SHA del checkpoint de `feature/e2e-infra-automation`, con contacto del cliente y filtro Modalidad; ver `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`.
 - [ ] Conservar versión V1.
 - [ ] Ejecutar casos normal, ambiguo, fuera de alcance, prompt injection, error API y entrada malformada.
 - [ ] Aplicar mejoras controladas para V2.
-- [ ] Probar recuperación y evitar duplicados por reintentos.
+- [x] Probar recuperación y evitar duplicados por reintentos en DEV: replay de update Telegram sin Gemini/escrituras y recuperación de lease/timeout con misma clave y cita única (checkpoint 2026-11-30).
 - [ ] Probar historial de vehículo antes y después de transferencia de propietario.
 - [ ] Guardar capturas numeradas con datos sintéticos.
 

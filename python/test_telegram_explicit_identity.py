@@ -7,6 +7,28 @@ import unittest
 
 
 class TelegramExplicitIdentityTests(unittest.TestCase):
+    def test_replay_terminal_conserva_estado_y_no_ofrece_otra_reserva(self):
+        root = Path(__file__).resolve().parent.parent
+        workflow = json.loads((root / "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json").read_text())
+        code = next(n["parameters"]["jsCode"] for n in workflow["nodes"] if n["name"] == "Formatear Respuesta Canal")
+        driver = r'''
+const code = CODE;
+for (const status of ['confirmed','rejected','cancelled','expired','completed']) {
+  const refs = {
+    'Normalizar Contrato Multicanal': {normalized:{channel:'telegram'},customer_obj:{}},
+    'Evaluar Persistencia': {should_persist:true,orch:{internal_status:'pending_parts_verification',requires_human_approval:true}},
+    'Llamar FastAPI Draft V2.7': {request_id:'synthetic-request',request_number:'REQ-SYN',idempotent_replay:true,status},
+  };
+  const $ = name=>({first:()=>({json:refs[name]}),all:()=>refs[name]?[{json:refs[name]}]:[]});
+  const result=new Function('$input','$','$getWorkflowStaticData',code)({first:()=>({json:{}})},$,()=>({}))[0].json.body;
+  if(result.internal_status!==status || result.requires_human_approval || !result.idempotent_replay)throw Error('Estado terminal perdido');
+  if(result.appointment_confirmed!==(status==='confirmed'))throw Error('Confirmación falsa');
+  if(!result.message_es.includes('no creó otro apartado'))throw Error('Mensaje ambiguo');
+}
+'''.replace("CODE", json.dumps(code), 1)
+        result = subprocess.run(["node", "-e", driver], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_datos_declarados_prevalecen_y_no_se_extraen_de_fecha_o_vin(self):
         root = Path(__file__).resolve().parent.parent
         workflow = json.loads((root / "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json").read_text())
