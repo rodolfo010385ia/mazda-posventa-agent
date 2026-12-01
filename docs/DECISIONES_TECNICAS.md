@@ -146,3 +146,10 @@
 - **Errores del navegador:** endpoint público con esquema cerrado y límite por minuto, sin consulta en URLs (pueden traer tokens). Alternativa descartada: enviar a Supabase directo desde el navegador (requeriría abrir escritura a `anon`).
 - **Límite:** las violaciones CSP del HTML inicial no se capturan desde JavaScript; requieren `report-uri` en el servidor.
 
+### 2026-12-01 — Guardia de seguridad por frases, no solo por lista fija
+- **Decisión:** la guardia previa del orquestador (`Validar Contrato y Guardia Previa`) suma patrones de frases de peligro activo (frenos perdidos o que no responden, no poder frenar, pedal al fondo o que se hunde, volante trabado, pérdida de dirección al manejar, olor a gasolina o quemado, incendio) a la lista fija existente. Cada patrón tiene una etiqueta de señal (`frenos_perdidos`, `pedal_al_fondo`, …).
+- **Motivo:** el caso real «perdió los frenos y el pedal se va hasta el fondo» no coincidía con «sin frenos» ni «pedal al fondo»; la señal de Gemini se descartó y la respuesta salió con `safety_alert=false`.
+- **Se conserva:** las señales del modelo solo cuentan si la guardia ve peligro en el mensaje actual. Así se evita que señales arrastradas de turnos previos bloqueen la conversación. La detección crítica sigue siendo determinista y no depende de Gemini.
+- **Alternativas descartadas:** (1) aceptar siempre `safety_signals` de Gemini: reabre el bloqueo por memoria y deja la seguridad en un LLM; (2) palabras sueltas como «frenos» o «llamas»: falsos positivos («revisión de frenos», «¿me llamas?»).
+- **Límite:** una lista de patrones no cubre todas las redacciones posibles; las nuevas variantes se agregan con su prueba en `python/test_alerta_seguridad_variantes.py`.
+
