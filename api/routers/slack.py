@@ -11,11 +11,12 @@ from urllib.parse import parse_qs
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 
 from api.config import Settings, get_settings
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 from api.auth import get_gateway
+from api.slack_notifications import close_approval_message
 
 router = APIRouter(prefix="/slack", tags=["Aprobación Slack"])
 SLACK_SIGNATURE_VERSION = "v0"
@@ -177,6 +178,7 @@ def _decision_error_result(exc: SupabaseAPIError) -> dict[str, Any]:
 @router.post("/interactions", include_in_schema=False)
 async def slack_interactions(
     request: Request,
+    background_tasks: BackgroundTasks,
     settings: Settings = Depends(get_settings),
     gateway: SupabaseGateway = Depends(get_gateway),
 ) -> Response:
@@ -220,6 +222,8 @@ async def slack_interactions(
                 gateway=gateway, request_id=request_id, actor_user_id=actor_user_id,
                 slack_user_id=slack_user_id, message_ts=message_ts, action="approve",
             )
+            if result.get("ok"):
+                background_tasks.add_task(close_approval_message, settings, message_ts, request_id, "authorize", result)
             return Response(content=json.dumps({"text": _decision_message(result), "response_type": "ephemeral"}), media_type="application/json")
         if action_id == "mazda_reject":
             trigger_id = str(payload.get("trigger_id") or "")
@@ -249,6 +253,8 @@ async def slack_interactions(
             slack_user_id=slack_user_id, message_ts=str(metadata.get("message_ts") or ""),
             action="reject", observations=observations,
         )
+        if result.get("ok"):
+            background_tasks.add_task(close_approval_message, settings, str(metadata.get("message_ts") or ""), request_id, "reject", result)
         return Response(content=json.dumps({"response_action": "update", "view": _modal_result_view(_decision_message(result))}), media_type="application/json")
 
     raise SupabaseAPIError(status.HTTP_400_BAD_REQUEST, "SLACK_CALLBACK_UNSUPPORTED", "Tipo de interacción Slack no soportado.")
@@ -258,7 +264,7 @@ def _decision_message(result: dict[str, Any]) -> str:
     if result.get("idempotent_replay"):
         return "Esta decisión ya había sido registrada."
     if result.get("ok"):
-        return "Decisión registrada. n8n debe continuar la validación de disponibilidad; Slack no confirma la cita."
+        return "Decisión registrada. El worker continuará la validación de disponibilidad; este aviso no confirma la cita."
     error = result.get("error") or {}
     return str(error.get("message_es") or "No se pudo registrar la decisión.")
 

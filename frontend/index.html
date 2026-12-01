@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Panel del Asesor Mazda Posventa: revisión humana, validación de disponibilidad y autorización de citas de servicio." />
   <title>Mazda Posventa — Panel del Asesor</title>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
@@ -12,7 +13,7 @@
       <span class="brand-mark" aria-hidden="true">M</span>
       <div>
         <h1>Mazda Posventa — Panel del Asesor</h1>
-        <p class="topbar-subtitle">Prototipo académico · Revisión humana y gestión de citas</p>
+        <p class="topbar-subtitle">Revisión humana y gestión de citas de servicio</p>
       </div>
     </div>
     <div id="session-bar" class="topbar-session hidden">
@@ -20,6 +21,7 @@
         <span id="advisor-name" class="session-name"></span>
         <span id="advisor-role-dealer" class="session-badge"></span>
       </div>
+      <button id="btn-process-outbox" type="button" class="btn btn-secondary" title="Ejecuta manualmente confirmaciones pendientes en cola (también se procesa en automático al autorizar)">Procesar cola</button>
       <button id="btn-refresh" type="button" class="btn btn-secondary">Actualizar</button>
       <button id="btn-logout" type="button" class="btn btn-outline">Cerrar sesión</button>
     </div>
@@ -31,21 +33,21 @@
     <!-- Vista de Acceso -->
     <section id="login-view" class="card login-card" aria-labelledby="login-title">
       <h2 id="login-title">Acceso del asesor</h2>
-      <p class="muted">Inicia sesión con tu cuenta sintética de Supabase Auth para consultar y decidir solicitudes de tu agencia.</p>
+      <p class="muted">Inicia sesión con tus credenciales de asesor para consultar y autorizar solicitudes de tu agencia.</p>
 
       <form id="login-form" novalidate>
         <div class="field">
           <label for="login-email">Correo electrónico</label>
-          <input id="login-email" name="email" type="email" autocomplete="username" required placeholder="asesor@ejemplo.test" />
+          <input id="login-email" name="email" type="email" autocomplete="username" required placeholder="asesor@agencia.test" />
         </div>
 
         <div class="field">
           <label for="login-password">Contraseña</label>
-          <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" />
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Ingresa tu contraseña" />
         </div>
 
-        <details class="config-details">
-          <summary>Configuración local de entorno (Supabase Auth / n8n)</summary>
+        <details id="local-config-details" class="config-details">
+          <summary>Configuración local de entorno</summary>
           <div class="field">
             <label for="cfg-supabase-url">URL Supabase local</label>
             <input id="cfg-supabase-url" type="url" />
@@ -55,7 +57,7 @@
             <input id="cfg-anon-key" type="password" autocomplete="off" placeholder="Pega la ANON_KEY local de desarrollo" />
           </div>
           <div class="field">
-            <label for="cfg-webhook-url">Webhook Workflow 02 (n8n)</label>
+            <label for="cfg-webhook-url">URL de decisiones del asesor</label>
             <input id="cfg-webhook-url" type="url" />
           </div>
         </details>
@@ -141,6 +143,8 @@
             </div>
           </div>
 
+          <div id="detail-workflow-stepper" class="workflow-stepper" aria-label="Etapa operativa de la solicitud"></div>
+
           <div id="detail-safety-banner" class="alert alert-warning hidden" role="status">
             <strong>Alerta crítica de seguridad:</strong> requiere revisión prioritaria; solo el rol <code>admin</code> puede aprobar o rechazar esta solicitud.
           </div>
@@ -159,6 +163,11 @@
           <div class="info-block">
             <h3>Síntomas y motivo de servicio</h3>
             <p id="detail-symptoms" class="symptom-box"></p>
+          </div>
+
+          <div id="detail-hold-box" class="info-block hold-highlight-box hidden">
+            <h3>Horario apartado por el cliente</h3>
+            <dl id="detail-hold" class="kv-list"></dl>
           </div>
 
           <div id="detail-appointment-box" class="info-block hidden">

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+import asyncio
+from datetime import date, datetime, timedelta, timezone
+import logging
 from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,6 +12,15 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, Query, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
+from api.email_service import (
+    build_corrective_received_email,
+    build_google_maps_url,
+    build_preventive_confirmation_email,
+    format_vehicle_plate,
+    format_vehicle_summary,
+    generate_confirmation_token,
+    send_smtp_email_sync,
+)
 from api.routers.branches import resolve_branch
 from api.schemas import (
     AvailabilitySlotItem,
@@ -22,6 +33,166 @@ from api.schemas import (
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 router = APIRouter(tags=["Disponibilidad y Apartados"])
+logger = logging.getLogger("api.routers.availability")
+
+
+async def _dispatch_preventive_email_confirmation(
+    gateway: SupabaseGateway,
+    hold_row: dict[str, Any],
+    ttl_minutes: int,
+) -> tuple[bool, int | None, str | None]:
+    """Genera token y envía correo de confirmación si el hold corresponde a mantenimiento preventivo."""
+    req_id = hold_row.get("request_id")
+    if not req_id:
+        return False, None, None
+
+    try:
+        req_rows = await gateway.rest_get(
+            "service_requests",
+            params={
+                "select": "id,request_number,service_type,is_safety_critical,dealer_id,service_id,customer_id,vehicle_id,customer_description",
+                "id": f"eq.{req_id}",
+                "limit": "1",
+            },
+        )
+        if not req_rows:
+            return False, None, None
+        sr = req_rows[0]
+        is_preventive_self_confirm = sr.get("service_type") == "preventive" and not bool(sr.get("is_safety_critical"))
+
+        cust_rows = await gateway.rest_get(
+            "customers",
+            params={
+                "select": "first_name,last_name,email",
+                "id": f"eq.{sr['customer_id']}",
+                "limit": "1",
+            },
+        )
+        cust = cust_rows[0] if cust_rows else {}
+        email_to = str(cust.get("email") or "").strip()
+        if not email_to or "@" not in email_to or email_to.lower().endswith(".invalid"):
+            return (True, ttl_minutes, "skipped") if is_preventive_self_confirm else (False, None, "skipped")
+
+        conf_id = None
+        raw_token = None
+        if is_preventive_self_confirm:
+            raw_token, token_hash = generate_confirmation_token()
+            conf_rows = await gateway.rest_insert(
+                "customer_email_confirmations",
+                {
+                    "request_id": str(sr["id"]),
+                    "hold_id": str(hold_row["id"]),
+                    "dealer_id": str(hold_row["dealer_id"]),
+                    "email_to": email_to,
+                    "token_hash": token_hash,
+                    "expires_at": hold_row["expires_at"],
+                    "delivery_status": "pending",
+                },
+            )
+            conf_id = conf_rows[0]["id"] if conf_rows else None
+
+        dealer_rows = await gateway.rest_get(
+            "dealers",
+            params={"select": "name,address,city,state,postal_code,timezone", "id": f"eq.{hold_row['dealer_id']}", "limit": "1"},
+        )
+        dealer = dealer_rows[0] if dealer_rows else {}
+        veh: dict[str, Any] = {}
+        if sr.get("vehicle_id"):
+            veh_rows = await gateway.rest_get(
+                "vehicles",
+                params={"select": "make,model,model_year,vin_demo,plate_demo", "id": f"eq.{sr['vehicle_id']}", "limit": "1"},
+            )
+            if veh_rows:
+                veh = veh_rows[0]
+        veh_summary, veh_vin = format_vehicle_summary(veh)
+        veh_plate = format_vehicle_plate(veh)
+        maps_url = build_google_maps_url(
+            address=dealer.get("address"),
+            city=dealer.get("city"),
+            state=dealer.get("state"),
+            postal_code=dealer.get("postal_code"),
+        )
+        tz_name = str(dealer.get("timezone") or "America/Mexico_City")
+        try:
+            tz = ZoneInfo(tz_name)
+        except ZoneInfoNotFoundError:
+            tz = ZoneInfo("America/Mexico_City")
+
+        slot_rows = await gateway.rest_get(
+            "availability_slots",
+            params={"select": "starts_at,ends_at", "id": f"eq.{hold_row['slot_id']}", "limit": "1"},
+        )
+        slot = slot_rows[0] if slot_rows else {}
+        slot_date = "Fecha por confirmar"
+        slot_time = "Horario apartado"
+        if slot.get("starts_at"):
+            start_local = datetime.fromisoformat(str(slot["starts_at"]).replace("Z", "+00:00")).astimezone(tz)
+            slot_date = start_local.strftime("%Y-%m-%d")
+            slot_time = start_local.strftime("%H:%M")
+
+        exp_dt = datetime.fromisoformat(str(hold_row["expires_at"]).replace("Z", "+00:00")).astimezone(tz)
+        exp_label = exp_dt.strftime("%H:%M hrs")
+
+        svc_name = "Mantenimiento preventivo Mazda" if is_preventive_self_confirm else "Servicio General / Correctivo Mazda"
+        svc_id = hold_row.get("service_id") or sr.get("service_id")
+        if svc_id:
+            svc_rows = await gateway.rest_get("services", params={"select": "name", "id": f"eq.{svc_id}", "limit": "1"})
+            if svc_rows and svc_rows[0].get("name"):
+                svc_name = str(svc_rows[0]["name"])
+
+        customer_name = " ".join(p for p in [cust.get("first_name"), cust.get("last_name")] if p).strip() or "Cliente Mazda"
+        dealer_addr = ", ".join(p for p in [dealer.get("address"), dealer.get("city"), dealer.get("state")] if p) or "Distribuidor autorizado"
+
+        if is_preventive_self_confirm:
+            base_public = (gateway.settings.api_public_url or gateway.settings.api_base_url).rstrip("/")
+            confirm_url = f"{base_public}/api/v1/appointments/confirm-email?token={raw_token}"
+            email_msg = build_preventive_confirmation_email(
+                to_email=email_to,
+                from_email=gateway.settings.smtp_from,
+                customer_name=customer_name,
+                request_number=str(sr.get("request_number") or req_id),
+                dealer_name=str(dealer.get("name") or "Distribuidor Mazda"),
+                dealer_address=dealer_addr,
+                service_name=svc_name,
+                slot_date=slot_date,
+                slot_time=slot_time,
+                expires_at_label=exp_label,
+                confirm_url=confirm_url,
+                vehicle_summary=veh_summary,
+                vehicle_vin=veh_vin,
+                vehicle_plate=veh_plate,
+                google_maps_url=maps_url,
+            )
+            delivery_status, delivery_error = await asyncio.to_thread(send_smtp_email_sync, gateway.settings, email_msg)
+            if conf_id:
+                await gateway.rest_patch(
+                    "customer_email_confirmations",
+                    params={"id": f"eq.{conf_id}"},
+                    payload={"delivery_status": delivery_status, "delivery_error": delivery_error},
+                )
+            return True, ttl_minutes, delivery_status
+
+        corr_email_msg = build_corrective_received_email(
+            to_email=email_to,
+            from_email=gateway.settings.smtp_from,
+            customer_name=customer_name,
+            request_number=str(sr.get("request_number") or req_id),
+            dealer_name=str(dealer.get("name") or "Distribuidor Mazda"),
+            dealer_address=dealer_addr,
+            service_name=svc_name,
+            slot_date=slot_date,
+            slot_time=slot_time,
+            customer_description=str(sr.get("customer_description") or "").strip() or None,
+            vehicle_summary=veh_summary,
+            vehicle_vin=veh_vin,
+            vehicle_plate=veh_plate,
+            google_maps_url=maps_url,
+        )
+        delivery_status, _ = await asyncio.to_thread(send_smtp_email_sync, gateway.settings, corr_email_msg)
+        return False, None, delivery_status
+    except Exception as exc:
+        logger.warning("No se pudo registrar/enviar correo de apartado: %s", type(exc).__name__)
+        return False, None, "failed"
 
 
 @router.get(
@@ -125,10 +296,15 @@ async def get_branch_availability(
         params.append(("is_bookable", "eq.true"))
 
     rows = await gateway.rest_get("v_branch_availability", params=params)
+    min_bookable_utc = datetime.now(timezone.utc) + timedelta(minutes=30)
 
     slots: list[AvailabilitySlotItem] = []
     for row in rows:
-        is_bookable = bool(row["is_bookable"]) and branch_service_enabled
+        starts_raw = datetime.fromisoformat(str(row["starts_at"]).replace("Z", "+00:00"))
+        if starts_raw.tzinfo is None:
+            starts_raw = starts_raw.replace(tzinfo=timezone.utc)
+        is_future_slot = starts_raw > min_bookable_utc
+        is_bookable = bool(row["is_bookable"]) and branch_service_enabled and is_future_slot
         if only_bookable and not is_bookable:
             continue
 
@@ -193,12 +369,13 @@ async def create_availability_hold(
 ) -> HoldResponse:
     slot_rows = await gateway.rest_get(
         "availability_slots",
-        params={"select": "id,dealer_id", "id": f"eq.{body.slot_id}", "limit": "1"},
+        params={"select": "id,dealer_id,service_type,starts_at,ends_at", "id": f"eq.{body.slot_id}", "limit": "1"},
     )
     if not slot_rows:
         raise SupabaseAPIError(status.HTTP_404_NOT_FOUND, "SLOT_NOT_FOUND", "El horario solicitado no existe.")
 
-    enforce_dealer_isolation(actor, UUID(str(slot_rows[0]["dealer_id"])))
+    selected_slot = slot_rows[0]
+    enforce_dealer_isolation(actor, UUID(str(selected_slot["dealer_id"])))
 
     if body.request_id is None:
         raise SupabaseAPIError(
@@ -207,13 +384,52 @@ async def create_availability_hold(
             "request_id es obligatorio para apartar horario.",
         )
 
+    if selected_slot.get("starts_at"):
+        slot_starts_utc = datetime.fromisoformat(str(selected_slot["starts_at"]).replace("Z", "+00:00"))
+        if slot_starts_utc.tzinfo is None:
+            slot_starts_utc = slot_starts_utc.replace(tzinfo=timezone.utc)
+        if slot_starts_utc <= datetime.now(timezone.utc):
+            raise SupabaseAPIError(
+                status.HTTP_409_CONFLICT,
+                "PAST_SLOT_NOT_ALLOWED",
+                "El horario seleccionado ya pasó. Por favor elige una fecha u horario futuro.",
+            )
+
+    effective_slot_id = str(body.slot_id)
+    effective_service_id = str(body.service_id) if body.service_id else None
+
+    sr_rows = await gateway.rest_get(
+        "service_requests",
+        params={"select": "id,dealer_id,service_type,service_id", "id": f"eq.{body.request_id}", "limit": "1"},
+    )
+    if sr_rows:
+        sr = sr_rows[0]
+        if not effective_service_id and sr.get("service_id"):
+            effective_service_id = str(sr["service_id"])
+        req_stype = sr.get("service_type")
+        slot_stype = selected_slot.get("service_type")
+        if req_stype and slot_stype and req_stype != slot_stype and selected_slot.get("starts_at"):
+            sibling_rows = await gateway.rest_get(
+                "availability_slots",
+                params={
+                    "select": "id,capacity,reserved_count,held_count,is_active",
+                    "dealer_id": f"eq.{selected_slot['dealer_id']}",
+                    "starts_at": f"eq.{selected_slot['starts_at']}",
+                    "service_type": f"eq.{req_stype}",
+                    "is_active": "eq.true",
+                    "limit": "1",
+                },
+            )
+            if sibling_rows:
+                effective_slot_id = str(sibling_rows[0]["id"])
+
     hold_id = await gateway.rpc(
         "create_slot_hold",
         payload={
-            "p_slot_id": str(body.slot_id),
+            "p_slot_id": effective_slot_id,
             "p_channel": body.channel,
             "p_hold_token": body.hold_token.strip(),
-            "p_service_id": str(body.service_id) if body.service_id else None,
+            "p_service_id": effective_service_id,
             "p_request_id": str(body.request_id) if body.request_id else None,
             "p_ttl_minutes": body.ttl_minutes,
         },
@@ -231,6 +447,11 @@ async def create_availability_hold(
         raise SupabaseAPIError(status.HTTP_500_INTERNAL_SERVER_ERROR, "HOLD_FETCH_ERROR", "No se pudo recuperar el hold creado.")
 
     row = hold_rows[0]
+    req_email_conf, conf_window, delivery_status = await _dispatch_preventive_email_confirmation(
+        gateway,
+        row,
+        body.ttl_minutes,
+    )
     return HoldResponse(
         hold_id=row["id"],
         slot_id=row["slot_id"],
@@ -244,6 +465,9 @@ async def create_availability_hold(
         released_at=row.get("released_at"),
         converted_at=row.get("converted_at"),
         created_at=row["created_at"],
+        requires_customer_email_confirmation=req_email_conf,
+        confirmation_window_minutes=conf_window,
+        email_delivery_status=delivery_status,
     )
 
 

@@ -52,13 +52,14 @@ async function supabaseRestGet(config, accessToken, pathAndQuery) {
 }
 
 export async function fetchAdvisorWorkspaceData(config, accessToken) {
-  const [profiles, dealers, requests, slots, appointments, holds] = await Promise.all([
+  const [profiles, dealers, services, requests, slots, appointments, holds] = await Promise.all([
     supabaseRestGet(config, accessToken, 'advisor_profiles?select=user_id,dealer_id,role,display_name,is_active&limit=1'),
     supabaseRestGet(config, accessToken, 'dealers?select=id,code,name,city,state,is_active'),
+    supabaseRestGet(config, accessToken, 'services?select=id,code,name,service_category&is_active=eq.true'),
     supabaseRestGet(
       config,
       accessToken,
-      'service_requests?select=id,request_number,customer_id,vehicle_id,dealer_id,service_type,status,channel,customer_description,symptom_data,ai_triage,is_safety_critical,preferred_slot_start,preferred_slot_end,created_at,updated_at,customers!service_requests_customer_id_fkey(id,first_name,last_name,preferred_contact_channel),vehicles(id,make,model,model_year,odometer_km)&order=created_at.desc&limit=100'
+      'service_requests?select=id,request_number,customer_id,vehicle_id,dealer_id,service_id,service_type,status,channel,customer_description,symptom_data,ai_triage,is_safety_critical,preferred_slot_start,preferred_slot_end,created_at,updated_at,customers!service_requests_customer_id_fkey(id,first_name,last_name,preferred_contact_channel),vehicles(id,make,model,model_year,odometer_km,vin_demo,plate_demo)&order=created_at.desc&limit=100'
     ),
     supabaseRestGet(config, accessToken, 'availability_slots?select=id,dealer_id,service_type,starts_at,ends_at,capacity,reserved_count,held_count,is_active&is_active=eq.true&order=starts_at.asc'),
     supabaseRestGet(config, accessToken, 'appointments?select=id,request_id,slot_id,status,confirmation_code,confirmed_at'),
@@ -76,6 +77,7 @@ export async function fetchAdvisorWorkspaceData(config, accessToken) {
   return {
     advisorProfile,
     dealers: Array.isArray(dealers) ? dealers : [],
+    services: Array.isArray(services) ? services : [],
     requests: Array.isArray(requests) ? requests : [],
     slots: Array.isArray(slots) ? slots : [],
     appointments: Array.isArray(appointments) ? appointments : [],
@@ -154,6 +156,53 @@ export async function sendAdvisorDecision(config, accessToken, payload) {
       status: (data && data.http_status) || res.status || 500,
       code: errCode,
       retryable: Boolean(data && data.retryable) || res.status >= 500
+    });
+  }
+
+  return data;
+}
+
+export async function triggerBookingOutboxWorker(config, accessToken) {
+  const token = accessToken || getValidAccessToken();
+  const base = String(config.apiBaseUrl || '').trim().replace(/\/+$/, '');
+  const endpoint = base ? `${base}/api/v1/appointments/outbox/process` : '/api/v1/appointments/outbox/process';
+
+  let res;
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: '{}'
+    });
+  } catch {
+    throw new ApiError('No fue posible contactar a la API para procesar la cola de confirmaciones.', {
+      status: 503,
+      code: 'UPSTREAM_UNAVAILABLE',
+      retryable: true
+    });
+  }
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  if (res.status === 401) {
+    clearSession();
+    throw new AuthError('Tu sesión expiró. Inicia sesión nuevamente.', 'SESSION_EXPIRED', 401);
+  }
+  if (!res.ok || !data || data.ok !== true) {
+    const errMsg = (data && (data.message_es || data.message)) || `Error al procesar la cola (HTTP ${res.status}).`;
+    throw new ApiError(errMsg, {
+      status: res.status || 500,
+      code: (data && data.error_code) || `HTTP_${res.status}`,
+      retryable: res.status >= 500
     });
   }
 

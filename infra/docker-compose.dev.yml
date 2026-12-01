@@ -1,0 +1,85 @@
+# Stack Docker Compose de DESARROLLO (DEV) — 100% local en macOS Intel (linux/amd64).
+# Requiere Supabase local activo (`npx supabase start`), que crea `supabase_network_mazda-posventa-agent`.
+# Uso:
+#   docker compose --env-file secrets/deploy.dev.env -f infra/docker-compose.dev.yml up -d --build
+#   docker compose --env-file secrets/deploy.dev.env -f infra/docker-compose.dev.yml down
+
+services:
+  n8n-dev:
+    # Mismo volumen histórico de la instancia DEV `n8n`; TEST usa un volumen distinto.
+    # La clave de cifrado se conserva en /home/node/.n8n/config, no regenerarla.
+    # Imagen existente verificada: n8n 2.47.5, linux/amd64.
+    image: docker.n8n.io/n8nio/n8n@sha256:e29e9cc965a16d07d989f115f729f8a1c7aff58688d4850247fa495d4d7aae2f
+    container_name: mazda-posventa-n8n-dev
+    restart: unless-stopped
+    environment:
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: ${N8N_PUBLIC_WEBHOOK_BASE:-http://127.0.0.1:5678}/
+      N8N_EDITOR_BASE_URL: http://127.0.0.1:5678/
+      GENERIC_TIMEZONE: America/Mexico_City
+      TELEGRAM_WEBHOOK_SECRET_TOKEN: ${TELEGRAM_WEBHOOK_SECRET_TOKEN:-}
+      # El validador Telegram del Adapter lee exclusivamente este secreto de DEV.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_dev_data:/home/node/.n8n
+    networks:
+      - supabase_local
+      - mazda_dev
+
+  api-dev:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: mazda-posventa-api-dev
+    env_file:
+      - ${MAZDA_DEV_ENV_FILE:-../secrets/deploy.dev.env}
+    environment:
+      # Dentro de Docker, Supabase local es accesible vía el gateway Kong en su red compartida.
+      SUPABASE_URL: http://supabase_kong_mazda-posventa-agent:8000
+      API_BASE_URL: http://api-dev:8000
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - supabase_local
+      - mazda_dev
+
+  worker-dev:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: mazda-posventa-worker-dev
+    env_file:
+      - ${MAZDA_DEV_ENV_FILE:-../secrets/deploy.dev.env}
+    environment:
+      SUPABASE_URL: http://supabase_kong_mazda-posventa-agent:8000
+      API_BASE_URL: http://api-dev:8000
+    command: ["sh", "-c", "while true; do python -m api.jobs.process_booking_outbox; sleep 5; done"]
+    depends_on:
+      api-dev:
+        condition: service_healthy
+    networks:
+      - supabase_local
+      - mazda_dev
+
+networks:
+  supabase_local:
+    external: true
+    name: supabase_network_mazda-posventa-agent
+  mazda_dev:
+    driver: bridge
+
+volumes:
+  # Reutiliza los workflows y credenciales ya existentes de la instancia DEV.
+  # Si el volumen no existe en una instalación nueva, Docker lo crea vacío.
+  n8n_dev_data:
+    name: n8n_data

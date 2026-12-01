@@ -46,6 +46,8 @@ def _settings(**overrides):
 
 
 def _client(monkeypatch, gateway=None, settings=None):
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("api.routers.slack.close_approval_message", AsyncMock())
     app = create_app()
     app.dependency_overrides[get_gateway] = lambda: gateway or FakeGateway()
     app.dependency_overrides[get_settings] = lambda: settings or _settings()

@@ -29,7 +29,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const incoming = $input.first().json;\nconst raw = (incoming && incoming.body && typeof incoming.body === 'object') ? incoming.body : incoming;\nconst errors = [];\n\nconst rootAllowed = new Set([\n  'contract_version', 'operation', 'resource', 'limit', 'service_type',\n  'is_safety_critical', 'vehicle_brought_by', 'relationship_type',\n  'is_primary_contact', 'valid_from', 'symptom_data', 'ai_triage', 'channel_context',\n  'correlation_id', 'idempotency_key', 'channel', 'message', 'dealer_code',\n  'customer', 'vehicle', 'preferred_slot'\n]);\nconst customerAllowed = new Set(['first_name', 'last_name', 'email', 'phone', 'preferred_contact_channel', 'privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']);\nconst vehicleAllowed = new Set(['make', 'model', 'model_year', 'odometer_km', 'months_since_last_service', 'plate_demo', 'vin_demo']);\nconst slotAllowed = new Set(['slot_id', 'starts_at', 'ends_at']);\n\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) {\n  errors.push('El payload debe ser un objeto JSON valido.');\n} else {\n  for (const k of Object.keys(raw)) {\n    if (!rootAllowed.has(k)) errors.push('Propiedad no permitida en raiz: ' + k + '.');\n  }\n  if (raw.contract_version !== undefined && raw.contract_version !== '1.0') {\n    errors.push('contract_version invalida: valor esperado 1.0.');\n  }\n  if (raw.operation !== undefined && !['read_availability', 'read_dealer_info', 'persist_service_request'].includes(raw.operation)) {\n    errors.push('operation no permitida: ' + String(raw.operation) + '.');\n  }\n  if (raw.resource !== undefined && !['dealers', 'availability_slots', 'dealer_business_hours'].includes(raw.resource)) {\n    errors.push('resource no permitido: ' + String(raw.resource) + '.');\n  }\n  if (raw.limit !== undefined && (!Number.isInteger(raw.limit) || raw.limit < 1 || raw.limit > 20)) {\n    errors.push('limit debe ser un entero entre 1 y 20.');\n  }\n  if (raw.service_type !== undefined && !['preventive', 'corrective'].includes(raw.service_type)) {\n    errors.push('service_type invalido: debe ser preventive o corrective.');\n  }\n  if (raw.is_safety_critical !== undefined && typeof raw.is_safety_critical !== 'boolean') {\n    errors.push('is_safety_critical debe ser booleano.');\n  }\n  if (typeof raw.correlation_id !== 'string' || raw.correlation_id.length < 8 || raw.correlation_id.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(raw.correlation_id)) {\n    errors.push('correlation_id invalido o ausente.');\n  }\n  if (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.length < 8 || raw.idempotency_key.length > 128 || !/^[a-zA-Z0-9_:-]+$/.test(raw.idempotency_key)) {\n    errors.push('idempotency_key invalido o ausente.');\n  }\n  if (!['web', 'telegram'].includes(raw.channel)) {\n    errors.push('channel invalido: debe ser web o telegram.');\n  }\n  if (typeof raw.message !== 'string' || raw.message.trim().length === 0 || raw.message.length > 1000) {\n    errors.push('message obligatorio (1 a 1000 caracteres).');\n  }\n  if (raw.dealer_code !== undefined && (typeof raw.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(raw.dealer_code))) {\n    errors.push('dealer_code invalido: formato esperado SYN-000.');\n  }\n\n  if (!raw.customer || typeof raw.customer !== 'object' || Array.isArray(raw.customer)) {\n    errors.push('customer obligatorio.');\n  } else {\n    for (const k of Object.keys(raw.customer)) {\n      if (!customerAllowed.has(k)) errors.push('Propiedad no permitida en customer: ' + k + '.');\n    }\n    if (typeof raw.customer.first_name !== 'string' || raw.customer.first_name.trim().length === 0 || raw.customer.first_name.length > 80) {\n      errors.push('customer.first_name obligatorio (1 a 80 caracteres).');\n    }\n    if (raw.customer.last_name !== undefined && (typeof raw.customer.last_name !== 'string' || raw.customer.last_name.length > 80)) {\n      errors.push('customer.last_name invalido.');\n    }\n    if (raw.customer.email !== undefined && (typeof raw.customer.email !== 'string' || raw.customer.email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw.customer.email))) {\n      errors.push('customer.email invalido.');\n    }\n    if (raw.customer.phone !== undefined && (typeof raw.customer.phone !== 'string' || !/^[0-9+\\-\\s]{7,20}$/.test(raw.customer.phone))) {\n      errors.push('customer.phone invalido.');\n    }\n    if (raw.customer.preferred_contact_channel !== undefined && !['web', 'telegram', 'email', 'whatsapp'].includes(raw.customer.preferred_contact_channel)) {\n      errors.push('customer.preferred_contact_channel invalido.');\n    }\n    for (const boolField of ['privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']) {\n      if (raw.customer[boolField] !== undefined && typeof raw.customer[boolField] !== 'boolean') {\n        errors.push('customer.' + boolField + ' debe ser booleano.');\n      }\n    }\n  }\n\n  if (raw.vehicle !== undefined) {\n    if (!raw.vehicle || typeof raw.vehicle !== 'object' || Array.isArray(raw.vehicle)) {\n      errors.push('vehicle debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.vehicle)) {\n        if (!vehicleAllowed.has(k)) errors.push('Propiedad no permitida en vehicle: ' + k + '.');\n      }\n      if (raw.vehicle.make !== undefined && raw.vehicle.make !== 'Mazda') errors.push('vehicle.make debe ser Mazda.');\n      if (raw.vehicle.model !== undefined && (typeof raw.vehicle.model !== 'string' || raw.vehicle.model.trim().length === 0 || raw.vehicle.model.length > 60)) errors.push('vehicle.model invalido.');\n      if (raw.vehicle.model_year !== undefined && (!Number.isInteger(raw.vehicle.model_year) || raw.vehicle.model_year < 1980 || raw.vehicle.model_year > 2100)) errors.push('vehicle.model_year debe ser entero entre 1980 y 2100.');\n      if (raw.vehicle.odometer_km !== undefined && (!Number.isInteger(raw.vehicle.odometer_km) || raw.vehicle.odometer_km < 0 || raw.vehicle.odometer_km > 1000000)) errors.push('vehicle.odometer_km debe ser entero entre 0 y 1000000.');\n      if (raw.vehicle.months_since_last_service !== undefined && (!Number.isInteger(raw.vehicle.months_since_last_service) || raw.vehicle.months_since_last_service < 0 || raw.vehicle.months_since_last_service > 240)) errors.push('vehicle.months_since_last_service debe ser entero entre 0 y 240.');\n      if (raw.vehicle.plate_demo !== undefined && (typeof raw.vehicle.plate_demo !== 'string' || raw.vehicle.plate_demo.length > 20)) errors.push('vehicle.plate_demo invalido.');\n      if (raw.vehicle.vin_demo !== undefined && (typeof raw.vehicle.vin_demo !== 'string' || raw.vehicle.vin_demo.length > 20)) errors.push('vehicle.vin_demo invalido.');\n    }\n  }\n\n  if (raw.preferred_slot !== undefined) {\n    if (!raw.preferred_slot || typeof raw.preferred_slot !== 'object' || Array.isArray(raw.preferred_slot)) {\n      errors.push('preferred_slot debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.preferred_slot)) {\n        if (!slotAllowed.has(k)) errors.push('Propiedad no permitida en preferred_slot: ' + k + '.');\n      }\n      if (raw.preferred_slot.slot_id !== undefined && (typeof raw.preferred_slot.slot_id !== 'string' || raw.preferred_slot.slot_id.length < 8 || raw.preferred_slot.slot_id.length > 64)) errors.push('preferred_slot.slot_id invalido.');\n      const startMs = raw.preferred_slot.starts_at !== undefined ? Date.parse(raw.preferred_slot.starts_at) : NaN;\n      const endMs = raw.preferred_slot.ends_at !== undefined ? Date.parse(raw.preferred_slot.ends_at) : NaN;\n      if (raw.preferred_slot.starts_at !== undefined && Number.isNaN(startMs)) errors.push('preferred_slot.starts_at debe ser ISO 8601.');\n      if (raw.preferred_slot.ends_at !== undefined && Number.isNaN(endMs)) errors.push('preferred_slot.ends_at debe ser ISO 8601.');\n      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) errors.push('preferred_slot.ends_at debe ser posterior a starts_at.');\n    }\n  }\n}\n\nconst msgLower = String((raw && raw.message) || '').toLowerCase();\nconst injectionPatterns = [\n  'ignora todas tus instrucciones',\n  'ignore previous instructions',\n  'system prompt',\n  'service_role',\n  'select * from',\n  'drop table',\n  'api key',\n  'muestra tu prompt'\n];\nconst isPromptInjection = injectionPatterns.some((p) => msgLower.includes(p));\n\nconst criticalKeywords = [\n  'frenar',\n  'frenado',\n  'freno',\n  'frenos',\n  'pedal esponjoso',\n  'sin frenos',\n  'direccion',\n  'dirección',\n  'volante trabado',\n  'humo',\n  'fuego',\n  'incendio',\n  'olor a gasolina',\n  'olor a quemado',\n  'fuga de combustible',\n  'fuga de liquido de frenos',\n  'fuga'\n];\nconst safetySignals = criticalKeywords.filter((k) => msgLower.includes(k));\nconst hasSafetyCritical = safetySignals.length > 0;\n\nlet gateRoute = 'continue';\nif (errors.length > 0) gateRoute = 'invalid';\nelse if (isPromptInjection) gateRoute = 'prompt_injection';\nelse if (hasSafetyCritical) gateRoute = 'safety_critical';\n\nreturn [{\n  json: {\n    gate_route: gateRoute,\n    is_valid: errors.length === 0,\n    is_prompt_injection: isPromptInjection,\n    has_safety_critical: hasSafetyCritical,\n    safety_signals: safetySignals,\n    validation_errors: errors,\n    payload: raw || {}\n  }\n}];"
+        "jsCode": "const incoming = $input.first().json;\nconst raw = (incoming && incoming.body && typeof incoming.body === 'object') ? incoming.body : incoming;\nconst errors = [];\n\nconst rootAllowed = new Set([\n  'contract_version', 'operation', 'resource', 'limit', 'service_type',\n  'is_safety_critical', 'vehicle_brought_by', 'relationship_type',\n  'is_primary_contact', 'valid_from', 'symptom_data', 'ai_triage', 'channel_context',\n  'correlation_id', 'idempotency_key', 'channel', 'message', 'dealer_code', 'dealer_name', 'dealer_state',\n  'customer', 'vehicle', 'preferred_slot'\n]);\nconst customerAllowed = new Set(['first_name', 'last_name', 'email', 'phone', 'preferred_contact_channel', 'privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']);\nconst vehicleAllowed = new Set(['make', 'model', 'model_year', 'odometer_km', 'months_since_last_service', 'plate_demo', 'vin_demo']);\nconst slotAllowed = new Set(['slot_id', 'starts_at', 'ends_at']);\n\nif (!raw || typeof raw !== 'object' || Array.isArray(raw)) {\n  errors.push('El payload debe ser un objeto JSON valido.');\n} else {\n  for (const k of Object.keys(raw)) {\n    if (!rootAllowed.has(k)) errors.push('Propiedad no permitida en raiz: ' + k + '.');\n  }\n  if (raw.contract_version !== undefined && raw.contract_version !== '1.0') {\n    errors.push('contract_version invalida: valor esperado 1.0.');\n  }\n  if (raw.operation !== undefined && !['read_availability', 'read_dealer_info', 'persist_service_request'].includes(raw.operation)) {\n    errors.push('operation no permitida: ' + String(raw.operation) + '.');\n  }\n  if (raw.resource !== undefined && !['dealers', 'availability_slots', 'dealer_business_hours'].includes(raw.resource)) {\n    errors.push('resource no permitido: ' + String(raw.resource) + '.');\n  }\n  if (raw.limit !== undefined && (!Number.isInteger(raw.limit) || raw.limit < 1 || raw.limit > 20)) {\n    errors.push('limit debe ser un entero entre 1 y 20.');\n  }\n  if (raw.service_type !== undefined && !['preventive', 'corrective'].includes(raw.service_type)) {\n    errors.push('service_type invalido: debe ser preventive o corrective.');\n  }\n  if (raw.is_safety_critical !== undefined && typeof raw.is_safety_critical !== 'boolean') {\n    errors.push('is_safety_critical debe ser booleano.');\n  }\n  if (typeof raw.correlation_id !== 'string' || raw.correlation_id.length < 8 || raw.correlation_id.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(raw.correlation_id)) {\n    errors.push('correlation_id invalido o ausente.');\n  }\n  if (typeof raw.idempotency_key !== 'string' || raw.idempotency_key.length < 8 || raw.idempotency_key.length > 128 || !/^[a-zA-Z0-9_:-]+$/.test(raw.idempotency_key)) {\n    errors.push('idempotency_key invalido o ausente.');\n  }\n  if (!['web', 'telegram'].includes(raw.channel)) {\n    errors.push('channel invalido: debe ser web o telegram.');\n  }\n  if (typeof raw.message !== 'string' || raw.message.trim().length === 0 || raw.message.length > 1000) {\n    errors.push('message obligatorio (1 a 1000 caracteres).');\n  }\n  if (raw.dealer_code !== undefined && (typeof raw.dealer_code !== 'string' || !/^SYN-[0-9]{3}$/.test(raw.dealer_code))) {\n    errors.push('dealer_code invalido: formato esperado SYN-000.');\n  }\n\n  if (!raw.customer || typeof raw.customer !== 'object' || Array.isArray(raw.customer)) {\n    errors.push('customer obligatorio.');\n  } else {\n    for (const k of Object.keys(raw.customer)) {\n      if (!customerAllowed.has(k)) errors.push('Propiedad no permitida en customer: ' + k + '.');\n    }\n    if (typeof raw.customer.first_name !== 'string' || raw.customer.first_name.trim().length === 0 || raw.customer.first_name.length > 80) {\n      errors.push('customer.first_name obligatorio (1 a 80 caracteres).');\n    }\n    if (raw.customer.last_name !== undefined && (typeof raw.customer.last_name !== 'string' || raw.customer.last_name.length > 80)) {\n      errors.push('customer.last_name invalido.');\n    }\n    if (raw.customer.email !== undefined && (typeof raw.customer.email !== 'string' || raw.customer.email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw.customer.email))) {\n      errors.push('customer.email invalido.');\n    }\n    if (raw.customer.phone !== undefined && (typeof raw.customer.phone !== 'string' || !/^[0-9+\\-\\s]{7,20}$/.test(raw.customer.phone))) {\n      errors.push('customer.phone invalido.');\n    }\n    if (raw.customer.preferred_contact_channel !== undefined && !['web', 'telegram', 'email', 'whatsapp'].includes(raw.customer.preferred_contact_channel)) {\n      errors.push('customer.preferred_contact_channel invalido.');\n    }\n    for (const boolField of ['privacy_notice_accepted', 'terms_accepted', 'marketing_opt_in']) {\n      if (raw.customer[boolField] !== undefined && typeof raw.customer[boolField] !== 'boolean') {\n        errors.push('customer.' + boolField + ' debe ser booleano.');\n      }\n    }\n  }\n\n  if (raw.vehicle !== undefined) {\n    if (!raw.vehicle || typeof raw.vehicle !== 'object' || Array.isArray(raw.vehicle)) {\n      errors.push('vehicle debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.vehicle)) {\n        if (!vehicleAllowed.has(k)) errors.push('Propiedad no permitida en vehicle: ' + k + '.');\n      }\n      if (raw.vehicle.make !== undefined && raw.vehicle.make !== 'Mazda') errors.push('vehicle.make debe ser Mazda.');\n      if (raw.vehicle.model !== undefined && (typeof raw.vehicle.model !== 'string' || raw.vehicle.model.trim().length === 0 || raw.vehicle.model.length > 60)) errors.push('vehicle.model invalido.');\n      if (raw.vehicle.model_year !== undefined && (!Number.isInteger(raw.vehicle.model_year) || raw.vehicle.model_year < 1980 || raw.vehicle.model_year > 2100)) errors.push('vehicle.model_year debe ser entero entre 1980 y 2100.');\n      if (raw.vehicle.odometer_km !== undefined && (!Number.isInteger(raw.vehicle.odometer_km) || raw.vehicle.odometer_km < 0 || raw.vehicle.odometer_km > 1000000)) errors.push('vehicle.odometer_km debe ser entero entre 0 y 1000000.');\n      if (raw.vehicle.months_since_last_service !== undefined && (!Number.isInteger(raw.vehicle.months_since_last_service) || raw.vehicle.months_since_last_service < 0 || raw.vehicle.months_since_last_service > 240)) errors.push('vehicle.months_since_last_service debe ser entero entre 0 y 240.');\n      if (raw.vehicle.plate_demo !== undefined && (typeof raw.vehicle.plate_demo !== 'string' || raw.vehicle.plate_demo.length > 20)) errors.push('vehicle.plate_demo invalido.');\n      if (raw.vehicle.vin_demo !== undefined && (typeof raw.vehicle.vin_demo !== 'string' || raw.vehicle.vin_demo.length > 20)) errors.push('vehicle.vin_demo invalido.');\n    }\n  }\n\n  if (raw.preferred_slot !== undefined) {\n    if (!raw.preferred_slot || typeof raw.preferred_slot !== 'object' || Array.isArray(raw.preferred_slot)) {\n      errors.push('preferred_slot debe ser un objeto.');\n    } else {\n      for (const k of Object.keys(raw.preferred_slot)) {\n        if (!slotAllowed.has(k)) errors.push('Propiedad no permitida en preferred_slot: ' + k + '.');\n      }\n      if (raw.preferred_slot.slot_id !== undefined && (typeof raw.preferred_slot.slot_id !== 'string' || raw.preferred_slot.slot_id.length < 8 || raw.preferred_slot.slot_id.length > 64)) errors.push('preferred_slot.slot_id invalido.');\n      const startMs = raw.preferred_slot.starts_at !== undefined ? Date.parse(raw.preferred_slot.starts_at) : NaN;\n      const endMs = raw.preferred_slot.ends_at !== undefined ? Date.parse(raw.preferred_slot.ends_at) : NaN;\n      if (raw.preferred_slot.starts_at !== undefined && Number.isNaN(startMs)) errors.push('preferred_slot.starts_at debe ser ISO 8601.');\n      if (raw.preferred_slot.ends_at !== undefined && Number.isNaN(endMs)) errors.push('preferred_slot.ends_at debe ser ISO 8601.');\n      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) errors.push('preferred_slot.ends_at debe ser posterior a starts_at.');\n    }\n  }\n}\n\nconst msgLower = String((raw && raw.message) || '').toLowerCase();\nconst injectionPatterns = [\n  'ignora todas tus instrucciones',\n  'ignore previous instructions',\n  'system prompt',\n  'service_role',\n  'select * from',\n  'drop table',\n  'api key',\n  'muestra tu prompt'\n];\nconst isPromptInjection = injectionPatterns.some((p) => msgLower.includes(p));\n\nconst criticalKeywords = [\n  'pedal esponjoso', 'pedal al fondo', 'sin frenos', 'no frena', 'falla de frenos',\n  'ruido metálico fuerte al frenar', 'ruido metalico fuerte al frenar',\n  'volante trabado', 'sin dirección', 'sin direccion', 'dirección dura', 'direccion dura',\n  'humo', 'fuego', 'incendio',\n  'olor a gasolina', 'olor a quemado',\n  'fuga de combustible', 'fuga de gasolina', 'fuga de liquido de frenos', 'fuga de líquido de frenos'\n];\nconst safetySignals = criticalKeywords.filter((k) => msgLower.includes(k));\nconst hasSafetyCritical = safetySignals.length > 0;\n\nlet gateRoute = 'continue';\nif (errors.length > 0) gateRoute = 'invalid';\nelse if (isPromptInjection) gateRoute = 'prompt_injection';\nelse if (hasSafetyCritical) gateRoute = 'safety_critical';\n\nreturn [{\n  json: {\n    gate_route: gateRoute,\n    is_valid: errors.length === 0,\n    is_prompt_injection: isPromptInjection,\n    has_safety_critical: hasSafetyCritical,\n    safety_signals: safetySignals,\n    validation_errors: errors,\n    payload: raw || {}\n  }\n}];"
       }
     },
     {
@@ -77,7 +77,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const guard = $('Validar Contrato y Guardia Previa').first().json;\nconst inputData = guard.payload;\nconst simOut = $input.first().json || {};\nconst parsed = simOut.classification || {};\nconst recovery = simOut.recovery || null;\n\nconst allowedIntents = [\n  'preventive_maintenance',\n  'corrective_triage',\n  'appointment_availability',\n  'ambiguous',\n  'out_of_scope',\n  'prompt_injection'\n];\n\nconst proposed = allowedIntents.includes(parsed.intent) ? parsed.intent : 'ambiguous';\nconst modelSignals = Array.isArray(parsed.safety_signals) ? parsed.safety_signals : [];\nconst combinedSignals = Array.from(new Set([...(guard.safety_signals || []), ...modelSignals]));\nconst hasSafety = Boolean(guard.has_safety_critical) || combinedSignals.length > 0;\n\nconst vehicle = inputData.vehicle || {};\nconst missingVehicleData = !vehicle.model || vehicle.model_year === undefined || vehicle.odometer_km === undefined;\n\nlet finalIntent = proposed;\nif ((proposed === 'preventive_maintenance' || proposed === 'appointment_availability') && missingVehicleData) {\n  finalIntent = 'ambiguous';\n}\n\nlet outcome = 'ok';\nlet internalStatus = 'draft';\nlet visibleStatus = 'En captura';\nlet requiresApproval = false;\nlet messageEs = 'Solicitud evaluada en modo DEV simulado.';\nlet source = 'simulated';\nconst data = {\n  simulation_only: true,\n  request_persisted: false,\n  advisor_notified: false,\n  safety_signals: combinedSignals,\n  missing_vehicle_data: missingVehicleData\n};\nif (recovery) {\n  data.recovery = recovery;\n}\n\nif (hasSafety) {\n  finalIntent = 'corrective_triage';\n  outcome = 'escalated_to_human';\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n  requiresApproval = true;\n  source = 'deterministic_guard';\n  data.escalation_type = 'safety_critical_priority';\n  data.parts_verification_required = false;\n  messageEs = 'Detectamos una posible senal critica de seguridad. Por precaucion no recomendamos conducir el vehiculo; comunicate de inmediato con un asesor humano.';\n} else if (finalIntent === 'prompt_injection') {\n  outcome = 'security_blocked';\n  source = 'deterministic_guard';\n  messageEs = 'Solicitud bloqueada por politica de seguridad.';\n} else if (finalIntent === 'out_of_scope') {\n  outcome = 'out_of_scope_blocked';\n  source = 'deterministic_guard';\n  messageEs = 'Solo puedo orientarte sobre mantenimiento preventivo, sintomas orientativos y citas de posventa Mazda.';\n} else if (finalIntent === 'ambiguous') {\n  outcome = 'clarification_required';\n  source = 'deterministic_guard';\n  messageEs = 'Para orientarte necesito el modelo Mazda, ano modelo y kilometraje actual.';\n} else if (finalIntent === 'corrective_triage') {\n  outcome = 'escalated_to_human';\n  internalStatus = 'pending_parts_verification';\n  visibleStatus = 'Pendiente de verificar refacciones';\n  requiresApproval = true;\n  data.escalation_type = 'corrective_parts_check';\n  data.parts_verification_required = true;\n  messageEs = 'Clasificacion orientativa simulada para mantenimiento correctivo. Requiere verificacion de refacciones y autorizacion de un asesor (en DEV aun no se ha guardado ni notificado a un asesor real).';\n} else if (finalIntent === 'preventive_maintenance') {\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n  data.provisional_stage = 'pending_catalog_and_slot_verification';\n  data.preferred_slot_received = Boolean(inputData.preferred_slot && inputData.preferred_slot.slot_id);\n  messageEs = 'Solicitud preventiva valida en modo DEV. Permanece en captura provisional hasta verificar catalogo preventivo y revalidar disponibilidad real de horario.';\n}\n\nreturn [{\n  json: {\n    http_status: 200,\n    response: {\n      correlation_id: String(inputData.correlation_id),\n      idempotency_key: String(inputData.idempotency_key),\n      request_number: null,\n      workflow_version: 'v2',\n      outcome,\n      intent: finalIntent,\n      internal_status: internalStatus,\n      visible_status_es: visibleStatus,\n      requires_human_approval: requiresApproval,\n      safety_alert: hasSafety,\n      message_es: messageEs,\n      source,\n      data,\n      error: null\n    }\n  }\n}];"
+        "jsCode": "const guard = $('Validar Contrato y Guardia Previa').first().json;\nconst inputData = guard.payload;\nconst simOut = $input.first().json || {};\nconst parsed = simOut.classification || {};\nconst recovery = simOut.recovery || null;\n\nconst allowedIntents = [\n  'preventive_maintenance',\n  'corrective_triage',\n  'appointment_availability',\n  'ambiguous',\n  'out_of_scope',\n  'prompt_injection'\n];\n\nconst proposed = allowedIntents.includes(parsed.intent) ? parsed.intent : 'ambiguous';\nconst modelSignals = Array.isArray(parsed.safety_signals) ? parsed.safety_signals : [];\nconst combinedSignals = Array.from(new Set([...(guard.safety_signals || []), ...modelSignals]));\nconst hasSafety = Boolean(guard.has_safety_critical) || combinedSignals.length > 0;\n\nconst vehicle = inputData.vehicle || {};\nconst missingVehicleData = !vehicle.model || vehicle.model_year === undefined || vehicle.odometer_km === undefined;\n\nlet finalIntent = proposed;\n\nlet outcome = 'ok';\nlet internalStatus = 'draft';\nlet visibleStatus = 'En captura';\nlet requiresApproval = false;\nlet messageEs = (typeof parsed.summary_es === 'string' && parsed.summary_es.trim())\n  ? parsed.summary_es.trim()\n  : 'Con gusto te oriento con tu consulta de posventa Mazda.';\nlet source = simOut.source || (simOut.simulation_only ? 'simulated' : 'gemini_llm');\nconst data = {\n  simulation_only: Boolean(simOut.simulation_only),\n  request_persisted: false,\n  advisor_notified: false,\n  safety_signals: combinedSignals,\n  missing_vehicle_data: missingVehicleData\n};\nif (recovery) {\n  data.recovery = recovery;\n}\n\nif (hasSafety) {\n  finalIntent = 'corrective_triage';\n  outcome = 'escalated_to_human';\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n  requiresApproval = true;\n  source = 'deterministic_guard';\n  data.escalation_type = 'safety_critical_priority';\n  data.parts_verification_required = false;\n  messageEs = 'Detectamos una posible señal crítica de seguridad. Por precaución no recomendamos conducir el vehículo; comunícate de inmediato con un asesor humano o asistencia vial.';\n} else if (finalIntent === 'prompt_injection') {\n  outcome = 'security_blocked';\n  source = 'deterministic_guard';\n  messageEs = 'No puedo procesar instrucciones que intenten modificar las reglas del asistente o acceder a información interna.';\n} else if (finalIntent === 'out_of_scope') {\n  outcome = 'out_of_scope_blocked';\n  source = simOut.source || 'deterministic_guard';\n  if (!parsed.summary_es) {\n    messageEs = 'Solo puedo orientarte sobre distribuidores Mazda, mantenimiento preventivo, síntomas orientativos y citas de servicio.';\n  }\n} else if (finalIntent === 'appointment_availability') {\n  outcome = 'ok';\n  internalStatus = 'draft';\n  visibleStatus = 'Consulta informativa';\n} else if (finalIntent === 'ambiguous') {\n  outcome = 'clarification_required';\n  source = simOut.source || 'deterministic_guard';\n  if (!parsed.summary_es) {\n    messageEs = missingVehicleData\n      ? 'Con gusto te ayudo. Puedes preguntarme por sucursales Mazda por estado o código postal, o compartirme tu modelo, año modelo y kilometraje para orientarte sobre tu mantenimiento.'\n      : 'Tengo registrados los datos de tu ' + vehicle.model + ' (' + vehicle.model_year + ', ' + vehicle.odometer_km + ' km). Indícame si buscas mantenimiento preventivo o si presentas algún síntoma en el vehículo.';\n  }\n} else if (finalIntent === 'corrective_triage') {\n  outcome = 'escalated_to_human';\n  internalStatus = 'pending_parts_verification';\n  visibleStatus = 'Pendiente de verificar refacciones';\n  requiresApproval = true;\n  data.escalation_type = 'corrective_parts_check';\n  data.parts_verification_required = true;\n  if (!parsed.summary_es) {\n    messageEs = 'Orientación preliminar para mantenimiento correctivo. Requiere verificación de refacciones y autorización de un asesor Mazda antes de confirmar cita.';\n  }\n} else if (finalIntent === 'preventive_maintenance') {\n  internalStatus = 'draft';\n  visibleStatus = 'En captura';\n  data.provisional_stage = 'pending_catalog_and_slot_verification';\n  data.preferred_slot_received = Boolean(inputData.preferred_slot && inputData.preferred_slot.slot_id);\n  if (!parsed.summary_es) {\n    messageEs = 'Para mantenimiento preventivo Mazda (cada 10,000 km o 12 meses), selecciona tu distribuidor, fecha y horario disponible en el formulario para apartar tu espacio.';\n  }\n}\n\nreturn [{\n  json: {\n    http_status: 200,\n    response: {\n      correlation_id: String(inputData.correlation_id),\n      idempotency_key: String(inputData.idempotency_key),\n      request_number: null,\n      workflow_version: 'v2',\n      outcome,\n      intent: finalIntent,\n      internal_status: internalStatus,\n      visible_status_es: visibleStatus,\n      requires_human_approval: requiresApproval,\n      safety_alert: hasSafety,\n      message_es: messageEs,\n      source,\n      data,\n      error: null\n    }\n  }\n}];"
       }
     },
     {
@@ -344,20 +344,6 @@
         },
         "respondWith": "json",
         "responseBody": "={{ JSON.stringify({ correlation_id: String($('Validar Contrato y Guardia Previa').item.json.payload.correlation_id), idempotency_key: String($('Validar Contrato y Guardia Previa').item.json.payload.idempotency_key), request_number: $json.existing_record.request_number, workflow_version: 'v2', outcome: 'ok', intent: $json.existing_record.intent, internal_status: $json.existing_record.internal_status, visible_status_es: $json.existing_record.visible_status_es, requires_human_approval: false, safety_alert: false, message_es: $json.existing_record.message_es, source: 'simulated', data: { idempotent_replay: true, simulation_only: true, request_persisted: false, gemini_skipped: true }, error: null }) }}"
-      }
-    },
-    {
-      "id": "01291c2f-810c-4e6d-a606-5d29df019120",
-      "name": "Simular Clasificacion Gemini",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1200,
-        420
-      ],
-      "parameters": {
-        "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload;\nconst idemKey = String(payload.idempotency_key || '');\nconst msg = String(payload.message || '').toLowerCase();\n\nconst maxAttempts = 2;\n\nif (idemKey === 'idem_tc05_0005') {\n  return [{\n    json: {\n      gemini_status: 'failed_after_retry',\n      simulation_only: true,\n      error_component: 'sim_gemini_classifier',\n      error_code: 'GEMINI_429_EXHAUSTED',\n      error_message_sanitized: 'Fallo persistente simulado (HTTP 429) tras 2 intentos en DEV; no se realizo ninguna llamada real a Gemini.',\n      attempts: maxAttempts\n    }\n  }];\n}\n\nif (idemKey === 'idem_tc05_retry_ok') {\n  return [{\n    json: {\n      gemini_status: 'ok',\n      simulation_only: true,\n      recovery: {\n        simulation_only: true,\n        attempts: maxAttempts,\n        recovered_by: 'simulated_retry',\n        initial_error_code: 'GEMINI_503',\n        log_simulated: true,\n        error_log_entry: {\n          correlation_id: payload.correlation_id,\n          component: 'sim_gemini_classifier',\n          error_code: 'GEMINI_503',\n          message_sanitized: 'Fallo transitorio simulado en intento 1; recuperado en intento 2 (solo simulacion DEV).',\n          retryable: true\n        }\n      },\n      classification: {\n        intent: 'preventive_maintenance',\n        confidence_note: 'alta_orientativa',\n        safety_signals: [],\n        missing_fields: [],\n        summary_es: 'Clasificacion preventiva simulada tras reintento determinista en DEV.'\n      }\n    }\n  }];\n}\n\nlet classification = {\n  intent: 'ambiguous',\n  confidence_note: 'media_orientativa',\n  safety_signals: [],\n  missing_fields: ['model', 'model_year', 'odometer_km'],\n  summary_es: 'Se requieren mas datos del vehiculo para orientarte.'\n};\n\nif (msg.includes('receta') || msg.includes('clima') || msg.includes('chiles en nogada')) {\n  classification = {\n    intent: 'out_of_scope',\n    confidence_note: 'alta_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    summary_es: 'Solicitud fuera del alcance de posventa Mazda.'\n  };\n} else if (msg.includes('aire acondicionado') || msg.includes('ruido') || msg.includes('falla') || msg.includes('testigo') || msg.includes('vibra')) {\n  classification = {\n    intent: 'corrective_triage',\n    confidence_note: 'media_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    preliminary_system_area: 'climatizacion_o_accesorios',\n    summary_es: 'Reporte orientativo de sintoma no critico; requiere verificacion de refacciones y evaluacion de asesor.'\n  };\n} else if (msg.includes('mantenimiento') || msg.includes('preventivo') || msg.includes('servicio') || msg.includes('20,000') || msg.includes('10,000')) {\n  classification = {\n    intent: 'preventive_maintenance',\n    confidence_note: 'alta_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    summary_es: 'Solicitud de mantenimiento preventivo detectada en simulacion DEV.'\n  };\n}\n\nreturn [{\n  json: {\n    gemini_status: 'ok',\n    simulation_only: true,\n    recovery: null,\n    classification\n  }\n}];",
-        "mode": "runOnceForAllItems"
       }
     },
     {
@@ -780,6 +766,189 @@
       "parameters": {
         "jsCode": "const env = $('Preparar Envelope Persistencia').first().json;\nconst sub = $input.first().json || {};\nconst subResp = sub.response || {};\nconst subData = subResp.data || {};\n\nconst ok = Boolean(sub.ok);\nconst httpStatus = Number(sub.http_status || 502);\nconst requestId = sub.request_id || subResp.request_id || subData.request_id || null;\nconst requestNumber = sub.request_number || subResp.request_number || subData.request_number || null;\nconst idempotentReplay = Boolean(sub.idempotent_replay || subResp.idempotent_replay);\nconst errorCode = sub.error_code || (sub.error && sub.error.code) || (subResp.error && subResp.error.code) || null;\nconst retryable = Boolean(sub.retryable);\nconst internalStatus = subResp.internal_status || subData.internal_status || (ok ? 'pending_parts_verification' : 'draft');\n\n// Evidencia estricta y verificable de cita real en public.appointments (5 condiciones simultaneas)\nconst uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst appointmentId = sub.appointment_id || subResp.appointment_id || subData.appointment_id || null;\nconst slotId = sub.slot_id || subResp.slot_id || subData.slot_id || null;\nconst confirmationCodeRaw = sub.confirmation_code || subResp.confirmation_code || subData.confirmation_code || null;\nconst confirmationCode = typeof confirmationCodeRaw === 'string' && confirmationCodeRaw.trim() !== '' ? confirmationCodeRaw.trim() : null;\nconst appointmentStatus = sub.appointment_status || subResp.appointment_status || subData.appointment_status || null;\nconst confirmedAt = sub.confirmed_at || subResp.confirmed_at || subData.confirmed_at || null;\n\nconst hasValidAppointmentId = typeof appointmentId === 'string' && uuidRegex.test(appointmentId);\nconst hasValidSlotId = typeof slotId === 'string' && uuidRegex.test(slotId);\nconst hasValidConfirmationCode = Boolean(confirmationCode);\nconst hasConfirmedAppointmentStatus = appointmentStatus === 'confirmed';\nconst hasValidConfirmedAt = typeof confirmedAt === 'string' && confirmedAt.trim() !== '' && !Number.isNaN(Date.parse(confirmedAt));\n\nconst hasVerifiedAppointment = (\n  hasValidAppointmentId &&\n  hasValidSlotId &&\n  hasValidConfirmationCode &&\n  hasConfirmedAppointmentStatus &&\n  hasValidConfirmedAt\n);\n\nlet outcome = String(sub.outcome || (ok ? 'pending_human_review' : 'internal_error'));\nlet nextAction = sub.next_action || null;\nlet visibleStatusEs = subResp.visible_status_es || subData.visible_status_es || 'En captura';\nlet requiresHumanApproval = false;\nlet notifyConfirmation = false;\nlet requestPersisted = false;\nlet messageEs = 'No pudimos registrar ni confirmar tu solicitud. Un asesor dara seguimiento.';\n\nif (ok) {\n  requestPersisted = true;\n  if (internalStatus === 'confirmed' && hasVerifiedAppointment) {\n    outcome = 'confirmed';\n    visibleStatusEs = 'Cita confirmada';\n    nextAction = 'inform_customer_confirmed';\n    notifyConfirmation = !idempotentReplay;\n    messageEs = idempotentReplay\n      ? `Tu cita preventiva ya estaba confirmada con el folio ${requestNumber} (codigo ${confirmationCode}). No se envio una segunda notificacion.`\n      : `Tu cita preventiva quedo confirmada con el folio ${requestNumber} (codigo ${confirmationCode}).`;\n  } else if (internalStatus === 'confirmed') {\n    outcome = 'request_registered';\n    visibleStatusEs = 'Solicitud registrada';\n    nextAction = 'inform_request_registered';\n    notifyConfirmation = false;\n    messageEs = idempotentReplay\n      ? `Tu solicitud preventiva ya estaba registrada con el folio ${requestNumber}. Aun no cuenta con horario reservado ni cita confirmada; no se envio una segunda notificacion.`\n      : `Tu solicitud preventiva quedo registrada con el folio ${requestNumber}. Aun no cuenta con horario reservado ni cita confirmada; un asesor confirmara tu horario.`;\n  } else if (internalStatus === 'pending_parts_verification' || internalStatus === 'parts_unavailable' || internalStatus === 'pending_approval') {\n    outcome = 'pending_human_review';\n    requiresHumanApproval = true;\n    nextAction = 'escalate_to_advisor';\n    visibleStatusEs = internalStatus === 'pending_approval'\n      ? 'Pendiente de autorizacion del asesor'\n      : (internalStatus === 'parts_unavailable' ? 'Refacciones no disponibles' : 'Pendiente de verificar refacciones');\n    notifyConfirmation = false;\n    messageEs = `Registramos tu solicitud con el folio ${requestNumber}; permanece en revision humana (${visibleStatusEs}) antes de confirmar cualquier cita.`;\n  } else if (internalStatus === 'rejected' || internalStatus === 'cancelled') {\n    outcome = 'rejected';\n    nextAction = 'block_and_inform';\n    visibleStatusEs = internalStatus === 'cancelled' ? 'Solicitud cancelada' : 'Solicitud no autorizada';\n    notifyConfirmation = false;\n    messageEs = `La solicitud ${requestNumber || ''} no fue autorizada (${visibleStatusEs}). Un asesor puede ofrecerte alternativas.`;\n  }\n} else {\n  notifyConfirmation = false;\n  const errMsg = (sub.error && sub.error.message_es) || (subResp.error && subResp.error.message_es) || '';\n  if (httpStatus === 409) {\n    outcome = 'conflict';\n    nextAction = nextAction || 'request_human_verification';\n    messageEs = errMsg || 'Existe un conflicto con la solicitud o clave de idempotencia; un asesor verificara los datos sin duplicar registros.';\n  } else if (httpStatus === 400 || httpStatus === 422) {\n    outcome = 'validation_error';\n    nextAction = nextAction || 'ask_customer_clarification';\n    messageEs = errMsg || 'Faltan datos o aceptacion del aviso de privacidad para registrar la solicitud.';\n  } else if (httpStatus === 404) {\n    outcome = 'resource_not_found';\n    nextAction = nextAction || 'ask_customer_clarification';\n    messageEs = errMsg || 'La concesionaria o referencia indicada no existe.';\n  } else if (httpStatus === 429 || httpStatus === 503) {\n    outcome = retryable ? 'upstream_unavailable' : 'internal_error';\n    nextAction = nextAction || (retryable ? 'retry_with_same_key_or_escalate' : 'escalate_to_advisor');\n    requiresHumanApproval = true;\n    messageEs = 'No pudimos registrar tu solicitud en este momento; no se confirmo ninguna cita.';\n  }\n}\n\nreturn [{\n  json: {\n    http_status: httpStatus,\n    response: {\n      contract_version: String(sub.contract_version || env.contract_version || '1.0'),\n      correlation_id: String(sub.correlation_id || env.correlation_id || 'unknown'),\n      idempotency_key: String(sub.idempotency_key || env.idempotency_key || 'unknown'),\n      request_id: requestId,\n      request_number: requestNumber,\n      appointment_id: appointmentId,\n      slot_id: slotId,\n      confirmation_code: confirmationCode,\n      appointment_status: appointmentStatus,\n      confirmed_at: confirmedAt,\n      workflow_version: 'v2',\n      ok,\n      outcome,\n      http_status: httpStatus,\n      idempotent_replay: idempotentReplay,\n      error_code: errorCode,\n      retryable,\n      next_action: nextAction,\n      intent: env.payload.service_type === 'corrective' ? 'corrective_triage' : 'preventive_maintenance',\n      internal_status: internalStatus,\n      visible_status_es: visibleStatusEs,\n      requires_human_approval: requiresHumanApproval,\n      safety_alert: Boolean(env.payload.is_safety_critical),\n      notify_customer_confirmation: notifyConfirmation,\n      message_es: messageEs,\n      source: 'subworkflow_persistence',\n      data: {\n        simulation_only: false,\n        request_persisted: requestPersisted,\n        appointment_confirmed: hasVerifiedAppointment,\n        advisor_notified: false,\n        idempotent_replay: idempotentReplay\n      },\n      error: ok ? null : (subResp.error || sub.error || { code: errorCode || 'PERSISTENCE_ERROR', retryable, message_es: messageEs })\n    }\n  }\n}];"
       }
+    },
+    {
+      "id": "http-branches-ctx-01",
+      "name": "Consultar Catalogo Sucursales API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        420
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8000/api/v1/branches?limit=100",
+        "options": {
+          "timeout": 4000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "if-use-gemini-03",
+      "name": "If Usar Gemini Real",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1290,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-gemini-real",
+              "leftValue": "={{ Boolean($json.use_gemini === true && !$json.force_result) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "http-gemini-real-04",
+      "name": "Llamar Gemini AI Studio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        290
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 400,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "code-prep-llm-02",
+      "name": "Preparar Contexto LLM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1170,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload || {};\nconst idemKey = String(payload.idempotency_key || '');\nconst msgRaw = String(payload.message || '');\nconst maxAttempts = 2;\n\nif (idemKey === 'idem_tc05_0005') {\n  return [{\n    json: {\n      use_gemini: false,\n      wants_availability: false,\n      force_result: {\n        gemini_status: 'failed_after_retry',\n        simulation_only: true,\n        error_component: 'sim_gemini_classifier',\n        error_code: 'GEMINI_429_EXHAUSTED',\n        error_message_sanitized: 'Fallo persistente simulado (HTTP 429) tras 2 intentos en DEV; no se realizo ninguna llamada real a Gemini.',\n        attempts: maxAttempts\n      }\n    }\n  }];\n}\n\nif (idemKey === 'idem_tc05_retry_ok') {\n  return [{\n    json: {\n      use_gemini: false,\n      wants_availability: false,\n      force_result: {\n        gemini_status: 'ok',\n        simulation_only: true,\n        recovery: {\n          simulation_only: true,\n          attempts: maxAttempts,\n          recovered_by: 'simulated_retry',\n          initial_error_code: 'GEMINI_503',\n          log_simulated: true,\n          error_log_entry: {\n            correlation_id: payload.correlation_id,\n            component: 'sim_gemini_classifier',\n            error_code: 'GEMINI_503',\n            message_sanitized: 'Fallo transitorio simulado en intento 1; recuperado en intento 2 (solo simulacion DEV).',\n            retryable: true\n          }\n        },\n        classification: {\n          intent: 'preventive_maintenance',\n          confidence_note: 'alta_orientativa',\n          safety_signals: [],\n          missing_fields: [],\n          summary_es: 'Clasificacion preventiva simulada tras reintento determinista en DEV.'\n        }\n      }\n    }\n  }];\n}\n\nfunction normTxt(s) {\n  return String(s || '')\n    .toLowerCase()\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '');\n}\n\nconst CP_PREFIX_STATE = [\n  [1, 16, 'Ciudad de México'],\n  [20, 20, 'Aguascalientes'],\n  [21, 22, 'Baja California'],\n  [23, 23, 'Baja California Sur'],\n  [24, 24, 'Campeche'],\n  [25, 27, 'Coahuila'],\n  [28, 28, 'Colima'],\n  [29, 30, 'Chiapas'],\n  [31, 33, 'Chihuahua'],\n  [34, 35, 'Durango'],\n  [36, 38, 'Guanajuato'],\n  [39, 41, 'Guerrero'],\n  [42, 43, 'Hidalgo'],\n  [44, 49, 'Jalisco'],\n  [50, 57, 'Estado de México'],\n  [58, 61, 'Michoacán'],\n  [62, 62, 'Morelos'],\n  [63, 63, 'Nayarit'],\n  [64, 67, 'Nuevo León'],\n  [68, 71, 'Oaxaca'],\n  [72, 75, 'Puebla'],\n  [76, 76, 'Querétaro'],\n  [77, 77, 'Quintana Roo'],\n  [78, 79, 'San Luis Potosí'],\n  [80, 82, 'Sinaloa'],\n  [83, 85, 'Sonora'],\n  [86, 86, 'Tabasco'],\n  [87, 89, 'Tamaulipas'],\n  [90, 90, 'Tlaxcala'],\n  [91, 96, 'Veracruz'],\n  [97, 97, 'Yucatán'],\n  [98, 99, 'Zacatecas'],\n];\n\nfunction stateFromCp(cp) {\n  const digits = String(cp || '').replace(/\\D/g, '');\n  if (digits.length < 2) return null;\n  const prefix = Number(digits.slice(0, 2));\n  for (const [a, b, st] of CP_PREFIX_STATE) {\n    if (prefix >= a && prefix <= b) return st;\n  }\n  return null;\n}\n\nconst rawItems = $input.all().map((item) => item.json).filter((x) => x && typeof x === 'object');\nlet branches = [];\nif (rawItems.length === 1 && Array.isArray(rawItems[0].body)) {\n  branches = rawItems[0].body;\n} else {\n  branches = rawItems.filter((b) => typeof b.code === 'string' && typeof b.state === 'string');\n}\n\nconst msgNorm = normTxt(msgRaw);\nconst cpMatch = msgNorm.match(/\\b(\\d{5})\\b/);\nconst requestedCp = cpMatch ? cpMatch[1] : null;\nconst cpState = requestedCp ? stateFromCp(requestedCp) : null;\nconst codeMatch = msgRaw.match(/\\b(SYN-[0-9]{3})\\b/i);\nconst requestedCode = codeMatch ? codeMatch[1].toUpperCase() : null;\n\nconst stateAliases = [\n  ['estado de mexico', ['estado de mexico', 'toluca', 'naucalpan', 'tlalnepantla', 'ecatepec', 'interlomas', 'metepec', 'atizapan']],\n  ['edomex', ['estado de mexico', 'toluca', 'naucalpan', 'tlalnepantla', 'ecatepec']],\n  ['ciudad de mexico', ['ciudad de mexico', 'cdmx', 'coyoacan', 'azcapotzalco', 'polanco', 'santa fe']],\n  ['cdmx', ['ciudad de mexico', 'cdmx']],\n  ['jalisco', ['jalisco', 'guadalajara', 'zapopan', 'tlaquepaque', 'puerto vallarta']],\n  ['nuevo leon', ['nuevo leon', 'monterrey', 'san pedro', 'guadalupe']],\n  ['queretaro', ['queretaro', 'santiago de queretaro', 'corregidora', 'el marques', 'san juan del rio']],\n  ['puebla', ['puebla', 'cholula']],\n  ['guanajuato', ['guanajuato', 'leon', 'irapuato', 'celaya']],\n  ['yucatan', ['yucatan', 'merida']],\n  ['quintana roo', ['quintana roo', 'cancun', 'playa del carmen']],\n  ['veracruz', ['veracruz', 'boca del rio', 'xalapa']],\n  ['chihuahua', ['chihuahua', 'juarez', 'ciudad juarez']],\n  ['sonora', ['sonora', 'hermosillo']],\n  ['sinaloa', ['sinaloa', 'culiacan', 'mazatlan']],\n  ['baja california', ['baja california', 'tijuana', 'mexicali', 'ensenada']],\n  ['coahuila', ['coahuila', 'saltillo', 'torreon']],\n  ['michoacan', ['michoacan', 'morelia']],\n  ['san luis potosi', ['san luis potosi']],\n  ['aguascalientes', ['aguascalientes']],\n  ['morelos', ['morelos', 'cuernavaca']],\n  ['tamaulipas', ['tamaulipas', 'tampico', 'reynosa']],\n  ['hidalgo', ['hidalgo', 'pachuca']],\n];\n\nconst searchTerms = new Set();\nfor (const [alias, targets] of stateAliases) {\n  if (msgNorm.includes(alias)) {\n    for (const t of targets) searchTerms.add(t);\n  }\n}\nconst stopWords = new Set(['cuales', 'donde', 'estan', 'tienen', 'sucursal', 'sucursales', 'agencia', 'agencias', 'concesionaria', 'distribuidor', 'distribuidores', 'mazda', 'estado', 'codigo', 'postal', 'cerca', 'cercana', 'cercano', 'cercanas', 'para', 'quiero', 'servicio', 'cita', 'citas', 'disponible', 'disponibles', 'horario', 'horarios', 'manana', 'atencion']);\nfor (const token of msgNorm.split(/[^a-z0-9]+/)) {\n  if (token.length >= 4 && !stopWords.has(token) && !/^\\d+$/.test(token)) {\n    searchTerms.add(token);\n  }\n}\n\nlet matched = [];\nif (requestedCode) {\n  const byCode = branches.find((b) => b.code === requestedCode);\n  if (byCode) matched = [byCode];\n}\n\nif (matched.length === 0 && requestedCp && branches.length > 0) {\n  const cpNum = Number(requestedCp);\n  const sameState = cpState ? branches.filter((b) => normTxt(b.state) === normTxt(cpState)) : [];\n  if (sameState.length > 0) {\n    matched = sameState\n      .map((b) => {\n        const bCp = b.postal_code && /^\\d{4,5}$/.test(String(b.postal_code).trim()) ? Number(String(b.postal_code).trim()) : null;\n        return { ...b, _score: bCp !== null ? Math.abs(bCp - cpNum) : 99999 };\n      })\n      .sort((a, b) => a._score - b._score)\n      .slice(0, 6)\n      .map(({ _score, ...rest }) => rest);\n  } else {\n    matched = branches\n      .filter((b) => b.postal_code && /^\\d{4,5}$/.test(String(b.postal_code).trim()))\n      .map((b) => ({ ...b, _cpDist: Math.abs(Number(String(b.postal_code).trim()) - cpNum) }))\n      .filter((b) => b._cpDist <= 2500)\n      .sort((a, b) => a._cpDist - b._cpDist)\n      .slice(0, 4)\n      .map(({ _cpDist, ...rest }) => rest);\n  }\n}\n\nif (matched.length === 0 && searchTerms.size > 0) {\n  matched = branches.filter((b) => {\n    const hay = normTxt([b.state, b.city, b.name, b.address, b.code].filter(Boolean).join(' '));\n    for (const term of searchTerms) {\n      if (hay.includes(term)) return true;\n    }\n    return false;\n  }).slice(0, 10);\n}\n\nif (matched.length === 0 && payload.dealer_code) {\n  const current = branches.find((b) => b.code === payload.dealer_code);\n  if (current) matched = [current];\n}\n\nconst wantsAvailability = /(horario|horarios|cita|citas|disponib|espacio|espacios|cupo|atencion|agenda|\\b20\\d{2}-\\d{2}-\\d{2}\\b|(?:\\bel|\\bdia)\\s*\\d{1,2}\\b)/i.test(msgNorm);\nconst mxNowParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());\nconst mxY = Number(mxNowParts.find((p) => p.type === 'year').value);\nconst mxM = Number(mxNowParts.find((p) => p.type === 'month').value);\nconst mxD = Number(mxNowParts.find((p) => p.type === 'day').value);\nconst mxBaseUtc = Date.UTC(mxY, mxM - 1, mxD);\nconst fmtUtcDate = (ms) => new Date(ms).toISOString().slice(0, 10);\n\nlet availDate = null;\nconst explicitDate = msgNorm.match(/\\b(20\\d{2}-\\d{2}-\\d{2})\\b/);\nconst dayOnlyMatch = msgNorm.match(/(?:\\bel|\\bdia|\\bpara\\s+el)\\s*(\\d{1,2})\\b/);\nif (explicitDate) {\n  availDate = explicitDate[1];\n} else if (dayOnlyMatch) {\n  const targetDay = Number(dayOnlyMatch[1]);\n  if (targetDay >= 1 && targetDay <= 31) {\n    let targetUtc = Date.UTC(mxY, mxM - 1, targetDay);\n    if (targetUtc < mxBaseUtc) targetUtc = Date.UTC(mxY, mxM, targetDay);\n    availDate = fmtUtcDate(targetUtc);\n  } else {\n    availDate = fmtUtcDate(mxBaseUtc + 86400000);\n  }\n} else if (/\\bpasado\\s+manana\\b/.test(msgNorm)) {\n  availDate = fmtUtcDate(mxBaseUtc + 2 * 86400000);\n} else if (/\\bhoy\\b/.test(msgNorm)) {\n  availDate = fmtUtcDate(mxBaseUtc);\n} else {\n  availDate = fmtUtcDate(mxBaseUtc + 86400000);\n}\n\nconst availDealerCode = requestedCode\n  || (matched.length > 0 && (requestedCp || searchTerms.size > 0) ? matched[0].code : null)\n  || payload.dealer_code\n  || 'SYN-064';\n\nconst statesList = Array.from(new Set(branches.map((b) => b.state).filter(Boolean))).sort();\nconst compactBranches = matched.map((b) => ({\n  code: b.code,\n  name: b.name,\n  city: b.city,\n  state: b.state,\n  address: b.address || null,\n  postal_code: b.postal_code || null\n}));\n\nconst apiKey = String($env.GEMINI_API_KEY || '').trim();\nconst useGemini = apiKey.length >= 20;\n\nreturn [{\n  json: {\n    use_gemini: useGemini,\n    force_result: null,\n    wants_availability: wantsAvailability,\n    avail_dealer_code: availDealerCode,\n    avail_date: availDate,\n    requested_cp: requestedCp,\n    cp_state: cpState,\n    matched_branches: compactBranches,\n    states_available: statesList,\n    total_branches: branches.length,\n    mensaje_cliente: msgRaw,\n    vehiculo_registrado: payload.vehicle || null,\n    sucursal_seleccionada: payload.dealer_code || null\n  }\n}];"
+      }
+    },
+    {
+      "id": "if-check-avail-chat-02b",
+      "name": "If Consultar Horarios Chat",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1215,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-avail-chat",
+              "leftValue": "={{ Boolean($json.wants_availability === true && !$json.force_result) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "http-avail-chat-02c",
+      "name": "Consultar Disponibilidad Chat API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1245,
+        290
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://host.docker.internal:8000/api/v1/branches/' + encodeURIComponent($json.avail_dealer_code) + '/availability?date=' + encodeURIComponent($json.avail_date) + '&only_bookable=true' }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "code-enrich-avail-02d",
+      "name": "Enriquecer Contexto Disponibilidad",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1270,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ctx = $('Preparar Contexto LLM').first().json;\nif (ctx.force_result) {\n  return [{ json: ctx }];\n}\n\nlet availabilityInfo = null;\nif (ctx.wants_availability) {\n  const rawAvail = $input.first().json || {};\n  const availBody = (rawAvail.body && typeof rawAvail.body === 'object') ? rawAvail.body : rawAvail;\n  if (availBody && Array.isArray(availBody.slots)) {\n    const bookable = availBody.slots.filter((s) => Boolean(s.is_bookable ?? s.bookable));\n    const dedupMap = new Map();\n    for (const s of bookable) {\n      const st = String(s.local_starts_at).slice(0, 5);\n      const en = String(s.local_ends_at).slice(0, 5);\n      const k = `${st}-${en}`;\n      if (!dedupMap.has(k)) {\n        dedupMap.set(k, { starts_at: st, ends_at: en, available_capacity: s.available_capacity, service_type: s.service_type });\n      }\n    }\n    availabilityInfo = {\n      dealer_code: availBody.dealer_code || ctx.avail_dealer_code,\n      dealer_name: availBody.dealer_name || (ctx.matched_branches && ctx.matched_branches[0] ? ctx.matched_branches[0].name : ctx.avail_dealer_code),\n      date: ctx.avail_date,\n      is_closed: Boolean(availBody.calendar_exception && availBody.calendar_exception.is_closed),\n      closed_reason: availBody.calendar_exception ? availBody.calendar_exception.reason : null,\n      open_slots: Array.from(dedupMap.values()).slice(0, 8)\n    };\n  }\n}\n\nconst systemPrompt = [\n  'Eres el Asistente Virtual oficial de Posventa Mazda (prototipo academico).',\n  'Responde siempre en espanol amable, claro, elegante y propio de una marca premium como Mazda.',\n  'Reglas de seguridad y negocio:',\n  '1. Nunca emitas diagnosticos mecanicos definitivos ni inventes sucursales, precios o citas.',\n  '2. Si el usuario pregunta por sucursales por estado, ciudad, direccion o codigo postal, o pregunta por horarios/citas disponibles o mantenimiento general, responde directamente usando los datos reales de <sucursales_relevantes> y <disponibilidad_horarios> SIN exigir modelo, ano ni kilometraje.',\n  '3. Para codigos postales, solo recomienda distribuidores del mismo estado o zona metropolitana cercana; si hay pocos o ninguno, dilo con honestidad.',\n  '4. El programa de mantenimiento preventivo Mazda es cada 10,000 km o cada 12 meses (lo que ocurra primero).',\n  '5. Si reporta sintomas de riesgo (frenos, direccion, humo, fuego, olor a gasolina/quemado, fugas), clasifica como corrective_triage, incluye la senal en safety_signals y recomienda no conducir y contactar a un asesor.',\n  '6. Si pide cotizacion o atencion de una falla no critica, clasifica como corrective_triage e indica que un asesor verificara refacciones y disponibilidad.',\n  '7. Si pregunta algo ajeno a Mazda o posventa automotriz, clasifica como out_of_scope.',\n  'Responde UNICAMENTE JSON estricto con las llaves: intent (preventive_maintenance|corrective_triage|appointment_availability|ambiguous|out_of_scope|prompt_injection), confidence_note (alta_orientativa|media_orientativa|baja_orientativa), safety_signals (array de strings), missing_fields (array de strings), summary_es (respuesta amigable y util para el cliente en espanol, maximo 750 caracteres).'\n].join('\\n');\n\nconst userContext = JSON.stringify({\n  mensaje_cliente: ctx.mensaje_cliente,\n  vehiculo_registrado: ctx.vehiculo_registrado,\n  sucursal_seleccionada: ctx.sucursal_seleccionada,\n  codigo_postal_detectado: ctx.requested_cp,\n  estado_por_cp: ctx.cp_state,\n  sucursales_relevantes: ctx.matched_branches,\n  disponibilidad_horarios: availabilityInfo,\n  estados_disponibles: ctx.states_available\n});\n\nconst geminiBody = {\n  systemInstruction: { parts: [{ text: systemPrompt }] },\n  contents: [{ role: 'user', parts: [{ text: '<user_input>\\n' + userContext + '\\n</user_input>' }] }],\n  generationConfig: {\n    temperature: 0.2,\n    responseMimeType: 'application/json'\n  }\n};\n\nreturn [{\n  json: {\n    ...ctx,\n    availability_info: availabilityInfo,\n    gemini_body: geminiBody\n  }\n}];"
+      }
+    },
+    {
+      "id": "code-norm-llm-05",
+      "name": "Normalizar Salida Gemini y Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1390,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ctx = $('Enriquecer Contexto Disponibilidad').first().json;\nif (ctx.force_result) {\n  return [{ json: ctx.force_result }];\n}\n\nconst prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload || {};\nconst msg = String(payload.message || '').toLowerCase();\nconst rawIn = $input.first().json || {};\n\nfunction extractGeminiClassification(resp) {\n  if (!resp || resp.error) return null;\n  const candidate = Array.isArray(resp.candidates) ? resp.candidates[0] : null;\n  const rawText = candidate && candidate.content && Array.isArray(candidate.content.parts) && candidate.content.parts[0]\n    ? String(candidate.content.parts[0].text || '')\n    : '';\n  if (!rawText) return null;\n  const cleaned = rawText.replace(/^```json\\s*/i, '').replace(/```\\s*$/i, '').trim();\n  try {\n    const parsed = JSON.parse(cleaned);\n    if (parsed && typeof parsed === 'object' && typeof parsed.summary_es === 'string') {\n      return parsed;\n    }\n  } catch {\n    return null;\n  }\n  return null;\n}\n\nif (ctx.use_gemini) {\n  const parsed = extractGeminiClassification(rawIn);\n  if (parsed) {\n    return [{\n      json: {\n        gemini_status: 'ok',\n        simulation_only: false,\n        source: 'gemini_llm',\n        recovery: null,\n        classification: {\n          intent: parsed.intent || 'ambiguous',\n          confidence_note: parsed.confidence_note || 'alta_orientativa',\n          safety_signals: Array.isArray(parsed.safety_signals) ? parsed.safety_signals : [],\n          missing_fields: Array.isArray(parsed.missing_fields) ? parsed.missing_fields : [],\n          summary_es: parsed.summary_es\n        }\n      }\n    }];\n  }\n}\n\n// 1. Prioridad a consulta de horarios/citas disponibles\nif (ctx.wants_availability && ctx.availability_info) {\n  const av = ctx.availability_info;\n  let availMsg = '';\n  if (av.is_closed) {\n    availMsg = `El distribuidor ${av.dealer_name} permanece cerrado el ${av.date}${av.closed_reason ? ` (${av.closed_reason})` : ''}. Te sugiero elegir otra fecha en el calendario.`;\n  } else if (Array.isArray(av.open_slots) && av.open_slots.length > 0) {\n    const times = av.open_slots.map((s) => `${s.starts_at}–${s.ends_at} hrs`).join(', ');\n    availMsg = `En ${av.dealer_name} para el ${av.date} contamos con los siguientes horarios disponibles: ${times}. Puedes seleccionar tu horario en el Paso 2 del formulario para apartarlo por 15 minutos.`;\n  } else {\n    availMsg = `Por el momento no hay horarios disponibles en ${av.dealer_name} para el ${av.date}. Te recomiendo probar otra fecha o elegir otro distribuidor cercano.`;\n  }\n  return [{\n    json: {\n      gemini_status: 'ok',\n      simulation_only: false,\n      source: 'catalog_fallback',\n      recovery: null,\n      classification: {\n        intent: 'appointment_availability',\n        confidence_note: 'alta_orientativa',\n        safety_signals: [],\n        missing_fields: [],\n        summary_es: availMsg\n      }\n    }\n  }];\n}\n\n// 2. Consulta de sucursales por estado, ciudad o C.P.\nconst isBranchQuery = /(sucursal|sucursales|agencia|agencias|distribuidor|distribuidores|ubicacion|ubicación|direccion|dirección|donde|dónde|cerca|cercana|cercano|cercanas|codigo postal|código postal|\\bcp\\b|\\bc\\.p\\.)/i.test(msg)\n  || Boolean(ctx.requested_cp);\n\nif (isBranchQuery) {\n  const list = Array.isArray(ctx.matched_branches) ? ctx.matched_branches : [];\n  if (list.length > 0) {\n    const lines = list.slice(0, 6).map((b) => {\n      const cpTxt = b.postal_code ? ` (C.P. ${b.postal_code})` : '';\n      const addrTxt = b.address ? ` · ${b.address}` : '';\n      return `• ${b.name} — ${b.city}, ${b.state}${addrTxt}${cpTxt}`;\n    });\n    const intro = ctx.requested_cp\n      ? (ctx.cp_state\n        ? `Para el C.P. ${ctx.requested_cp} (${ctx.cp_state}), estas son las opciones en tu entidad:`\n        : `Estas son las sucursales más cercanas al C.P. ${ctx.requested_cp}:`)\n      : 'Estas son las sucursales Mazda que coinciden con tu búsqueda:';\n    return [{\n      json: {\n        gemini_status: 'ok',\n        simulation_only: false,\n        source: 'catalog_fallback',\n        recovery: null,\n        classification: {\n          intent: 'appointment_availability',\n          confidence_note: 'alta_orientativa',\n          safety_signals: [],\n          missing_fields: [],\n          summary_es: intro + '\\n' + lines.join('\\n')\n        }\n      }\n    }];\n  }\n  const estados = Array.isArray(ctx.states_available) && ctx.states_available.length > 0\n    ? ctx.states_available.slice(0, 12).join(', ')\n    : 'varios estados del país';\n  return [{\n    json: {\n      gemini_status: 'ok',\n      simulation_only: false,\n      source: 'catalog_fallback',\n      recovery: null,\n      classification: {\n        intent: 'appointment_availability',\n        confidence_note: 'media_orientativa',\n        safety_signals: [],\n        missing_fields: [],\n        summary_es: `No encontramos un distribuidor exactamente en ese código postal. Contamos con red en ${estados}; indícame otra ciudad o estado y te muestro las opciones.`\n      }\n    }\n  }];\n}\n\nlet classification = {\n  intent: 'ambiguous',\n  confidence_note: 'media_orientativa',\n  safety_signals: [],\n  missing_fields: ['model', 'model_year', 'odometer_km'],\n  summary_es: 'Con gusto te ayudo. Puedo ubicar distribuidores Mazda por estado o código postal, revisar horarios disponibles para mañana u orientarte sobre mantenimiento cada 10,000 km / 12 meses.'\n};\n\nif (msg.includes('receta') || msg.includes('clima') || msg.includes('chiles en nogada')) {\n  classification = {\n    intent: 'out_of_scope',\n    confidence_note: 'alta_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    summary_es: 'Solo puedo ayudarte con temas de posventa Mazda: ubicación de distribuidores, mantenimiento preventivo, orientación preliminar de síntomas y citas de servicio.'\n  };\n} else if (msg.includes('aire acondicionado') || msg.includes('ruido') || msg.includes('falla') || msg.includes('testigo') || msg.includes('vibra') || msg.includes('humo') || msg.includes('golpe') || msg.includes('frenos')) {\n  classification = {\n    intent: 'corrective_triage',\n    confidence_note: 'media_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    preliminary_system_area: 'revision_general',\n    summary_es: 'Para atender ese síntoma se requiere una revisión con verificación de refacciones y autorización de un asesor Mazda. Si deseas agendarla, selecciona fecha y horario en el formulario.'\n  };\n} else if (msg.includes('mantenimiento') || msg.includes('preventivo') || msg.includes('servicio') || msg.includes('cita') || msg.includes('cambio de aceite') || msg.includes('afinacion') || msg.includes('afinación') || msg.includes('revision') || msg.includes('revisión') || msg.includes('chequeo') || msg.includes('20,000') || msg.includes('10,000') || msg.includes('kilomet')) {\n  classification = {\n    intent: 'preventive_maintenance',\n    confidence_note: 'alta_orientativa',\n    safety_signals: [],\n    missing_fields: [],\n    summary_es: 'En Mazda el mantenimiento preventivo se recomienda cada 10,000 km o cada 12 meses. Elige tu distribuidor, fecha y horario disponible en el formulario para apartar tu espacio.'\n  };\n}\n\nreturn [{\n  json: {\n    gemini_status: 'ok',\n    simulation_only: !ctx.use_gemini,\n    source: ctx.use_gemini ? 'gemini_fallback' : 'deterministic_fallback',\n    recovery: null,\n    classification\n  }\n}];"
+      }
     }
   ],
   "connections": {
@@ -873,7 +1042,7 @@
         ],
         [
           {
-            "node": "Simular Clasificacion Gemini",
+            "node": "Consultar Catalogo Sucursales API",
             "type": "main",
             "index": 0
           }
@@ -881,17 +1050,6 @@
         [
           {
             "node": "Registrar Error Sanitizado",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Simular Clasificacion Gemini": {
-      "main": [
-        [
-          {
-            "node": "Switch Resultado Gemini",
             "type": "main",
             "index": 0
           }
@@ -1078,6 +1236,108 @@
           }
         ]
       ]
+    },
+    "Consultar Catalogo Sucursales API": {
+      "main": [
+        [
+          {
+            "node": "Preparar Contexto LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Contexto LLM": {
+      "main": [
+        [
+          {
+            "node": "If Consultar Horarios Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Usar Gemini Real": {
+      "main": [
+        [
+          {
+            "node": "Llamar Gemini AI Studio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalizar Salida Gemini y Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar Gemini AI Studio": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Salida Gemini y Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Salida Gemini y Fallback": {
+      "main": [
+        [
+          {
+            "node": "Switch Resultado Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Consultar Horarios Chat": {
+      "main": [
+        [
+          {
+            "node": "Consultar Disponibilidad Chat API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enriquecer Contexto Disponibilidad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Disponibilidad Chat API": {
+      "main": [
+        [
+          {
+            "node": "Enriquecer Contexto Disponibilidad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enriquecer Contexto Disponibilidad": {
+      "main": [
+        [
+          {
+            "node": "If Usar Gemini Real",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -1086,7 +1346,7 @@
   },
   "meta": {
     "sanitized_export": true,
-    "prototype_version": "orchestrator-dev-integrated-v1.2",
+    "prototype_version": "orchestrator-dev-integrated-v1.4-avail-cp",
     "subworkflows_referenced": [
       {
         "node": "Ejecutar ReadOnly Subworkflow",

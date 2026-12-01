@@ -106,12 +106,15 @@ class SupabaseGateway:
             raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY no está configurada en el entorno.")
 
     def _service_headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        key = self.settings.supabase_service_role_key
         headers = {
-            "apikey": self.settings.supabase_service_role_key,
-            "Authorization": f"Bearer {self.settings.supabase_service_role_key}",
+            "apikey": key,
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
+        # Las claves nuevas `sb_secret_*` no son JWT y se autentican solo mediante `apikey`.
+        if not key.startswith("sb_secret_"):
+            headers["Authorization"] = f"Bearer {key}"
         if extra:
             headers.update(extra)
         return headers
@@ -125,6 +128,54 @@ class SupabaseGateway:
         try:
             async with httpx.AsyncClient(timeout=self.settings.supabase_timeout_seconds) as client:
                 resp = await client.get(url, headers=self._service_headers(), params=params)
+        except httpx.HTTPError as exc:
+            raise SupabaseAPIError(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "SUPABASE_UNAVAILABLE",
+                "No fue posible conectar con Supabase.",
+            ) from exc
+
+        if resp.status_code >= 400:
+            raise map_postgrest_error(resp)
+        data = resp.json()
+        return data if isinstance(data, list) else [data]
+
+    async def rest_insert(self, resource: str, payload: dict[str, Any]) -> list[dict[str, Any]]:
+        url = f"{self.settings.rest_url}/{resource.lstrip('/')}"
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.supabase_timeout_seconds) as client:
+                resp = await client.post(
+                    url,
+                    headers=self._service_headers({"Prefer": "return=representation"}),
+                    json=payload,
+                )
+        except httpx.HTTPError as exc:
+            raise SupabaseAPIError(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "SUPABASE_UNAVAILABLE",
+                "No fue posible conectar con Supabase.",
+            ) from exc
+
+        if resp.status_code >= 400:
+            raise map_postgrest_error(resp)
+        data = resp.json()
+        return data if isinstance(data, list) else [data]
+
+    async def rest_patch(
+        self,
+        resource: str,
+        params: list[tuple[str, str]] | dict[str, str],
+        payload: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        url = f"{self.settings.rest_url}/{resource.lstrip('/')}"
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.supabase_timeout_seconds) as client:
+                resp = await client.patch(
+                    url,
+                    headers=self._service_headers({"Prefer": "return=representation"}),
+                    params=params,
+                    json=payload,
+                )
         except httpx.HTTPError as exc:
             raise SupabaseAPIError(
                 status.HTTP_503_SERVICE_UNAVAILABLE,

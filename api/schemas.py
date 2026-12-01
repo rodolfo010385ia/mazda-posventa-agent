@@ -6,7 +6,7 @@ from datetime import date, datetime, time
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ErrorResponse(BaseModel):
@@ -31,13 +31,13 @@ class BranchSummary(BaseModel):
     name: str
     state: str
     city: str
+    address: str | None = None
+    postal_code: str | None = None
     timezone: str
     is_active: bool
 
 
 class BranchDetail(BranchSummary):
-    address: str | None = None
-    postal_code: str | None = None
     phone: str | None = None
     email: str | None = None
     created_at: datetime
@@ -48,8 +48,13 @@ class ServiceCatalogItem(BaseModel):
     code: str
     name: str
     service_category: Literal["preventive", "corrective"]
+    service_modality: Literal["standard", "express", "general"] = "standard"
     description: str | None = None
     default_duration_minutes: int
+    interval_km: int | None = None
+    interval_months: int | None = None
+    estimated_price_mxn: float | None = None
+    price_notes: str | None = None
     requires_parts_check: bool
     is_active: bool
 
@@ -60,13 +65,34 @@ class BranchServiceItem(BaseModel):
     service_code: str
     service_name: str
     service_category: Literal["preventive", "corrective"]
+    service_modality: Literal["standard", "express", "general"] = "standard"
     description: str | None = None
     default_duration_minutes: int
     duration_minutes_override: int | None = None
     effective_duration_minutes: int
+    interval_km: int | None = None
+    interval_months: int | None = None
+    estimated_price_mxn: float | None = None
+    price_notes: str | None = None
     requires_parts_check: bool
     max_concurrent_capacity: int
     is_active: bool
+
+
+class MaintenanceCatalogItem(BaseModel):
+    id: UUID
+    model: str
+    model_year_from: int | None = None
+    model_year_to: int | None = None
+    service_code: str
+    service_name: str
+    interval_km: int | None = None
+    interval_months: int | None = None
+    included_activities: list[str] = Field(default_factory=list)
+    displayed_price: float | None = None
+    currency: str = "MXN"
+    source_url: str | None = None
+    is_active: bool = True
 
 
 class AvailabilitySlotItem(BaseModel):
@@ -126,6 +152,9 @@ class HoldResponse(BaseModel):
     released_at: datetime | None = None
     converted_at: datetime | None = None
     created_at: datetime
+    requires_customer_email_confirmation: bool = False
+    confirmation_window_minutes: int | None = None
+    email_delivery_status: Literal["pending", "sent", "failed", "skipped"] | None = None
 
 
 class ReleaseHoldResponse(BaseModel):
@@ -139,9 +168,14 @@ class DraftCustomerInput(BaseModel):
     """Datos mínimos del solicitante para crear borrador V2.7."""
 
     first_name: str = Field(..., min_length=1, max_length=120)
-    last_name: str | None = Field(default=None, max_length=120)
+    last_name: str = Field(..., min_length=1, max_length=120)
     email: str | None = Field(default=None, max_length=254)
     phone: str = Field(..., min_length=8, max_length=32)
+
+    @field_validator("last_name", mode="before")
+    @classmethod
+    def normalize_last_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class DraftVehicleInput(BaseModel):
@@ -150,6 +184,10 @@ class DraftVehicleInput(BaseModel):
     model: str = Field(..., min_length=1, max_length=120)
     model_year: int | None = Field(default=2024, ge=1990, le=2035)
     odometer_km: int | None = Field(default=None, ge=0, le=2000000)
+    vin: str | None = Field(default=None, max_length=32)
+    vin_demo: str | None = Field(default=None, max_length=32)
+    plate: str | None = Field(default=None, max_length=24)
+    plate_demo: str | None = Field(default=None, max_length=24)
 
 
 class CreateDraftRequestPayload(BaseModel):
@@ -194,7 +232,11 @@ class AdvisorDecisionRequest(BaseModel):
         "reject",
         "parts_unavailable",
         "mark_parts_unavailable",
+        "parts_available",
+        "mark_parts_available",
+        "request_more_info",
         "resume_after_info",
+        "escalate_safety",
     ]
     idempotency_key: str = Field(..., min_length=4, max_length=128)
     correlation_id: str | None = Field(default=None, max_length=128)
@@ -230,6 +272,7 @@ class AdvisorDecisionResponse(BaseModel):
     correlation_id: str
     idempotency_key: str
     data: AdvisorDecisionData
+    slack_notification: Literal["sent", "skipped", "failed"] | None = None
 
 
 class CreateAppointmentRequest(BaseModel):
@@ -255,3 +298,56 @@ class AppointmentResponse(BaseModel):
     cancelled_at: datetime | None = None
     created_at: datetime
     idempotent_replay: bool = False
+
+
+class VinCheckResponse(BaseModel):
+    """Resultado de validación de citas o apartados activos para un VIN."""
+
+    vin: str
+    has_active_booking: bool = False
+    booking_type: Literal["appointment", "hold"] | None = None
+    request_id: UUID | None = None
+    request_number: str | None = None
+    status: str | None = None
+    confirmation_code: str | None = None
+    dealer_code: str | None = None
+    dealer_name: str | None = None
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
+    message_es: str | None = None
+
+
+class RescheduleAppointmentRequest(BaseModel):
+    """Solicitud de consulta o reagendamiento de cita preventiva verificando titularidad."""
+
+    request_number: str | None = Field(default=None, max_length=64)
+    confirmation_code: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=254)
+    vin: str | None = Field(default=None, max_length=32)
+    phone: str | None = Field(default=None, max_length=32)
+    new_slot_id: UUID | None = None
+    channel: Literal["web", "telegram", "api"] = "api"
+
+
+class RescheduleAppointmentResponse(BaseModel):
+    """Respuesta de consulta o reagendamiento con envío de confirmación por correo (1 hora)."""
+
+    ok: bool = True
+    verified: bool = True
+    action: Literal["lookup", "reschedule_pending_confirmation"]
+    request_id: UUID
+    request_number: str
+    appointment_id: UUID | None = None
+    confirmation_code: str | None = None
+    dealer_code: str | None = None
+    dealer_name: str | None = None
+    service_code: str | None = None
+    service_name: str | None = None
+    current_slot_label: str | None = None
+    new_hold_id: UUID | None = None
+    new_hold_token: str | None = None
+    new_slot_label: str | None = None
+    expires_at: datetime | None = None
+    confirmation_window_minutes: int | None = None
+    email_delivery_status: Literal["pending", "sent", "failed", "skipped"] | None = None
+    message_es: str

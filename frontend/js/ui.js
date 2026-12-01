@@ -25,6 +25,58 @@ function formatDateTime(iso) {
   });
 }
 
+function formatTimeOnly(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function renderWorkflowStepper(stepperEl, req, hasConfirmedAppt) {
+  if (!stepperEl || !req) return;
+  stepperEl.replaceChildren();
+
+  const status = req.status;
+  const isClosedNegative = ['rejected', 'cancelled', 'expired'].includes(status);
+
+  let step1State = 'is-done';
+  let step2State = '';
+  let step3State = '';
+
+  if (status === 'pending_parts_verification' || status === 'parts_unavailable') {
+    step1State = 'is-active';
+  } else if (hasConfirmedAppt || status === 'completed') {
+    step1State = 'is-done';
+    step2State = 'is-done';
+    step3State = 'is-done';
+  } else if (isClosedNegative) {
+    step1State = 'is-closed';
+    step2State = 'is-closed';
+    step3State = 'is-closed';
+  } else {
+    // pending_approval, awaiting_customer_info o confirmed en cola de outbox
+    step1State = 'is-done';
+    step2State = status === 'confirmed' ? 'is-done' : 'is-active';
+    step3State = status === 'confirmed' ? 'is-active' : '';
+  }
+
+  const steps = [
+    { num: '1', label: 'Recepción y refacciones', cls: step1State },
+    { num: '2', label: 'Revisión y autorización', cls: step2State },
+    { num: '3', label: isClosedNegative ? (STATUS_LABELS_ES[status] || 'Cerrada') : 'Cita confirmada', cls: step3State }
+  ];
+
+  for (const st of steps) {
+    const item = el('div', `wf-step${st.cls ? ` ${st.cls}` : ''}`);
+    item.appendChild(el('span', 'wf-step-num', st.cls === 'is-done' ? '✓' : st.num));
+    item.appendChild(el('span', '', st.label));
+    stepperEl.appendChild(item);
+  }
+}
+
 function formatCustomerSafe(customer) {
   if (!customer) return 'Cliente sintético';
   const first = String(customer.first_name || '').trim();
@@ -95,6 +147,7 @@ export function renderInboxList(listEl, countEl, requests, store, onSelect) {
 
   for (const req of requests) {
     const dealer = store.getDealerById(req.dealer_id);
+    const svc = typeof store.getServiceById === 'function' ? store.getServiceById(req.service_id) : null;
     const li = el('li', `inbox-item${req.id === selectedId ? ' active' : ''}`);
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', String(req.id === selectedId));
@@ -108,8 +161,22 @@ export function renderInboxList(listEl, countEl, requests, store, onSelect) {
     const vehicleTxt = req.vehicles ? `${req.vehicles.model} (${req.vehicles.model_year})` : 'Vehículo sin detalle';
     const priorityTxt = req.is_safety_critical ? 'CRÍTICA' : 'Estándar';
     const dealerTxt = dealer ? dealer.code : 'Agencia';
-    li.appendChild(el('div', 'inbox-item-meta', `${formatCustomerSafe(req.customers)} · ${vehicleTxt}`));
-    li.appendChild(el('div', 'inbox-item-meta', `${dealerTxt} · ${priorityTxt} · ${formatDateTime(req.created_at)}`));
+    const svcShort = svc ? ` · ${svc.name}` : '';
+    li.appendChild(el('div', 'inbox-item-meta', `${formatCustomerSafe(req.customers)} · ${vehicleTxt}${svcShort}`));
+    li.appendChild(el('div', 'inbox-item-meta', `${dealerTxt} · ${priorityTxt} · Solicitud: ${formatDateTime(req.created_at)}`));
+
+    const appt = store.getConfirmedAppointmentForRequest(req.id);
+    const activeHold = typeof store.getActiveHoldForRequest === 'function' ? store.getActiveHoldForRequest(req.id) : null;
+    const slotObj = typeof store.getSlotById === 'function'
+      ? store.getSlotById((appt && appt.slot_id) || (activeHold && activeHold.slot_id))
+      : null;
+    if (appt && slotObj) {
+      li.appendChild(el('span', 'inbox-slot-pill is-confirmed', `✓ Cita: ${formatDateTime(slotObj.starts_at)}`));
+    } else if (activeHold && slotObj) {
+      li.appendChild(el('span', 'inbox-slot-pill', `Apartado: ${formatDateTime(slotObj.starts_at)}`));
+    } else if (req.preferred_slot_start) {
+      li.appendChild(el('span', 'inbox-slot-pill', `Horario solicitado: ${formatDateTime(req.preferred_slot_start)}`));
+    }
 
     li.addEventListener('click', () => onSelect(req.id));
     li.addEventListener('keydown', (ev) => {
@@ -142,13 +209,21 @@ export function renderRequestDetail(elements, store, onActionClick) {
   elements.detailContent.classList.remove('hidden');
 
   const dealer = store.getDealerById(req.dealer_id);
+  const svc = typeof store.getServiceById === 'function' ? store.getServiceById(req.service_id) : null;
   const appt = store.getConfirmedAppointmentForRequest(req.id);
+  const activeHold = typeof store.getActiveHoldForRequest === 'function' ? store.getActiveHoldForRequest(req.id) : null;
+  const holdSlot = activeHold && typeof store.getSlotById === 'function' ? store.getSlotById(activeHold.slot_id) : null;
+  const apptSlot = appt && typeof store.getSlotById === 'function' ? store.getSlotById(appt.slot_id) : null;
   const events = store.getEventsForRequest(req.id);
   const slots = store.getAvailableSlotsForRequest(req);
   const advisorRole = store.getState().advisorProfile?.role || 'advisor';
 
+  renderWorkflowStepper(elements.detailWorkflowStepper, req, Boolean(appt));
+
   elements.detailFolio.textContent = req.request_number;
-  elements.detailHeading.textContent = req.service_type === 'corrective' ? 'Mantenimiento correctivo' : 'Mantenimiento preventivo';
+  elements.detailHeading.textContent = svc
+    ? svc.name
+    : (req.service_type === 'corrective' ? 'Mantenimiento correctivo' : 'Mantenimiento preventivo');
 
   elements.detailPriorityBadge.className = req.is_safety_critical ? 'badge badge-critical' : 'badge';
   elements.detailPriorityBadge.textContent = req.is_safety_critical ? 'Alerta crítica de seguridad' : 'Prioridad estándar';
@@ -158,30 +233,62 @@ export function renderRequestDetail(elements, store, onActionClick) {
 
   elements.detailSafetyBanner.classList.toggle('hidden', !req.is_safety_critical);
 
+  const svcLabel = svc
+    ? `${svc.name} (${svc.code})`
+    : (req.service_type === 'corrective' ? 'General / Correctivo' : 'Mantenimiento Preventivo');
+
   renderKeyValueList(elements.detailMeta, [
     ['Agencia', dealer ? `${dealer.code} — ${dealer.name} (${dealer.city})` : req.dealer_id],
+    ['Servicio solicitado', svcLabel],
     ['Canal', req.channel],
     ['Fecha de solicitud', formatDateTime(req.created_at)],
     ['Estado interno', req.status]
   ]);
 
+  const vinPlateParts = [];
+  if (req.vehicles?.vin_demo) vinPlateParts.push(`VIN: ${req.vehicles.vin_demo}`);
+  if (req.vehicles?.plate_demo) vinPlateParts.push(`Placa: ${req.vehicles.plate_demo}`);
+
   renderKeyValueList(elements.detailCustomerVehicle, [
     ['Cliente', formatCustomerSafe(req.customers)],
     ['Contacto preferido', req.customers?.preferred_contact_channel || req.channel],
     ['Vehículo', req.vehicles ? `${req.vehicles.make} ${req.vehicles.model} (${req.vehicles.model_year})` : '—'],
+    ['Identificación', vinPlateParts.length > 0 ? vinPlateParts.join(' · ') : '—'],
     ['Kilometraje', req.vehicles?.odometer_km != null ? `${req.vehicles.odometer_km} km` : '—']
   ]);
 
   const triageNote = req.ai_triage && req.ai_triage.summary ? ` | Triage orientativo: ${req.ai_triage.summary}` : '';
   elements.detailSymptoms.textContent = (req.customer_description || 'Sin descripción adicional.') + triageNote;
 
+  if (!appt && elements.detailHoldBox && elements.detailHold && (activeHold || req.preferred_slot_start)) {
+    elements.detailHoldBox.classList.remove('hidden');
+    const startIso = (holdSlot && holdSlot.starts_at) || req.preferred_slot_start;
+    const endIso = (holdSlot && holdSlot.ends_at) || req.preferred_slot_end;
+    const rangeTxt = startIso
+      ? `${formatDateTime(startIso)}${endIso ? ` – ${formatTimeOnly(endIso)} hrs` : ''}`
+      : 'Horario reservado';
+    const holdPolicyTxt = req.service_type === 'corrective'
+      ? 'Apartado activo hasta dictamen del asesor (sin expiración rápida de 15 min)'
+      : (activeHold && activeHold.expires_at ? `Vigente hasta ${formatDateTime(activeHold.expires_at)}` : 'Apartado activo');
+    renderKeyValueList(elements.detailHold, [
+      ['Fecha y hora apartada', rangeTxt],
+      ['Tipo de bloque', (holdSlot && holdSlot.service_type === 'corrective') || req.service_type === 'corrective' ? 'General / Correctivo' : 'Mantenimiento Preventivo'],
+      ['Estado del apartado', activeHold ? holdPolicyTxt : 'Preferencia registrada en solicitud']
+    ]);
+  } else if (elements.detailHoldBox) {
+    elements.detailHoldBox.classList.add('hidden');
+  }
+
   if (appt) {
     elements.detailAppointmentBox.classList.remove('hidden');
+    const apptRangeTxt = apptSlot
+      ? `${formatDateTime(apptSlot.starts_at)} – ${formatTimeOnly(apptSlot.ends_at)} hrs`
+      : appt.slot_id;
     renderKeyValueList(elements.detailAppointment, [
-      ['Código', appt.confirmation_code],
-      ['Estado cita', appt.status],
-      ['Confirmada el', formatDateTime(appt.confirmed_at)],
-      ['Slot ID', appt.slot_id]
+      ['Código de confirmación', appt.confirmation_code],
+      ['Horario de la cita', apptRangeTxt],
+      ['Estado cita', appt.status === 'confirmed' ? 'Confirmada' : appt.status],
+      ['Confirmada el', formatDateTime(appt.confirmed_at)]
     ]);
   } else {
     elements.detailAppointmentBox.classList.add('hidden');

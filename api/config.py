@@ -5,10 +5,13 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv(override=False)
+_repo_root = Path(__file__).resolve().parent.parent
+_dev_env = _repo_root / "secrets" / "deploy.dev.env"
+load_dotenv(_dev_env if _dev_env.is_file() else _repo_root / ".env", override=False)
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,16 @@ class Settings:
     slack_approval_channel_id: str = ""
     slack_advisor_mapping: str = "{}"
     api_base_url: str = "http://127.0.0.1:8000"
+    api_public_url: str = ""
+    cors_allowed_origins: tuple[str, ...] = ()
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
+    smtp_timeout_seconds: float = 8.0
 
     @property
     def rest_url(self) -> str:
@@ -63,4 +76,18 @@ def get_settings() -> Settings:
         slack_approval_channel_id=os.getenv("SLACK_APPROVAL_CHANNEL_ID", "").strip(),
         slack_advisor_mapping=os.getenv("SLACK_ADVISOR_MAPPING", "{}").strip(),
         api_base_url=os.getenv("API_BASE_URL", "http://127.0.0.1:8000").strip().rstrip("/"),
+        api_public_url=os.getenv("API_PUBLIC_URL", os.getenv("API_BASE_URL", "http://127.0.0.1:8000")).strip().rstrip("/"),
+        cors_allowed_origins=tuple(
+            origin.strip().rstrip("/")
+            for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+            if origin.strip() and origin.strip() != "*"
+        ),
+        smtp_host=os.getenv("SMTP_HOST", "").strip(),
+        smtp_port=int(os.getenv("SMTP_PORT", "587")),
+        smtp_user=os.getenv("SMTP_USER", "").strip(),
+        smtp_password=os.getenv("SMTP_PASSWORD", "").strip(),
+        smtp_from=os.getenv("SMTP_FROM", os.getenv("SMTP_USER", "")).strip(),
+        smtp_use_tls=os.getenv("SMTP_USE_TLS", "true").strip().lower() not in {"0", "false", "no"},
+        smtp_use_ssl=os.getenv("SMTP_USE_SSL", "false").strip().lower() in {"1", "true", "yes"},
+        smtp_timeout_seconds=max(1.0, float(os.getenv("SMTP_TIMEOUT_SECONDS", "8.0"))),
     )

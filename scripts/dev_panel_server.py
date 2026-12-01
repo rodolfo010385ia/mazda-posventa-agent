@@ -29,6 +29,7 @@ BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 4173
 ALLOWED_PROXY_PATH = "/api/v1/approval"
 ALLOWED_DECISION_PATH = "/api/v1/approvals/decision"
+ALLOWED_OUTBOX_PATH = "/api/v1/appointments/outbox/process"
 ALLOWED_CHAT_PATH = "/api/v1/chat"
 ALLOWED_DRAFT_PATH = "/api/v1/requests/draft"
 ALLOWED_HOLD_PATH = "/api/v1/availability/holds"
@@ -175,6 +176,7 @@ def create_handler_class(
             if parsed.path in (
                 ALLOWED_PROXY_PATH,
                 ALLOWED_DECISION_PATH,
+                ALLOWED_OUTBOX_PATH,
                 ALLOWED_CHAT_PATH,
                 ALLOWED_DRAFT_PATH,
                 ALLOWED_HOLD_PATH,
@@ -289,6 +291,7 @@ def create_handler_class(
             post_targets = {
                 ALLOWED_PROXY_PATH: validated_target,
                 ALLOWED_DECISION_PATH: f"{validated_api_base}{ALLOWED_DECISION_PATH}",
+                ALLOWED_OUTBOX_PATH: f"{validated_api_base}{ALLOWED_OUTBOX_PATH}",
                 ALLOWED_CHAT_PATH: validated_chat_target,
                 ALLOWED_DRAFT_PATH: validated_draft_target,
                 ALLOWED_HOLD_PATH: validated_hold_target,
@@ -306,7 +309,7 @@ def create_handler_class(
                 )
                 return
 
-            requires_advisor_auth = parsed.path in (ALLOWED_PROXY_PATH, ALLOWED_DECISION_PATH)
+            requires_advisor_auth = parsed.path in (ALLOWED_PROXY_PATH, ALLOWED_DECISION_PATH, ALLOWED_OUTBOX_PATH)
             active_target = post_targets[parsed.path]
 
             if parsed.query:

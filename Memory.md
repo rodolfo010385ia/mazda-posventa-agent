@@ -1,0 +1,65 @@
+# Memory.md — Relevo compartido
+
+## Bloqueos PR #8 corregidos: 2026-12-01
+- Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
+- Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
+- Siguiente: llevarlo a `feature/dashboard-asesor`, quitar borrador del PR #8 y merge a main con autorización. TEST/PROD sin tocar.
+
+## Checkpoint autorizado: 2026-11-30
+- Usuario solicitó detener el cierre E2E en un checkpoint, hacer commit/push y preparar relevo para dashboard del asesor.
+- Rama actual: `feature/e2e-infra-automation`; base anterior al checkpoint `1b715547da5bababa46aeab8ef48e83e327a8f0d`.
+- El commit que incorpora este relevo es el checkpoint; obtener SHA con `git rev-parse HEAD` al entregarlo. PR #8 abierto en borrador hacia main.
+- Relevo detallado y alcance: `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`; estado operativo más reciente al inicio de `docs/PROJECT_STATUS.md`.
+- Próximo agente: clonar en directorio independiente y crear `feature/dashboard-asesor` DESDE EL SHA DEL CHECKPOINT, por instrucción expresa del usuario; no partir de main ni editar la rama de infraestructura.
+- No se creó la rama dashboard ni se modificó main. TEST/PROD sin promoción; E2E integral aún abierto.
+
+## Estado DEV comprobado
+- Supabase local REST :54321, Studio :54323; API :8000; n8n DEV :5678; portal/proxy :4173; worker/outbox running.
+- Último `scripts/e2e_infra.py status`: cuatro HTTP 200 y worker activo.
+- Migraciones 001–024 ya estaban aplicadas localmente; este checkpoint no añade migraciones ni resetea datos.
+- Configuración privada canónica `secrets/deploy.dev.env`; TEST/PROD conservan `deploy.test.env`/`deploy.prod.env`. Nunca mostrar ni versionar valores.
+- Credenciales privadas de asesor DEV en `.env.local-advisor`; asesor SYN-064 UUID sintético `d42a50e0-f24c-49c6-a2b9-215f06184e81`.
+- Slack app DEV con chat:write, canal privado y mapeo humano comprobados. Interactivity HTTPS activo; Socket Mode desactivado por usuario.
+- Funnel 443 raíz → n8n DEV5678 y solo `/api/v1/slack/interactions` → misma ruta API8000; 8443 raíz → n8n TEST5679. No asumir que 443 es PROD.
+- Telegram DEV tiene identidad/webhook distintos de TEST; usuario probó inicialmente bot TEST por error, sin intervención del agente en ese ambiente.
+- SMTP real y Gemini real comprobados. No guardar buzón controlado, tokens, chat IDs ni nombres personales en documentos.
+- Legacy `mazda-posventa-n8n-dev-legacy` comparte n8n_data, sin puertos; inventario previo no detectó Mazda con triggers autónomos. No detenerlo ni duplicar consumidores sin revisar.
+
+## Evidencia positiva y rechazo
+- Web preventivo REQ-DRF-50F1890C: cliente confirmó correo; CONF-SYN064-8612338B; replay mantuvo una cita.
+- Telegram preventivo REQ-DRF-CA1F5EBD: Gemini/SMTP y confirmación por cliente; CONF-SYN064-BF945049. Caso anterior a regla obligatoria de apellido, subsanado por autorización específica.
+- Web correctivo REQ-DRF-F5C6BDBF: Panel → aviso automático Slack → aprobación humana → outbox → una cita CONF-SYN064-78BB5BD8 → correo final recibido.
+- Telegram correctivo REQ-DRF-B18CFD19, request `b18cfd19-7994-4e04-974c-9fb179d760ed`: identidad sintética, Mazda 3/2021/50000 km/VIN SYNDEV20261130008 correctos en BD y correo final recibido.
+- Adapter #328/Gemini #329; autorización `632f7027-794d-417a-8a30-c899e972247e`; cita única `4843e217-fa31-443c-9607-7b4859a0417e`, CONF-SYN064-625A1D28; hold convertido.
+- Rechazo humano Slack REQ-DRF-66125C0C: evento `ee72b4a1-45e4-4796-9b96-97a8ac8a47c2`, actor/motivo verificados, rejected, hold released, slot capacity1/reserved0/held0, cero outbox/citas.
+- REQ-DRF-06DDEA35 conserva datos erróneos de una corrida anterior; no modificarlo ni presentarlo como prueba válida de integridad. La corrección se validó con B18CFD19.
+
+## Último incremento de código y validación
+- API draft permite replay propio antes del bloqueo de VIN; la RPC sigue verificando hash. Original→200/replay/confirmed; payload distinto→409 DUPLICATE_CONFLICT; clave nueva mismo VIN→409 VIN_ACTIVE_BOOKING.
+- Nuevo GET autenticado `/api/v1/requests/replay`: estado mínimo, aislamiento por dealer, verifica cita confirmed; sin contacto ni hold_token.
+- Adapter consulta clave persistida antes de Gemini: replay #336 devolvió confirmed sin orquestador/Draft/Hold; una consulta nueva #337 sí usó orquestador y no persistió.
+- Replay exacto del update Telegram conservó 1 hold/2 eventos/1 outbox/1 cita. Replay API de confirmación conservó mismo ID y una cita.
+- Seguridad viva DEV: Slack firmas inválida/vencida 401; workspace/miembro/canal ajenos 403; asesor SYN064 sobre SYN043 403; sin consentimiento/apellido 422 y cero solicitudes negativas.
+- Consulta crítica Web: escalated_to_human, safety_alert=true, requires_human_approval=true, cero request/cita; orientación humana. No acredita despacho prioritario real a un humano.
+- Fixture reversible `supabase/tests/manual/preventive_expiry_fixture.sql`: token vencido rechazado, job libera capacidad, cero citas/outbox, ROLLBACK. Primer intento con canal api falló en restricción de customers; se repitió con web. Contrato api sigue pendiente.
+- Recuperación real acotada: outbox B18CFD19 `ceb50a2b-3ff1-4434-b95d-3e3193fb9d2d` estaba processed/intento1; sin otras filas activas, worker pausado, lease vencido simulado y timeout local inducido → retry_pending/intento2.
+- Se respetó backoff real de 60 s; segundo proceso llamó API real con MISMA clave → processed/intento3, MISMA cita y conteo1. Worker reanudado, salud DEV aprobada. No hubo nueva aprobación humana simulada.
+- Suites: 103/103 unittest (`.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`); 29/29 pytest Slack/notificaciones/worker. Avisos de deprecación Starlette/httpx preexistentes.
+- API y Adapter publicados solo DEV; credenciales/sesiones preservadas. Últimos respaldos privados n8n `/tmp/mazda-before-replay-status-601b1d27a595.json` y `/tmp/mazda-before-replay-lookup-4b765d124f57.json`.
+
+## Dashboard: alcance autorizado y límites
+- Reutilizar `frontend/index.html`, CSS existente y `frontend/js/{main,api,auth,requests,ui,validators,config}.js`.
+- Mostrar teléfono/email del cliente en detalle y filtro Modalidad (Todas/Preventivo/Correctivo) combinado con filtros actuales, solicitados por usuario.
+- api.js ya consulta customers anidado pero omite phone/email; revisar permisos/RLS al agregarlos. service_type ya está disponible para modalidad.
+- Métricas reales de datos autorizados por agencia; no inventar KPI ni quitar autenticación, idempotencia o aislamiento. Mantener estados pendientes distintos de confirmed.
+- Clon nuevo puede reutilizar dependencias privadas existentes; no clonar secretos desde Git. Usar proxy frontend separado, p.ej. PANEL_PORT=4174 y PROXY_TIMEOUT_SEC=120; no levantar otro Compose con los mismos nombres/volúmenes.
+- Preventivo ordinario confirma cliente por correo en60min; correctivo requiere humano; crítico se escala sin diagnóstico definitivo. Nombre y apellido obligatorios.
+
+## Pendientes al congelar
+- E2E integral no declarado completo: revisar matriz final, escalamiento prioritario real de críticos y evidencia de recuperación de proveedores/fallback; la fixture SQL no prueba scheduling automático de expiración ni enlace vencido por HTTP.
+- Verificar aislación/canal api en create_draft_service_request; no ocultar ese defecto usando otra etiqueta en pruebas de contrato.
+- Notificaciones Slack no tienen outbox durable; fallo de entrega se muestra sin revertir decisión. Actualización visual usa chat.update posterior al ACK.
+- Horarios Telegram iguales necesitan etiqueta de modalidad. Observabilidad transversal y CI/CD siguen pendientes en ROADMAP.
+- Datos sintéticos de pruebas se conservan. No resetear ni limpiar citas para fabricar una demo.
+- Mantener fuera del commit el whitespace preexistente de requirements.txt; único cambio local ajeno al checkpoint. Ningún secreto se versiona.
+- Actualizar esta memoria (máximo100 líneas), PROJECT_STATUS y el relevo al terminar dashboard; PR revisable, sin merge ni promoción no autorizados.

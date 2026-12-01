@@ -50,14 +50,18 @@
 **Estado:** esquema, migración aditiva y pruebas locales de relación persona–vehículo implementados; pendiente aplicación y validación en Supabase remoto (no ejecutar migraciones remotas hasta autorización explícita).
 
 ### Fase 3 — Prototipo web y canal Telegram
-- [ ] Construir formulario web HTML.
-- [ ] Cerrar contrato JSON de entrada/salida.
-- [ ] Crear bot de Telegram para pruebas.
-- [ ] Conectar los canales al flujo de n8n.
+- [x] Construir formulario web HTML.
+- [x] Cerrar contrato JSON de entrada/salida.
+- [x] Crear bot de Telegram para pruebas.
+- [x] Conectar los canales al flujo de n8n.
+- [x] Despliegue en `TEST` del Portal Cliente v2 (`chat.html`: 3 pasos, correo electrónico, Estado → Concesionario, mapa Leaflet + SVG, radio Preventivo/General, concordancia `S1`–`S12` y precios referenciales en Supabase `TEST` + Cloud Run `TEST`, 2026-11-25).
+- [x] UX y flujo Preventivo por correo implementado en código y pruebas locales (2026-11-26): icono de **minimizar/ocultar** en el Asistente (`−`), limpieza de disclaimer duplicado en tarjeta de precio, migración `019` + SMTP + endpoints `GET/POST /api/v1/appointments/confirm-email` (vigencia 1 h para preventivo sin paso por asesor; correctivos/críticos mantienen HITL) y aviso de 1 hora en Web, Chat y Telegram (`75/75 unittest OK`).
+- [ ] Despliegue en `TEST` de migración `019` + flujo preventivo por correo (incl. `SMTP_*` en Cloud Run) y **auditoría final UX/UI centrada en el ser humano** (`Mazda Inspiration` / `SKYACTIV`). Ver detalle en `docs/PROJECT_STATUS.md`.
 
-**Estado:** pendiente.
+**Estado:** prototipo desplegado en `TEST` (`91fa735` / `fa9f859` / `8ea2434`); nuevo flujo de confirmación preventiva por correo (1 h) y ajustes UX documentados en `TO DO`.
 
 ### Fase 4 — Orquestación e IA con n8n + Gemini
+- [x] Uniformar la entrada de configuración DEV en `secrets/deploy.dev.env` con la convención TEST/PROD, seleccionar archivo por ambiente en preflight y comprobar carga efectiva en DEV (2026-11-30, 95/95 unittest y servicios saludables). Proveedores reales y promoción remota pendientes.
 - [x] Reutilizar la instancia n8n local existente y comprobar acceso a su interfaz.
 - [x] Conectar el contenedor n8n a la red Docker de Supabase.
 - [x] Comprobar resolución DNS del servicio PostgreSQL desde n8n.
@@ -68,23 +72,26 @@
 - [ ] Validar y normalizar entradas.
 - [ ] Incorporar Gemini para clasificación y orientación inicial.
 - [ ] Implementar límites, escalamiento y manejo de errores.
+- [ ] **TO DO transversal — Observabilidad, bitácora estructurada y trazabilidad E2E contra errores silenciosos:** propagación unificada de `X-Correlation-ID` (Web/Telegram/Asesor → n8n → FastAPI → Supabase → SMTP/Workers), logs JSON estructurados en Cloud Run, activación real de `public.error_logs` (incluyendo auditoría de fallbacks en n8n con `$execution.id`), eliminación de bloques `catch` mudos en frontend y CLI `scripts/trace_lookup.py` sin exposición de PII ni secretos (detalle de 5 pasos en `docs/PROJECT_STATUS.md`).
 
 **Estado:** infraestructura y conectividad básica comprobadas. Ver `docs/ESTADO_ACTUAL.md` para evidencia de la integración de solo lectura.
 
 ### Fase 5 — Aprobación humana
-- [ ] Configurar canal/app de pruebas en Slack o alternativa acordada.
-- [ ] Enviar solicitud de aprobación con resumen y datos mínimos.
-- [ ] Capturar decisión humana aprobar/rechazar.
-- [ ] Ejecutar confirmación simulada únicamente después de aprobación.
-- [ ] Registrar quién decidió, cuándo y resultado.
+- [x] Configurar canal/app de pruebas Slack DEV: autenticación, canal privado y callback HTTPS comprobados (2026-11-30).
+- [x] Enviar solicitud de aprobación con resumen y datos mínimos: aviso automático recibido para REQ-DRF-F5C6BDBF (2026-11-30).
+- [x] Capturar decisiones humanas aprobar y rechazar en Slack DEV: rechazo con motivo y cero citas para REQ-DRF-66125C0C; aprobaciones Web/Telegram registradas (2026-11-30).
+- [x] Ejecutar confirmación del prototipo DEV únicamente después de aprobación humana: Web y Telegram comprobados con cita única y correo final recibido (2026-11-30).
+- [x] Registrar quién decidió, cuándo y resultado: approval_events con actor autorizado, fecha y transición comprobados en DEV (2026-11-30).
 
-**Estado:** pendiente.
+**Estado:** aprobación y rechazo humanos reales comprobados en DEV; confirmación posterior con cita única/correo y liberación de hold al rechazar verificadas. La matriz transversal restante mantiene abierto el E2E integral; TEST/PROD pendientes de promoción autorizada.
 
 ### Fase 6 — Pruebas, mejora y evidencias
+
+Checkpoint 2026-11-30: 103/103 unittest y 29/29 pytest focalizadas; expiración SQL reversible y negativos vivos documentados. E2E integral sigue abierto por pendientes explícitos del relevo. Nuevo objetivo autorizado: dashboard del asesor en `feature/dashboard-asesor` desde el SHA del checkpoint de `feature/e2e-infra-automation`, con contacto del cliente y filtro Modalidad; ver `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`.
 - [ ] Conservar versión V1.
 - [ ] Ejecutar casos normal, ambiguo, fuera de alcance, prompt injection, error API y entrada malformada.
 - [ ] Aplicar mejoras controladas para V2.
-- [ ] Probar recuperación y evitar duplicados por reintentos.
+- [x] Probar recuperación y evitar duplicados por reintentos en DEV: replay de update Telegram sin Gemini/escrituras y recuperación de lease/timeout con misma clave y cita única (checkpoint 2026-11-30).
 - [ ] Probar historial de vehículo antes y después de transferencia de propietario.
 - [ ] Guardar capturas numeradas con datos sintéticos.
 

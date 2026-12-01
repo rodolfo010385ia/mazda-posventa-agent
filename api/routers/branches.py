@@ -43,13 +43,14 @@ async def resolve_branch(gateway: SupabaseGateway, branch_id: str) -> dict[str, 
 async def list_branches(
     state: str | None = Query(default=None, min_length=2, max_length=80),
     city: str | None = Query(default=None, min_length=2, max_length=80),
+    postal_code: str | None = Query(default=None, min_length=2, max_length=12),
     include_inactive: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     gateway: SupabaseGateway = Depends(get_gateway),
 ) -> list[BranchSummary]:
     params: list[tuple[str, str]] = [
-        ("select", "id,code,name,state,city,timezone,is_active"),
+        ("select", "id,code,name,state,city,address,postal_code,timezone,is_active"),
         ("order", "code.asc"),
         ("limit", str(limit)),
         ("offset", str(offset)),
@@ -60,6 +61,8 @@ async def list_branches(
         params.append(("state", f"ilike.*{state.strip()}*"))
     if city:
         params.append(("city", f"ilike.*{city.strip()}*"))
+    if postal_code:
+        params.append(("postal_code", f"ilike.*{postal_code.strip()}*"))
 
     rows = await gateway.rest_get("dealers", params=params)
     return [BranchSummary(**row) for row in rows]

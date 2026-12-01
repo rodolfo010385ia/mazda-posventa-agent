@@ -28,6 +28,35 @@ def _node_by_name(wf: dict, name: str) -> dict:
 
 
 class TestV27AuditFixes(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Se requiere Node.js para ejecutar jsCode")
+    def test_bridge_requires_nonblank_surname_before_fastapi(self) -> None:
+        path = REPO_ROOT / "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json"
+        workflow = json.loads(path.read_text())
+        code = _node_by_name(workflow, "Validar Payload Draft")["parameters"]["jsCode"]
+        driver = r"""
+const code = %s;
+const run = (customer) => new Function('$input', code)({
+  first: () => ({ json: { body: {
+    idempotency_key: 'surname-test-001', dealer_code: 'SYN-064',
+    privacy_notice_accepted: true,
+    customer: { first_name: 'Cliente Sintético', phone: '+12025550164', ...customer },
+    vehicle: { model: 'Mazda 3' }
+  } } })
+})[0].json;
+for (const customer of [{}, { last_name: null }, { last_name: '' }, { last_name: '  ' }]) {
+  const result = run(customer);
+  if (result.valid || result.http_status !== 422 || result.payload !== null) {
+    throw new Error('Debe rechazar apellido ausente o vacío antes de FastAPI');
+  }
+}
+const valid = run({ last_name: ' Prueba ' });
+if (!valid.valid || valid.payload.customer.last_name !== 'Prueba') {
+  throw new Error('Debe aceptar y normalizar apellido proporcionado');
+}
+""" % json.dumps(code)
+        proc = subprocess.run(["node", "-e", driver], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
     def test_register_telegram_webhook_requires_and_sends_secret_token(self) -> None:
         with self.assertRaises(ValueError):
             build_webhook_params("http://inseguro.local", "/webhook/tg", "token_muy_largo_123456")
@@ -102,6 +131,16 @@ if (authOk._telegram_authorized !== true) throw new Error('Debió aceptar secret
 
 // 2. Flujo conversacional real en Telegram: rechazar grupo o chat.type ausente (fail-closed), aislar por remitente y pedir ACEPTO en privado
 const tgStatic = {};
+for (const body of [{}, { update_id: 7, callback_query: { data: 'sin_mensaje' } }, { update_id: 7, message: { chat: { id: 0 } } }]) {
+  const malformed = runNode(normCode, { _from_telegram_webhook: true, body }, {}, tgStatic);
+  if (malformed.is_live_telegram || !malformed.skip_orchestrator || malformed.can_persist || tgStatic.telegramSessions) {
+    throw new Error('Un update sin chat válido debe omitir persistencia y envío a Telegram');
+  }
+  const expectedStatus = body.update_id === undefined ? 422 : 200;
+  if (malformed.skip_response.http_status !== expectedStatus) {
+    throw new Error('Se debe rechazar la entrada vacía o reconocer el update no compatible');
+  }
+}
 const tgMissingType = runNode(normCode, {
   _from_telegram_webhook: true,
   body: { update_id: 8, message: { message_id: 8, date: 1699999980, chat: { id: 777 }, from: { id: 777, first_name: 'SinTipo' }, text: 'ACEPTO' } },
