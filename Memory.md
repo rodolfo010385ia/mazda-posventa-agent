@@ -1,6 +1,12 @@
 # Memory.md — Relevo compartido
 
-## Consola de auditoría Fase 1: 2026-12-01 (rama feature/tablero-log-monitoreo-telemetria, sin commit)
+## Servicio no habilitado y escalado sin folio: 2026-12-01
+- Rama `fix/servicio-habilitado-sin-escalamiento` (base `ca251b5`). API valida `dealer_services` antes del borrador → 409 `SERVICE_NOT_ENABLED` con alternativas; P0001 del borrador mapeado igual; disponibilidad con `service_code` devuelve `service_enabled`/`service_notice_es`/`service_alternatives`.
+- Orquestador: herramienta de horarios exige `service_code` y regla 12 del prompt. Adapter: sin folio ni alerta, nunca `escalated_to_human` (`service_not_enabled`/`draft_rejected` + `error_code`, o `clarification_required`/`ok`).
+- Probado: test_service_enablement 19 (14 fallan sin el cambio), unittest 149/149, pytest 52/52, Node 25/25. DEV vía API de la rama en :8002 (detenida): ALIN/SYN-065 → 409 con SYN-064/066/001, 0 filas.
+- Pendiente con autorización: reconstruir api-dev, importar Orquestador y Adapter en n8n DEV (con respaldo) y repetir por Telegram. Abierto: «situación crítica» con safety_alert=false (2026-11-30).
+
+## Consola de auditoría integrada en main: 2026-12-01
 - Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV, PR #12 (CSP chat.html) y #13 (servicio por agencia), promoción a TEST.
 
 ## Bloqueos PR #8 corregidos: 2026-12-01
@@ -41,11 +47,6 @@
 - Chrome DEV `:4175` con Auth/Supabase real: indicadores, solo SYN-064/065, detalle del folio sintético confirmado en SYN-065 con teléfono/correo, partición de bandeja por modalidad y limpieza al cerrar sesión. Se comprobó worker activo y HTTP 200 en Supabase, n8n, API :8000/:8001 y web :4173/:4174.
 - Pendiente: publicación coordinada de API/worker y Adapter con telemetría en DEV compartido; comprobar replay y telemetría vivos después de publicar. Panel :4173/8000 aún tiene API anterior para decisiones multiagencia según relevo; no promover TEST/PROD ni integrar main. E2E integral sigue abierto.
 - Indicadores sobre filas RLS cargadas (hasta 100 solicitudes); reservas pendientes separadas de citas confirmadas. Umbrales de 24 h y 16:00 siguen siendo criterios provisionales. Queda la revisión de servicio no habilitado que Gemini ofreció en SYN-065.
-
-## Correcciones de revisión PR #9: 2026-11-30
-- Adapter: `Consultar Replay Persistido` con `onError: continueErrorOutput`; error → `Llamar Orquestador Central`; IF usa `$json.found === true`. Solo JSON, falta importar a n8n DEV y probar con API detenida.
-- PROJECT_STATUS: restaurada la entrada «Tablero Operativo HOTL» (aplicación manual 025, suites, asignación DEV).
-- Probado: unittest 112/112 (incluye `test_adapter_replay_resilience.py`), pytest 52/52, Node 25/25. Menores de la revisión siguen abiertos (ver PR #9).
 
 ## Estado DEV del checkpoint previo
 - Supabase local REST :54321, Studio :54323; API :8000; n8n DEV :5678; portal/proxy :4173; worker/outbox running.

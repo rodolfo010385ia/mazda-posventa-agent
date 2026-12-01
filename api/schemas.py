@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -124,10 +124,21 @@ class AvailabilitySlotItem(BaseModel):
     is_bookable: bool
 
 
+class ServiceAlternatives(BaseModel):
+    """Alternativas reales cuando el servicio no está habilitado en la agencia."""
+
+    same_branch_services: list[dict[str, Any]] = Field(default_factory=list)
+    other_branches: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class BranchAvailabilityResponse(BaseModel):
     branch: BranchSummary
     total_slots: int
     slots: list[AvailabilitySlotItem]
+    # Solo se informan cuando la consulta indicó un servicio (service_id o service_code).
+    service_enabled: bool | None = None
+    service_notice_es: str | None = None
+    service_alternatives: ServiceAlternatives | None = None
 
 
 class CreateHoldRequest(BaseModel):

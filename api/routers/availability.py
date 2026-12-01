@@ -23,11 +23,13 @@ from api.email_service import (
 )
 from api.observability import email_audit_payload, log_delivery, sanitize_text
 from api.routers.branches import resolve_branch
+from api.service_enablement import build_service_not_enabled_message, find_service_alternatives
 from api.schemas import (
     AvailabilitySlotItem,
     BranchAvailabilityResponse,
     BranchSummary,
     CreateHoldRequest,
+    ServiceAlternatives,
     HoldResponse,
     ReleaseHoldResponse,
 )
@@ -282,6 +284,15 @@ async def get_branch_availability(
         )
         branch_service_enabled = bool(ds_rows and ds_rows[0].get("is_active") and resolved_service.get("is_active"))
 
+    # Un servicio deshabilitado en la agencia no debe ofrecerse: se informa explícitamente
+    # (service_enabled=false) con la causa y alternativas reales, en vez de una lista vacía muda.
+    service_notice_es: str | None = None
+    service_alternatives: ServiceAlternatives | None = None
+    if resolved_service is not None and not branch_service_enabled:
+        alternatives = await find_service_alternatives(gateway, branch, resolved_service)
+        service_notice_es = build_service_not_enabled_message(branch, resolved_service, alternatives)
+        service_alternatives = ServiceAlternatives(**alternatives)
+
     params: list[tuple[str, str]] = [
         (
             "select",
@@ -368,6 +379,9 @@ async def get_branch_availability(
         branch=BranchSummary(**branch),
         total_slots=len(slots),
         slots=slots,
+        service_enabled=branch_service_enabled if resolved_service is not None else None,
+        service_notice_es=service_notice_es,
+        service_alternatives=service_alternatives,
     )
 
 

@@ -12,6 +12,7 @@ from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, requir
 from api.config import Settings, get_settings
 from api.routers.branches import resolve_branch
 from api.schemas import CreateDraftRequestPayload, DraftRequestResponse, RequestReplayPayload, VinCheckResponse
+from api.service_enablement import raise_if_service_not_enabled
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 router = APIRouter(prefix="/requests", tags=["Solicitudes"])
@@ -156,15 +157,26 @@ async def create_draft_request(
     if body.vehicle.odometer_km is not None:
         vehicle_payload["odometer_km"] = body.vehicle.odometer_km
 
+    # El mismo borrador debe poder llegar a la validación de hash de la RPC (replay idempotente).
+    existing = await gateway.rest_get("service_requests", params={
+        "select": "id", "idempotency_key": f"eq.{body.idempotency_key.strip()}",
+        "dealer_id": f"eq.{branch['id']}", "limit": "1",
+    })
+
+    # Servicio ↔ agencia antes del VIN y de la RPC: un servicio deshabilitado responde
+    # 409 SERVICE_NOT_ENABLED con alternativas. El replay de un folio ya creado no se revalida.
+    if not existing:
+        await raise_if_service_not_enabled(
+            gateway,
+            branch,
+            service_id=str(body.service_id) if body.service_id else None,
+            service_code=body.service_code,
+        )
+
     raw_vin = (body.vehicle.vin or body.vehicle.vin_demo or "").strip()
     if raw_vin:
         vin_norm = _normalize_and_validate_vin(raw_vin)
-        # El mismo borrador debe poder llegar a la validación de hash de la RPC.
         # Solo excluimos su propio folio; otra clave conserva el bloqueo por VIN.
-        existing = await gateway.rest_get("service_requests", params={
-            "select": "id", "idempotency_key": f"eq.{body.idempotency_key.strip()}",
-            "dealer_id": f"eq.{branch['id']}", "limit": "1",
-        })
         vin_check = await gateway.rpc(
             "check_active_booking_by_vin",
             payload={"p_vin": vin_norm, "p_exclude_request_id": existing[0]["id"] if existing else None},
