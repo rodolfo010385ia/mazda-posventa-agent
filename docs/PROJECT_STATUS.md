@@ -3,6 +3,24 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Sesión Telegram sin identidad heredada (`149cd2a`)
+
+**Objetivo autorizado.** Corregir que REQ-DRF-E7E36BA4 se guardara con la identidad de pruebas anteriores («Prueba Telegram»), porque la sesión del chat nunca expiraba.
+
+**Implementado (solo `Normalizar Contrato Multicanal`).**
+- La sesión Telegram se reinicia con `/start`, `/nueva` o «nueva consulta», y también cuando no hubo actividad en 12 h o la sesión no tiene marca de tiempo. Las sesiones previas a este cambio se reinician en su siguiente mensaje: piden de nuevo ACEPTO y los datos.
+- Un nombre distinto declarado sin apellido ya no hereda el apellido anterior.
+- Se reconoce «Soy Nombre Apellido» solo con nombres propios en mayúscula inicial; se excluyen palabras genéricas como «Cliente» o «de».
+- `/nueva` confirma el reinicio.
+
+**Limitación.** Al reiniciar por inactividad también se olvida el folio en curso de la sesión. El bloqueo por VIN activo (409) sigue evitando duplicados.
+
+**Probado.** `python/test_telegram_session_identity.py` (6 pruebas, 8 fallas sin el cambio). Resultados: unittest 130/130, pytest 52/52 y Node 25/25. Workflow sin credenciales.
+
+**Publicación DEV.** Solo el Adapter, con respaldo `/tmp/mazda-before-149cd2a-EH7RKv0Dpm5sCN78.json` (versionId `b3c9a0b4-…`). Quedó activo, igual a `149cd2a`, con credenciales y `staticData` conservados. Prueba viva con un chat sintético por el webhook Web, sin envío por Telegram: `/nueva` → 200 `clarification_required` con el mensaje de reinicio.
+
+**No ejecutado.** Conversación real por Telegram con identidad nueva. E7E36BA4 conserva la identidad sintética previa como evidencia y no se modifica.
+
 ### 2026-12-01 — Decisión multiagencia por la API compartida y corrección Telegram `2635ffc`
 
 **Hallazgo en vivo (ejecuciones n8n #352–#355).** En una conversación Telegram de dos turnos para SYN-065, el VIN del primer mensaje se perdió al elegir horario («a las 9 am»). La solicitud no se persistió y la IA respondió «Hemos registrado tu solicitud… te enviaremos la confirmación» sin folio. El filtro de confirmaciones falsas no la detectó. Ambas fallas venían del checkpoint: `Normalizar Contrato Multicanal` era idéntico a `e9e2704`.

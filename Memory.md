@@ -1,9 +1,12 @@
 # Memory.md — Relevo compartido
 
+## Sesión Telegram 149cd2a: 2026-12-01
+- Adapter en DEV reinicia la sesión con /start, /nueva, «nueva consulta» o 12 h sin actividad; un nombre nuevo no hereda el apellido; reconoce «Soy Ana Prueba». Respaldo `/tmp/mazda-before-149cd2a-*.json`. unittest 130/130. Falta una prueba real por Telegram.
+
 ## Multiagencia viva y Adapter 2635ffc: 2026-12-01
 - Comprobado: el asesor de SYN-064 con asignación a SYN-065 decidió REQ-DRF-E7E36BA4 vía `:4174`→`:8000`; Slack sent → autorización humana → CONF-SYN065-64FF80F8.
 - Adapter `2635ffc` en n8n DEV (respaldo `/tmp/mazda-before-2635ffc-*.json`): VIN en sesión Telegram y bloqueo de registros falsos. Turno 2 vivo persistió con el VIN de la sesión y recibió 409 VIN_ACTIVE_BOOKING correcto.
-- Abierto: identidad Telegram de pruebas anteriores persiste en sesión; replay crítico vivo sin ejecutar.
+- Abierto: replay crítico vivo sin ejecutar (la identidad heredada se corrigió en 149cd2a).
 
 ## DEV publicado con 9af7da7: 2026-12-01
 - api-dev y worker-dev se construyen desde un worktree de 9af7da7 (respaldo `infra-*-dev:pre-9af7da7`). El Adapter y el IA_agentTools vivos son iguales a 9af7da7. Exportes previos en n8n en `/tmp/mazda-before-9af7da7-*.json`.
