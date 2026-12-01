@@ -64,9 +64,9 @@
         <a id="nav-resumen" class="audit-nav-item" href="#resumen"><strong>Resumen</strong><span>mapa y errores principales</span></a>
         <a id="nav-eventos" class="audit-nav-item" href="#eventos"><strong>Eventos</strong><span>entradas y salidas</span></a>
         <a id="nav-traza" class="audit-nav-item" href="#traza"><strong>Traza</strong><span>folio o correlation_id</span></a>
-        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Conversaciones</strong><span>próxima fase (n8n + Gemini)</span></span>
-        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Flujos n8n</strong><span>próxima fase</span></span>
-        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Gemini</strong><span>próxima fase</span></span>
+        <a id="nav-conversaciones" class="audit-nav-item" href="#conversaciones"><strong>Conversaciones</strong><span>cliente ↔ bot + Gemini</span></a>
+        <a id="nav-flujos" class="audit-nav-item" href="#flujos"><strong>Flujos n8n</strong><span>nodos y tiempos</span></a>
+        <a id="nav-gemini" class="audit-nav-item" href="#gemini"><strong>Gemini</strong><span>llamadas, tokens y herramientas</span></a>
         <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Hallazgos</strong><span>fase 3 (reglas) y agente</span></span>
         <div class="audit-period field">
           <label for="audit-period">Periodo</label>
@@ -125,6 +125,32 @@
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section id="view-conversaciones" class="hidden" aria-labelledby="conv-title">
+          <h2 id="conv-title" class="audit-title">Conversaciones</h2>
+          <p class="muted audit-small">Fuente: colector de ejecuciones n8n (cada minuto en el worker). Cada respuesta del bot muestra lo que entró y salió de Gemini y las herramientas usadas.</p>
+          <div class="audit-split audit-split-conv">
+            <div class="card audit-list-card"><p id="conv-count" class="muted audit-small"></p><ul id="conv-list" class="audit-events"></ul></div>
+            <div class="card audit-detail"><p id="conv-empty" class="muted">Selecciona una conversación.</p><div id="conv-detail" class="hidden"><p id="conv-head" class="audit-trace-head"></p><ol id="conv-items" class="audit-chat"></ol></div></div>
+          </div>
+        </section>
+
+        <section id="view-flujos" class="hidden" aria-labelledby="flujos-title">
+          <h2 id="flujos-title" class="audit-title">Flujos n8n</h2>
+          <div class="audit-split">
+            <div class="card audit-list-card"><p id="flow-count" class="muted audit-small"></p><ul id="flow-list" class="audit-events"></ul></div>
+            <div class="card audit-detail"><p id="flow-empty" class="muted">Selecciona una ejecución para ver su recorrido de nodos.</p><div id="flow-detail" class="hidden"><p id="flow-head" class="audit-trace-head"></p><ol id="flow-nodes" class="audit-nodes"></ol></div></div>
+          </div>
+        </section>
+
+        <section id="view-gemini" class="hidden" aria-labelledby="gemini-title">
+          <h2 id="gemini-title" class="audit-title">Gemini</h2>
+          <div id="gemini-kpis" class="audit-kpis"></div>
+          <div class="audit-split">
+            <div class="card audit-list-card"><p id="gemini-count" class="muted audit-small"></p><ul id="gemini-list" class="audit-events"></ul></div>
+            <div class="card audit-detail"><p id="gemini-empty" class="muted">Selecciona una llamada para ver el prompt, la respuesta y los tokens.</p><div id="gemini-detail" class="hidden"><p id="gemini-head" class="audit-trace-head"></p><h3 class="audit-subtitle">Entrada al modelo</h3><pre id="gemini-in" class="audit-pre"></pre><h3 class="audit-subtitle">Salida del modelo</h3><pre id="gemini-out" class="audit-pre"></pre></div></div>
           </div>
         </section>
 

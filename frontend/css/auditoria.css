@@ -392,7 +392,103 @@
   font-size: 0.75rem;
 }
 
+.audit-split-conv {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+}
+
+.audit-chat {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+.audit-bubble {
+  max-width: 85%;
+  padding: 0.55rem 0.8rem;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.audit-chat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.audit-chat-item.is-client { align-items: flex-start; }
+.audit-chat-item.is-client .audit-bubble { background: var(--secondary); }
+.audit-chat-item.is-bot { align-items: flex-end; }
+.audit-chat-item.is-bot .audit-bubble { background: #0e7490; color: #ffffff; }
+
+.audit-step {
+  border: 1px solid var(--border);
+  border-left: 4px solid #98a2b3;
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.82rem;
+  background: var(--surface);
+}
+
+.audit-step.c-gemini { border-left-color: #0e7490; background: #f5fbff; }
+.audit-step.c-n8n { border-left-color: #c4320a; }
+.audit-step.c-api { border-left-color: #1d4ed8; }
+.audit-step.is-error { border-left-color: #d92d20; background: #fef3f2; }
+
+.audit-step summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.audit-step .audit-pre {
+  margin-top: 0.4rem;
+  max-height: 40vh;
+}
+
+.audit-nodes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.audit-node {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 70px;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+
+.audit-node.is-error { background: #fef3f2; }
+
+.audit-node-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--secondary);
+}
+
+.audit-node-bar span {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: #c4320a;
+}
+
+.audit-node.is-error .audit-node-bar span { background: #d92d20; }
+
 @media (max-width: 960px) {
+  .audit-split-conv { grid-template-columns: 1fr; }
   .audit-layout,
   .audit-split {
     grid-template-columns: 1fr;

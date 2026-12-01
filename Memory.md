@@ -1,7 +1,7 @@
 # Memory.md — Relevo compartido
 
 ## Consola de auditoría Fase 1: 2026-12-01 (rama feature/tablero-log-monitoreo-telemetria, sin commit)
-- Migración 027 `audit_events` aplicada SOLO en DEV (respaldo, reversa probada); RPC solo admin. API registra entradas/salidas completas (credenciales ocultas, AUDIT_PAYLOAD_MODE). Consola `frontend/auditoria.html` (Resumen, Eventos, Traza). Asesor DEV ahora es admin. API de la rama en :8002 y consola en :4175 (no tocar :4174/:8000 de otros). Pruebas: pgTAP 18/18, API 86, Node 30. Falta revisión del usuario y Fase 2 (Gemini/n8n).
+- Migración 027 `audit_events` aplicada SOLO en DEV (respaldo, reversa probada); RPC solo admin. API registra entradas/salidas completas (credenciales ocultas, AUDIT_PAYLOAD_MODE). Consola `frontend/auditoria.html` (Resumen, Eventos, Traza). Asesor DEV ahora es admin. API de la rama en :8002 y consola en :4175 (no tocar :4174/:8000 de otros). Pruebas: pgTAP 18/18, API 86, Node 30. Fase 1 en commit ccc293d. Fase 2 (sin commit): migración 028 + colector n8n por API pública con llave de solo lectura (N8N_API_KEY), secciones Conversaciones/Flujos/Gemini; 428 eventos recolectados. Rotar secreto webhook Telegram DEV (se imprimió en sesión local). Pruebas API 93, Node 32, pgTAP 12+18.
 
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.

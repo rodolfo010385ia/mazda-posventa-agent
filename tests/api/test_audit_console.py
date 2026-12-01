@@ -58,6 +58,12 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("SYNDEV20261130010", clean["message"], "modo full conserva el contenido del cliente")
         self.assertIn("+52 55 0000 0065", clean["message"])
 
+    def test_numeros_con_nombre_token_no_se_ocultan(self):
+        clean = redact_credentials({"total_tokens": 4340, "tokenUsage": {"promptTokens": 4311}, "token": {"value": "abc"}, "max_tokens": None})
+        self.assertEqual(clean["total_tokens"], 4340)
+        self.assertEqual(clean["tokenUsage"]["promptTokens"], 4311)
+        self.assertEqual(clean["token"], "[oculto]", "un objeto bajo una llave secreta exacta se oculta completo")
+
     def test_modo_masked_enmascara_datos_personales(self):
         clean = redact_credentials({"m": "correo cliente.prueba@yahoo.com.mx tel 5500000065 VIN SYNDEV20261130010"}, "masked")
         for leaked in ["cliente.prueba@", "5500000065", "SYNDEV20261130010"]:

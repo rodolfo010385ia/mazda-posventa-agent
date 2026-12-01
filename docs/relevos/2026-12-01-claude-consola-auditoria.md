@@ -16,4 +16,9 @@
 ## Para integrar (con autorización del usuario)
 1. Revisar el PR de la rama cuando exista.
 2. Integrar a `main` y reconstruir una vez `api-dev`/`worker-dev` para que n8n y Telegram (que llaman a `:8000`) también queden auditados.
-3. Fase 2: enviar a la API la entrada/salida de Gemini y el recorrido de nodos de n8n (requiere publicar workflows en n8n DEV con autorización).
+3. Fase 2 ya resuelta sin tocar workflows (ver abajo): basta configurar `N8N_API_KEY` de solo lectura en el ambiente donde corra el worker.
+
+## Fase 2 (misma rama)
+- Migración `20261201002800_audit_n8n_collector` aplicada en DEV (estado del colector, `event_key`, lecturas por conversación). Reversa en `supabase/maintenance/`.
+- Colector `python -m api.jobs.collect_n8n_executions` con `N8N_API_KEY` de **solo lectura** (en `secrets/deploy.dev.env`). Lee ejecuciones; no modifica workflows. El worker lo corre cada 60 s si hay llave.
+- **Rotar `TELEGRAM_WEBHOOK_SECRET_TOKEN` de DEV:** su valor se imprimió en la sesión local de Claude al inspeccionar una ejecución (no salió del equipo ni está en Git).

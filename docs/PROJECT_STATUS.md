@@ -3,6 +3,18 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Consola de auditoría, Fase 2: n8n, Gemini y canales (misma rama)
+
+- **Enfoque:** colector que lee ejecuciones terminadas por la API pública de n8n con una llave **de solo lectura** creada por el usuario (`N8N_API_KEY` en `secrets/deploy.dev.env`; escritura comprobada 403). No modifica ni publica workflows.
+- **Migración 028 aplicada solo en DEV** (`20261201002800_audit_n8n_collector.sql`, respaldo, simulacro, reversa `rollback_028_audit_n8n_collector.sql` probada): `audit_collector_state` (punto de control que nunca retrocede), `audit_events.event_key` único para idempotencia, y lecturas solo admin `audit_conversation_list` y `audit_conversation`.
+- **Colector** `api/n8n_collector.py` + comando `python -m api.jobs.collect_n8n_executions [--loop]`; el worker lo ejecuta cada 60 s si hay llave. Por ejecución registra: flujo con recorrido de nodos (inicio, ms, estado, error), mensaje recibido y respuesta enviada (Telegram/Web), cada llamada a Gemini (mensajes de entrada, respuesta, modelo, tokens, tiempo), respuesta final del agente y cada herramienta (argumentos y resultado). Une todo por `correlation_id` y folio.
+- **Consola:** secciones activas Conversaciones (chat cliente ↔ bot con pasos de Gemini y herramientas desplegables), Flujos n8n (nodos con barra de tiempo y errores) y Gemini (indicadores, lista de llamadas, prompt y respuesta completos).
+- **Correcciones durante la prueba en vivo:** la función de punto de control devuelve 204 y se interpretaba como error; los contadores `total_tokens` se ocultaban por contener «token» (ahora un número nunca se oculta). Se borraron y re-recolectaron solo las filas del colector creadas en la prueba.
+- **Probado:** pgTAP `audit_n8n_collector` 12/12 + `audit_events_console` 18/18 y regresión sin fallas nuevas; `pytest tests/api` 93 OK (6 del colector con ejecuciones sintéticas: secretos ocultos, idempotencia, falla de n8n); Node 32/32. En vivo: 200 ejecuciones → 428 eventos, 58 conversaciones, 50 llamadas a Gemini (401,212 tokens, p95 1.9 s), 8 flujos con error; el secreto del webhook de Telegram no aparece en ningún evento.
+- **Incidente de seguridad menor:** al inspeccionar una ejecución, el valor de `x-telegram-bot-api-secret-token` se imprimió en la sesión local del agente (no se envió a terceros ni se guardó en el repositorio). Recomendado: rotar `TELEGRAM_WEBHOOK_SECRET_TOKEN` de DEV y volver a registrar el webhook.
+- **Privacidad (modo full):** se guardan nombre y chat_id reales del perfil de Telegram del usuario y los mensajes completos; lectura solo admin, retención 30 días.
+- **Siguiente paso:** revisión del usuario en `localhost:4175`; rotar secreto Telegram; commit; Fase 3 (errores del navegador y Hallazgos por reglas).
+
 ### 2026-12-01 — Consola de auditoría, Fase 1 (rama `feature/tablero-log-monitoreo-telemetria`)
 
 - **Objetivo autorizado:** consola independiente para administradores que muestre entradas y salidas con contenido completo de API, flujos, canales y notificaciones, para analizar fallas y mejoras; base para un futuro agente de monitoreo. Maqueta aprobada en el canvas privado. Rama creada desde `main` `ca251b5`. Sin commit ni push.

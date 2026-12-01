@@ -121,3 +121,9 @@
 - **Alternativas:** (1) solo metadatos: descartado por insuficiente; (2) herramienta externa (Grafana/Metabase): agrega dependencia y acceso directo a la BD; (3) pestaña dentro del Panel del Asesor: descartada por el usuario, la consola es de auditoría y administración.
 - **Riesgos y controles:** el contenido completo incluye datos de contacto (sintéticos y el buzón de prueba del usuario); lectura solo vía funciones `SECURITY DEFINER` con `is_active_admin()`, sin acceso directo a la tabla, retención 30 días, recorte a 64 KB. No promover a PROD sin decidir el modo.
 
+### 2026-12-01 — Colector de ejecuciones n8n para la Consola de auditoría (migración 028)
+- **Decisión:** obtener la entrada/salida de Gemini, herramientas, canales y recorrido de nodos leyendo las ejecuciones terminadas con la API pública de n8n (llave de solo lectura), en lugar de agregar nodos de registro a los workflows.
+- **Motivo:** los workflows en n8n DEV los editan otros agentes; el colector no requiere publicar cambios, no agrega latencia al cliente y funciona aunque la API compartida no tenga el código nuevo. n8n ya guarda prompts, respuestas, `tokenUsage` y tiempos por nodo.
+- **Alternativas:** (1) nodos HTTP de telemetría en cada workflow: más invasivo y propenso a conflictos; (2) leer directamente la base SQLite de n8n: acopla al esquema interno y requiere acceso al contenedor.
+- **Límites:** depende de la retención de ejecuciones de n8n y de que la API pública siga activa; llave con expiración y solo lectura; el colector es idempotente (`event_key`) y avanza con un punto de control.
+

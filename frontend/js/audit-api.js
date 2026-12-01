@@ -66,3 +66,8 @@ export const fetchEvents = (config, range, { component = null, level = null, sea
 export const fetchEvent = (config, id) => rpc(config, 'audit_get_event', { p_id: id });
 
 export const fetchTrace = (config, query) => rpc(config, 'audit_trace', query);
+
+export const fetchConversationList = (config, range, limit = 100) =>
+  rpc(config, 'audit_conversation_list', { p_from: range.from, p_to: range.to, p_limit: limit });
+
+export const fetchConversation = (config, correlationId) => rpc(config, 'audit_conversation', { p_correlation_id: correlationId });

@@ -58,3 +58,31 @@ test('formatos y secciones', () => {
   assert.equal(parseSection('#eventos'), 'eventos');
   assert.equal(parseSection('#settings'), 'resumen');
 });
+
+test('conversación: burbujas de cliente y bot, pasos internos con tokens', async () => {
+  const { conversationItems } = await import('../../frontend/js/audit-model.js');
+  const items = conversationItems([
+    { id: '1', component: 'telegram', direction: 'inbound', operation: 'mensaje recibido', payload_in: { text: 'Quiero cita' } },
+    { id: '2', component: 'gemini', direction: 'outbound', operation: 'gemini.generate · Google Gemini Chat Model', duration_ms: 693, metadata: { total_tokens: 4340 } },
+    { id: '3', component: 'telegram', direction: 'outbound', operation: 'respuesta enviada', payload_out: { text: '¿En qué agencia?' }, request_number: 'REQ-DRF-ABCDEF12' }
+  ]);
+  assert.deepEqual(items.map((i) => i.kind), ['client', 'step', 'bot']);
+  assert.equal(items[0].text, 'Quiero cita');
+  assert.equal(items[1].tokens, 4340);
+  assert.equal(items[2].requestNumber, 'REQ-DRF-ABCDEF12');
+});
+
+test('recorrido de nodos y estadísticas de Gemini', async () => {
+  const { flowNodes, geminiStats } = await import('../../frontend/js/audit-model.js');
+  const nodes = flowNodes({ metadata: { nodos: [
+    { nodo: 'Webhook', ms: 1, estado: 'success' },
+    { nodo: 'Llamar Orquestador Central', ms: 4000, estado: 'success' },
+    { nodo: 'Llamar FastAPI Draft V2.7', ms: 74, estado: 'error', error: '409' }
+  ] } });
+  assert.equal(nodes[1].pct, 100);
+  assert.equal(nodes[2].state, 'error');
+  assert.equal(nodes[0].pct, 2, 'barra mínima visible');
+  assert.deepEqual(flowNodes(null), []);
+  const st = geminiStats([{ gemini_calls: 3, tool_calls: 2, total_tokens: 26446, errors: 0 }, { gemini_calls: 1, tool_calls: 0, total_tokens: 4000, errors: 1 }]);
+  assert.deepEqual(st, { conversations: 2, calls: 4, tools: 2, tokens: 30446, withErrors: 1 });
+});

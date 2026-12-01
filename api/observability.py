@@ -266,10 +266,16 @@ def redact_credentials(value: Any, mode: str = "full", _depth: int = 0) -> Any:
     if _depth > 12:
         return "[profundidad máxima]"
     if isinstance(value, dict):
-        return {
-            str(k): (REDACTED if _is_secret_key(k) and v not in (None, "") else redact_credentials(v, mode, _depth + 1))
-            for k, v in value.items()
-        }
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            if not _is_secret_key(k) or v is None or v == "" or isinstance(v, (bool, int, float)):
+                # Un número nunca es una credencial (p. ej. total_tokens, promptTokens).
+                out[str(k)] = redact_credentials(v, mode, _depth + 1)
+            elif isinstance(v, str) or str(k).strip().lower().replace("-", "_") in _SECRET_KEYS:
+                out[str(k)] = REDACTED
+            else:
+                out[str(k)] = redact_credentials(v, mode, _depth + 1)
+        return out
     if isinstance(value, (list, tuple)):
         return [redact_credentials(v, mode, _depth + 1) for v in value]
     if isinstance(value, str):
@@ -351,6 +357,8 @@ async def log_audit_event(
     payload_out: Any = None,
     metadata: dict[str, Any] | None = None,
     correlation_id: str | None = None,
+    occurred_at: str | None = None,
+    event_key: str | None = None,
 ) -> bool:
     mode = audit_payload_mode()
     if mode == "off":
@@ -377,6 +385,10 @@ async def log_audit_event(
             "payload_mode": "masked" if mode == "masked" else "full",
             "truncated": bool(cut_in or cut_out),
         }
+        if occurred_at:
+            row["occurred_at"] = str(occurred_at)
+        if event_key:
+            row["event_key"] = str(event_key)[:200]
     except Exception:  # noqa: BLE001
         return False
     if await _safe_insert(gateway, "audit_events", row):

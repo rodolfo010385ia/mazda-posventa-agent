@@ -4,10 +4,12 @@ import { loadPublicConfig, savePublicConfig } from './config.js';
 import {
   AuthError, DEFAULT_IDLE_TIMEOUT_MS, clearSession, getActiveSession, signInWithPassword, signOut, startIdleMonitor
 } from './auth.js';
-import { AuditApiError, fetchEvent, fetchEvents, fetchProfile, fetchSummary, fetchTrace } from './audit-api.js';
 import {
-  COMPONENTS, DIRECTION_LABELS, PERIODS, buildRange, componentLabel, componentTiles, formatMs,
-  parseSection, parseTraceQuery, prettyJson, stateLabel, traceRows
+  AuditApiError, fetchConversation, fetchConversationList, fetchEvent, fetchEvents, fetchProfile, fetchSummary, fetchTrace
+} from './audit-api.js';
+import {
+  COMPONENTS, DIRECTION_LABELS, PERIODS, SECTIONS, buildRange, componentLabel, componentTiles, conversationItems,
+  flowNodes, formatMs, geminiStats, parseSection, parseTraceQuery, prettyJson, stateLabel, traceRows
 } from './audit-model.js';
 import { el, formatDateTime, renderAlert } from './ui.js';
 
@@ -41,7 +43,7 @@ function showApp(profile) {
 // ---------------------------------------------------------------- navegación
 function showSection() {
   const section = parseSection(window.location.hash);
-  for (const s of ['resumen', 'eventos', 'traza']) {
+  for (const s of SECTIONS) {
     $(`view-${s}`).classList.toggle('hidden', s !== section);
     $(`nav-${s}`).classList.toggle('is-active', s === section);
     if (s === section) $(`nav-${s}`).setAttribute('aria-current', 'page');
@@ -50,6 +52,136 @@ function showSection() {
   if (!getActiveSession()) return;
   if (section === 'resumen') loadSummary();
   if (section === 'eventos') loadEvents();
+  if (section === 'conversaciones') loadConversations();
+  if (section === 'flujos') loadFlows();
+  if (section === 'gemini') loadGemini();
+}
+
+// ---------------------------------------------------------------- listas simples reutilizables
+function listButton(lines, onClick, level = 'info') {
+  const li = el('li');
+  const btn = el('button', `audit-event is-${level}`);
+  btn.type = 'button';
+  lines.forEach(([cls, text]) => btn.append(el('span', cls, text)));
+  btn.addEventListener('click', () => {
+    btn.closest('ul').querySelectorAll('.audit-event').forEach((b) => b.classList.remove('is-selected'));
+    btn.classList.add('is-selected');
+    onClick();
+  });
+  li.append(btn);
+  return li;
+}
+
+function stepDetails(item) {
+  const box = el('details', `audit-step c-${item.component}${item.level === 'error' ? ' is-error' : ''}`);
+  const summary = el('summary', '', `${componentLabel(item.component)} · ${item.operation}` +
+    (item.durationMs != null ? ` · ${formatMs(item.durationMs)}` : '') + (item.tokens ? ` · ${item.tokens} tokens` : ''));
+  box.append(summary);
+  if (item.payloadIn != null) { box.append(el('div', 'audit-small', 'Entrada')); const pre = el('pre', 'audit-pre'); pre.textContent = prettyJson(item.payloadIn); box.append(pre); }
+  if (item.payloadOut != null) { box.append(el('div', 'audit-small', 'Salida')); const pre = el('pre', 'audit-pre'); pre.textContent = prettyJson(item.payloadOut); box.append(pre); }
+  return box;
+}
+
+// ---------------------------------------------------------------- conversaciones
+async function loadConversations() {
+  try {
+    const list = await fetchConversationList(config, buildRange(state.period));
+    $('conv-count').textContent = `${list.length} conversaciones (Telegram y Web) · más recientes primero`;
+    $('conv-list').replaceChildren(...list.map((c) => listButton([
+      ['audit-event-head', `${formatDateTime(c.started_at)} · ${componentLabel(c.channel || 'web')}${c.request_number ? ' · ' + c.request_number : ''}`],
+      ['audit-event-op', c.inbound_text || '(sin texto del cliente)'],
+      ['audit-small mono', `${c.gemini_calls} llamadas a Gemini · ${c.tool_calls} herramientas · ${c.total_tokens || 0} tokens${c.errors ? ` · ${c.errors} errores` : ''}`]
+    ], () => openConversation(c.correlation_id), c.errors > 0 ? 'error' : 'info')));
+    renderAlert($('audit-alert'), '');
+  } catch (err) { handleError(err); }
+}
+
+async function openConversation(correlationId) {
+  try {
+    const items = conversationItems(await fetchConversation(config, correlationId));
+    $('conv-empty').classList.add('hidden');
+    $('conv-detail').classList.remove('hidden');
+    const folio = (items.find((i) => i.requestNumber) || {}).requestNumber;
+    $('conv-head').textContent = `${correlationId}${folio ? ' · ' + folio : ''} · ${items.length} eventos`;
+    $('conv-items').replaceChildren(...items.map((it) => {
+      const li = el('li', `audit-chat-item is-${it.kind}`);
+      if (it.kind === 'step') {
+        li.append(stepDetails(it));
+      } else {
+        li.append(el('div', 'audit-bubble', it.text || '(sin texto)'));
+        li.append(el('span', 'audit-small mono', `${formatDateTime(it.at)} · ${it.kind === 'client' ? 'cliente' : 'bot'} · ${componentLabel(it.component)}`));
+      }
+      return li;
+    }));
+  } catch (err) { handleError(err); }
+}
+
+// ---------------------------------------------------------------- flujos n8n
+async function loadFlows() {
+  try {
+    const list = await fetchEvents(config, buildRange(state.period), { component: 'n8n', search: 'flujo:' });
+    $('flow-count').textContent = `${list.length} ejecuciones · más recientes primero`;
+    $('flow-list').replaceChildren(...list.map((e) => listButton([
+      ['audit-event-head', `${formatDateTime(e.occurred_at)} · ejecución #${e.n8n_execution_id || '—'}${e.request_number ? ' · ' + e.request_number : ''}`],
+      ['audit-event-op mono', e.operation.replace('flujo: ', '')],
+      ['audit-small mono', `${formatMs(e.duration_ms)}${e.level === 'error' ? ' · con error' : ''}`]
+    ], () => openFlow(e.id), e.level)));
+  } catch (err) { handleError(err); }
+}
+
+async function openFlow(id) {
+  try {
+    const ev = await fetchEvent(config, id);
+    const nodes = flowNodes(ev);
+    $('flow-empty').classList.add('hidden');
+    $('flow-detail').classList.remove('hidden');
+    $('flow-head').textContent = `#${ev.n8n_execution_id} · ${ev.operation.replace('flujo: ', '')} · ${formatMs(ev.duration_ms)} · ${nodes.length} nodos`;
+    $('flow-nodes').replaceChildren(...nodes.map((n) => {
+      const li = el('li', `audit-node${n.state === 'error' ? ' is-error' : ''}`);
+      const name = el('span', '', `${n.name}${n.run ? ` (#${n.run + 1})` : ''}`);
+      if (n.error) name.append(el('span', 'audit-small mono', ` — ${n.error}`));
+      const bar = el('span', 'audit-node-bar'); const fill = el('span'); fill.style.width = `${n.pct}%`; bar.append(fill);
+      li.append(name, bar, el('span', 'mono num', formatMs(n.ms)));
+      return li;
+    }));
+  } catch (err) { handleError(err); }
+}
+
+// ---------------------------------------------------------------- Gemini
+async function loadGemini() {
+  try {
+    const range = buildRange(state.period);
+    const [convs, summary, calls] = await Promise.all([
+      fetchConversationList(config, range, 300), fetchSummary(config, range),
+      fetchEvents(config, range, { component: 'gemini', search: 'gemini.generate' })
+    ]);
+    const st = geminiStats(convs);
+    const comp = (summary.components || []).find((c) => c.component === 'gemini') || {};
+    const kpis = [['Llamadas a Gemini', st.calls], ['Herramientas usadas', st.tools], ['Tokens', st.tokens.toLocaleString('es-MX')],
+      ['p95 por llamada', formatMs(comp.p95_ms)], ['Conversaciones con error', st.withErrors]];
+    $('gemini-kpis').replaceChildren(...kpis.map(([label, value]) => {
+      const card = el('div', 'audit-kpi'); card.append(el('strong', '', String(value)), el('span', '', label)); return card;
+    }));
+    $('gemini-count').textContent = `${calls.length} llamadas · más recientes primero`;
+    $('gemini-list').replaceChildren(...calls.map((e) => listButton([
+      ['audit-event-head', `${formatDateTime(e.occurred_at)} · ejecución #${e.n8n_execution_id || '—'}`],
+      ['audit-event-op mono', e.operation],
+      ['audit-small mono', `${formatMs(e.duration_ms)}${e.correlation_id ? ' · ' + e.correlation_id : ''}`]
+    ], () => openGemini(e.id), e.level)));
+  } catch (err) { handleError(err); }
+}
+
+async function openGemini(id) {
+  try {
+    const ev = await fetchEvent(config, id);
+    const m = ev.metadata || {};
+    $('gemini-empty').classList.add('hidden');
+    $('gemini-detail').classList.remove('hidden');
+    $('gemini-head').textContent = `${m.modelo || 'modelo'} · llamada ${m.llamada || 1} · ${formatMs(ev.duration_ms)} · tokens ${m.prompt_tokens ?? '—'} entrada / ${m.completion_tokens ?? '—'} salida`;
+    const msgs = ev.payload_in && Array.isArray(ev.payload_in.messages) ? ev.payload_in.messages.join('\n\n────────\n\n') : prettyJson(ev.payload_in);
+    $('gemini-in').textContent = msgs;
+    $('gemini-out').textContent = prettyJson(ev.payload_out);
+  } catch (err) { handleError(err); }
 }
 
 // ---------------------------------------------------------------- resumen

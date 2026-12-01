@@ -20,7 +20,7 @@ export const COMPONENTS = [
 ];
 
 export const DIRECTION_LABELS = { inbound: 'entrada', outbound: 'salida', error: 'error' };
-export const SECTIONS = ['resumen', 'eventos', 'traza'];
+export const SECTIONS = ['resumen', 'eventos', 'conversaciones', 'flujos', 'gemini', 'traza'];
 
 export function componentLabel(id) {
   const c = COMPONENTS.find((x) => x.id === id);
@@ -102,4 +102,58 @@ export function traceRows(trace) {
 export function parseSection(hash) {
   const s = String(hash || '').replace(/^#\/?/, '').split('/')[0];
   return SECTIONS.includes(s) ? s : 'resumen';
+}
+
+// Convierte los eventos de una conversación en burbujas (cliente / bot) y pasos internos.
+export function conversationItems(events) {
+  const list = Array.isArray(events) ? events : [];
+  return list.map((e) => {
+    const isChannel = e.component === 'telegram' || e.component === 'web';
+    let kind = 'step';
+    if (isChannel && e.direction === 'inbound') kind = 'client';
+    else if (isChannel && e.direction === 'outbound') kind = 'bot';
+    const text = kind === 'client' ? (e.payload_in && e.payload_in.text) : kind === 'bot' ? (e.payload_out && e.payload_out.text) : '';
+    const meta = e.metadata || {};
+    return {
+      id: e.id,
+      kind,
+      at: e.occurred_at,
+      component: e.component,
+      operation: e.operation,
+      level: e.level,
+      text: text || '',
+      durationMs: e.duration_ms,
+      tokens: Number.isFinite(Number(meta.total_tokens)) ? Number(meta.total_tokens) : null,
+      payloadIn: e.payload_in,
+      payloadOut: e.payload_out,
+      requestNumber: e.request_number,
+      execution: e.n8n_execution_id
+    };
+  });
+}
+
+// Recorrido de nodos de un evento «flujo: …» del colector.
+export function flowNodes(event) {
+  const nodes = (event && event.metadata && Array.isArray(event.metadata.nodos)) ? event.metadata.nodos : [];
+  const maxMs = Math.max(1, ...nodes.map((n) => Number(n.ms) || 0));
+  return nodes.map((n) => ({
+    name: n.nodo,
+    type: n.tipo || '',
+    ms: Number(n.ms) || 0,
+    pct: Math.max(2, Math.round(((Number(n.ms) || 0) / maxMs) * 100)),
+    state: n.estado === 'success' ? 'ok' : 'error',
+    error: n.error || '',
+    run: n.ejecucion || 0
+  }));
+}
+
+export function geminiStats(conversations) {
+  const list = Array.isArray(conversations) ? conversations : [];
+  return {
+    conversations: list.length,
+    calls: list.reduce((a, c) => a + (Number(c.gemini_calls) || 0), 0),
+    tools: list.reduce((a, c) => a + (Number(c.tool_calls) || 0), 0),
+    tokens: list.reduce((a, c) => a + (Number(c.total_tokens) || 0), 0),
+    withErrors: list.filter((c) => Number(c.errors) > 0).length
+  };
 }
