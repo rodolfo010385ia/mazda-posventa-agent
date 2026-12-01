@@ -1,5 +1,10 @@
 # Memory.md — Relevo compartido
 
+## Bloqueos PR #8 corregidos: 2026-12-01
+- Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
+- Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
+- Ya fusionado en `feature/dashboard-asesor`. Siguiente: quitar borrador del PR #8 y merge a main con autorización. TEST/PROD sin tocar.
+
 ## Sesión Telegram 149cd2a: 2026-12-01
 - Adapter en DEV reinicia la sesión con /start, /nueva, «nueva consulta» o 12 h sin actividad; un nombre nuevo no hereda el apellido; reconoce «Soy Ana Prueba». Respaldo `/tmp/mazda-before-149cd2a-*.json`. unittest 130/130. Telegram real: REQ-DRF-C4A9F435 como Ana Prueba, VIN ...066, apartado de las 11:00 (pending_parts_verification).
 - SMTP real envía correos: en pruebas usar solo el buzón controlado del usuario, nunca dominios públicos inventados (ocurrió con un yahoo.com.mx sintético).
