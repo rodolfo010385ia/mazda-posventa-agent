@@ -1,7 +1,8 @@
 # Memory.md — Relevo compartido
 
 ## Sesión Telegram 149cd2a: 2026-12-01
-- Adapter en DEV reinicia la sesión con /start, /nueva, «nueva consulta» o 12 h sin actividad; un nombre nuevo no hereda el apellido; reconoce «Soy Ana Prueba». Respaldo `/tmp/mazda-before-149cd2a-*.json`. unittest 130/130. Falta una prueba real por Telegram.
+- Adapter en DEV reinicia la sesión con /start, /nueva, «nueva consulta» o 12 h sin actividad; un nombre nuevo no hereda el apellido; reconoce «Soy Ana Prueba». Respaldo `/tmp/mazda-before-149cd2a-*.json`. unittest 130/130. Telegram real: REQ-DRF-C4A9F435 como Ana Prueba, VIN ...066, apartado de las 11:00 (pending_parts_verification).
+- SMTP real envía correos: en pruebas usar solo el buzón controlado del usuario, nunca dominios públicos inventados (ocurrió con un yahoo.com.mx sintético).
 
 ## Multiagencia viva y Adapter 2635ffc: 2026-12-01
 - Comprobado: el asesor de SYN-064 con asignación a SYN-065 decidió REQ-DRF-E7E36BA4 vía `:4174`→`:8000`; Slack sent → autorización humana → CONF-SYN065-64FF80F8.

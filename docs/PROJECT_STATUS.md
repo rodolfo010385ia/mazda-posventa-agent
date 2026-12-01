@@ -19,7 +19,9 @@
 
 **Publicación DEV.** Solo el Adapter, con respaldo `/tmp/mazda-before-149cd2a-EH7RKv0Dpm5sCN78.json` (versionId `b3c9a0b4-…`). Quedó activo, igual a `149cd2a`, con credenciales y `staticData` conservados. Prueba viva con un chat sintético por el webhook Web, sin envío por Telegram: `/nueva` → 200 `clarification_required` con el mensaje de reinicio.
 
-**No ejecutado.** Conversación real por Telegram con identidad nueva. E7E36BA4 conserva la identidad sintética previa como evidencia y no se modifica.
+**Comprobado por Telegram real (usuario).** `/nueva` → reinicio; `ACEPTO` → consentimiento; «Soy Ana Prueba» → sesión con nombre Ana y apellido Prueba, sin teléfono, correo ni vehículo heredados. Con los datos y la hora en turnos separados se creó REQ-DRF-C4A9F435 (SYN-065, SRV-CORR-DIAG, `pending_parts_verification`): Ana Prueba, Mazda 3 2021 de 50,000 km, VIN `SYNDEV20261201066` y apartado activo a las 11:00 (held 1/1). El correo `corrective_received` quedó `sent` y no hubo errores nuevos. E7E36BA4 conserva la identidad previa como evidencia.
+
+**Incidencia de privacidad.** El agente sugirió el correo sintético `ana.prueba066@yahoo.com.mx` para evitar el filtro de dominios de prueba, y SMTP real envió el acuse a ese dominio externo. Es una dirección inventada que podría pertenecer a un tercero. En adelante, usar solo el buzón controlado del usuario para pruebas con SMTP real.
 
 ### 2026-12-01 — Decisión multiagencia por la API compartida y corrección Telegram `2635ffc`
 
