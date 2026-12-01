@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
 import sys
@@ -198,7 +199,8 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
         # Hallazgos por reglas (migración 029) sobre las últimas 24 h.
         if gateway is not None and loop.time() - last_findings >= FINDINGS_EVERY_SECONDS:
             last_findings = loop.time()
-            await run_findings_detection(gateway)
+            findings = await run_findings_detection(gateway)
+            logger.info("Reglas de hallazgos ejecutadas: %s hallazgo(s) actualizados.", findings)
         if gateway is not None and loop.time() - last_audit_purge >= AUDIT_PURGE_EVERY_SECONDS:
             last_audit_purge = loop.time()
             purged = await purge_expired_audit(gateway)
@@ -207,8 +209,17 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
         await asyncio.sleep(max(1, interval_seconds))
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Worker de booking_continuation_outbox (y tareas de auditoría en modo --loop).")
+    parser.add_argument("--loop", action="store_true",
+                        help="Proceso continuo: cola cada --interval s; quemadas y colector n8n cada 60 s; hallazgos cada 5 min; purga diaria.")
+    parser.add_argument("--interval", type=int, default=5, help="Segundos entre pasadas de la cola en modo --loop.")
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    if args.loop:
+        logger.info("Worker en modo continuo (intervalo %d s).", max(1, args.interval))
+        asyncio.run(run_booking_outbox_worker(interval_seconds=args.interval))
+        return 0
     try:
         counts = asyncio.run(process_booking_outbox_batch())
     except (RuntimeError, SupabaseAPIError):
