@@ -5,11 +5,13 @@ import {
   AuthError, DEFAULT_IDLE_TIMEOUT_MS, clearSession, getActiveSession, signInWithPassword, signOut, startIdleMonitor
 } from './auth.js';
 import {
-  AuditApiError, fetchConversation, fetchConversationList, fetchEvent, fetchEvents, fetchProfile, fetchSummary, fetchTrace
+  AuditApiError, fetchConversation, fetchConversationList, fetchEvent, fetchEvents, fetchFindings, fetchProfile, fetchSummary,
+  fetchTrace, runFindingRules, setFindingStatus
 } from './audit-api.js';
 import {
-  COMPONENTS, DIRECTION_LABELS, PERIODS, SECTIONS, buildRange, componentLabel, componentTiles, conversationItems,
-  flowNodes, formatMs, geminiStats, parseSection, parseTraceQuery, prettyJson, stateLabel, traceRows
+  COMPONENTS, DIRECTION_LABELS, FINDING_STATUS_LABELS, PERIODS, SECTIONS, buildRange, componentLabel, componentTiles,
+  conversationItems, findingCounts, findingEvidence, flowNodes, formatMs, geminiStats, parseSection, parseTraceQuery,
+  prettyJson, stateLabel, traceRows
 } from './audit-model.js';
 import { el, formatDateTime, renderAlert } from './ui.js';
 
@@ -55,6 +57,70 @@ function showSection() {
   if (section === 'conversaciones') loadConversations();
   if (section === 'flujos') loadFlows();
   if (section === 'gemini') loadGemini();
+  if (section === 'hallazgos') loadFindings();
+}
+
+// ---------------------------------------------------------------- hallazgos
+async function loadFindings() {
+  try {
+    const [all, list] = await Promise.all([fetchFindings(config, null), fetchFindings(config, $('h-status').value || null)]);
+    const c = findingCounts(all);
+    const kpis = [['Abiertos', c.open, c.open > 0], ['Abiertos de severidad alta', c.high, c.high > 0], ['Revisados', c.reviewed, false], ['Total registrados', c.total, false]];
+    $('h-kpis').replaceChildren(...kpis.map(([label, value, alert]) => {
+      const card = el('div', `audit-kpi${alert ? ' is-error' : ''}`); card.append(el('strong', '', String(value)), el('span', '', label)); return card;
+    }));
+    if (!list.length) {
+      $('h-list').replaceChildren(el('li', 'muted', 'Sin hallazgos en este estado.'));
+      return;
+    }
+    $('h-list').replaceChildren(...list.map(renderFinding));
+    renderAlert($('audit-alert'), '');
+  } catch (err) { handleError(err); }
+}
+
+function renderFinding(f) {
+  const li = el('li', `audit-finding sev-${f.severity}${f.status !== 'abierto' ? ' is-closed' : ''}`);
+  const head = el('div', 'audit-finding-head');
+  head.append(el('strong', '', f.title), el('span', `audit-sev sev-${f.severity}`, `${f.severity} · ${FINDING_STATUS_LABELS[f.status] || f.status}`));
+  li.append(head);
+  if (f.detail) li.append(el('span', 'mono audit-small', f.detail));
+  li.append(el('span', 'audit-small', `${f.occurrences} ocurrencia(s) en la ventana · primera ${formatDateTime(f.first_seen)} · última ${formatDateTime(f.last_seen)} · regla ${f.rule_code}`));
+  if (f.recommendation) li.append(el('p', '', `Mejora sugerida: ${f.recommendation}`));
+  const links = findingEvidence(f);
+  if (links.length) {
+    const box = el('div', 'audit-links');
+    links.forEach((l) => {
+      const b = el('button', 'audit-link', l.label); b.type = 'button';
+      b.addEventListener('click', () => openEvidence(l));
+      box.append(b);
+    });
+    li.append(box);
+  }
+  if (f.status_note) li.append(el('span', 'audit-small muted', `Nota: ${f.status_note}`));
+  const note = el('textarea'); note.rows = 2; note.maxLength = 500; note.placeholder = 'Nota de revisión (opcional): qué se hizo o por qué se descarta';
+  note.setAttribute('aria-label', `Nota para ${f.title}`);
+  const actions = el('div', 'actions-bar');
+  const options = f.status === 'abierto' ? [['revisado', 'Marcar revisado'], ['descartado', 'Descartar']] : [['abierto', 'Reabrir']];
+  options.forEach(([status, label]) => {
+    const b = el('button', `btn ${status === 'descartado' ? 'btn-outline' : 'btn-secondary'}`, label); b.type = 'button';
+    b.addEventListener('click', async () => {
+      try {
+        await setFindingStatus(config, f.id, status, note.value);
+        renderAlert($('audit-alert'), `Hallazgo actualizado: ${FINDING_STATUS_LABELS[status]}.`, 'success');
+        loadFindings();
+      } catch (err) { handleError(err); }
+    });
+    actions.append(b);
+  });
+  li.append(note, actions);
+  return li;
+}
+
+function openEvidence(link) {
+  if (link.type === 'traza') { $('trace-q').value = link.value; window.location.hash = '#traza'; runTrace(link.value); return; }
+  if (link.type === 'evento') { window.location.hash = '#eventos'; selectEvent(link.value); return; }
+  if (link.type === 'flujo') { $('f-search').value = ''; window.location.hash = '#flujos'; return; }
+  window.location.hash = '#eventos';
 }
 
 // ---------------------------------------------------------------- listas simples reutilizables
@@ -195,8 +261,12 @@ async function loadSummary() {
       ['Solicitudes trazadas', summary.requests_traced, 'con folio'],
       ['Turnos de IA', summary.conversation_turns, 'conversation_turn_logs']
     ];
+    try {
+      const fc = findingCounts(await fetchFindings(config, 'abierto'));
+      kpis.push(['Hallazgos abiertos', fc.open, `${fc.high} de severidad alta`]);
+    } catch { /* la sección de hallazgos informa sus propios errores */ }
     $('audit-kpis').replaceChildren(...kpis.map(([label, value, sub]) => {
-      const card = el('div', `audit-kpi${label === 'Errores' && value > 0 ? ' is-error' : ''}`);
+      const card = el('div', `audit-kpi${(label === 'Errores' || label === 'Hallazgos abiertos') && value > 0 ? ' is-error' : ''}`);
       card.append(el('strong', '', String(value ?? 0)), el('span', '', label), el('small', '', sub));
       return card;
     }));
@@ -348,6 +418,14 @@ function setupControls() {
     catch { window.getSelection().selectAllChildren($('d-body')); }
   });
   $('trace-form').addEventListener('submit', (e) => { e.preventDefault(); runTrace($('trace-q').value); });
+  $('h-status').addEventListener('change', () => loadFindings());
+  $('h-run').addEventListener('click', async () => {
+    try {
+      const n = await runFindingRules(config, 24);
+      renderAlert($('audit-alert'), `Reglas ejecutadas: ${n} hallazgo(s) actualizados en las últimas 24 h.`, 'success');
+      loadFindings();
+    } catch (err) { handleError(err); }
+  });
   $('audit-refresh').addEventListener('click', () => showSection());
   $('audit-logout').addEventListener('click', async () => { await signOut(config); showLogin(''); });
   window.addEventListener('hashchange', showSection);

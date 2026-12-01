@@ -3,6 +3,16 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Consola de auditoría, Fase 3: hallazgos por reglas y errores del navegador (misma rama)
+
+- **Migración 029 aplicada solo en DEV** (`20261201002900_audit_findings_rules.sql`, respaldo, simulacro, reversa `rollback_029_audit_findings_rules.sql` probada): tabla `audit_findings` y `audit_detect_findings(p_window_hours)` con 10 reglas: FLOW_NODE_ERROR, SERVICE_NOT_ENABLED, PROVIDER_AUTH, DELIVERY_FAILED, HTTP_5XX, GEMINI_ERROR, GEMINI_SLOW, ESCALATION_WITHOUT_REQUEST, CLIENT_JS_ERROR, FALLBACK_USED. Idempotente por `dedup_key`; un hallazgo revisado se reabre si se repite; sin actividad en la ventana pasa a «sin_actividad». Lectura y cambio de estado (`audit_findings_list`, `audit_finding_set_status`) solo admin; detección por servicio, admin o psql local sin token. El worker la ejecuta cada 5 min.
+- **Errores del navegador:** `POST /api/v1/client-errors` (público, esquema cerrado, URLs sin consulta) → `audit_events` (web/error). `frontend/js/error-reporter.js` en Panel, portal y consola: errores no controlados, promesas rechazadas y violaciones CSP en tiempo de ejecución; máximo 10 por página y deduplicación de 60 s. Proxy `dev_panel_server.py` permite la ruta sin JWT.
+- **Consola:** sección Hallazgos (filtro por estado, «Ejecutar reglas ahora», severidad, ocurrencias, recomendación, enlaces de evidencia a Traza/Eventos/Flujos, nota y cambio de estado) y KPI «Hallazgos abiertos» en Resumen.
+- **Hallazgos reales detectados en DEV (9):** envío a Telegram fallido (Bad request), Slack `invalid_auth`, dos herramientas del agente sin conexión a la API, `Structured Output Parser` rechazó la salida de Gemini, 9 respuestas «escalado» sin folio, y el error sintético de prueba en `chat.html`.
+- **Falla preexistente encontrada:** `chat.html` (en `main`) tiene 5 atributos `style=""` que la CSP `style-src 'self'` bloquea; esos estilos no se aplican. El reporte solo ve violaciones en tiempo de ejecución; para las del HTML falta `report-uri` en la CSP (pendiente).
+- **Probado:** pgTAP `audit_findings_rules` 12/12 y regresión (027, 028, 026, 025) sin fallas; `pytest tests/api` 95 OK; `unittest python/` OK (incluye proxy); Node 34/34. En vivo: error lanzado en `chat.html` → 202 por el proxy `:4175` → `audit_events` con referencia → hallazgo CLIENT_JS_ERROR; Panel y consola sin errores de consola.
+- **Siguiente paso:** revisión del usuario (sección Hallazgos; descartar el hallazgo sintético de prueba); rotar secreto webhook Telegram DEV; decidir PR de la rama; corregir los estilos en línea de `chat.html` en una tarea aparte.
+
 ### 2026-12-01 — Consola de auditoría, Fase 2: n8n, Gemini y canales (misma rama)
 
 - **Enfoque:** colector que lee ejecuciones terminadas por la API pública de n8n con una llave **de solo lectura** creada por el usuario (`N8N_API_KEY` en `secrets/deploy.dev.env`; escritura comprobada 403). No modifica ni publica workflows.

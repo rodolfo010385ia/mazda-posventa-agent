@@ -20,7 +20,7 @@ export const COMPONENTS = [
 ];
 
 export const DIRECTION_LABELS = { inbound: 'entrada', outbound: 'salida', error: 'error' };
-export const SECTIONS = ['resumen', 'eventos', 'conversaciones', 'flujos', 'gemini', 'traza'];
+export const SECTIONS = ['resumen', 'eventos', 'conversaciones', 'flujos', 'gemini', 'hallazgos', 'traza'];
 
 export function componentLabel(id) {
   const c = COMPONENTS.find((x) => x.id === id);
@@ -155,5 +155,29 @@ export function geminiStats(conversations) {
     tools: list.reduce((a, c) => a + (Number(c.tool_calls) || 0), 0),
     tokens: list.reduce((a, c) => a + (Number(c.total_tokens) || 0), 0),
     withErrors: list.filter((c) => Number(c.errors) > 0).length
+  };
+}
+
+export const FINDING_STATUS_LABELS = { abierto: 'Abierto', revisado: 'Revisado', descartado: 'Descartado', sin_actividad: 'Sin actividad' };
+
+// Enlaces de evidencia: correlation_id → Traza, ejecución n8n → Flujos, evento → Eventos.
+export function findingEvidence(finding) {
+  const ev = (finding && finding.evidence) || {};
+  const links = [];
+  for (const c of ev.correlation_ids || ev.referencias || []) links.push({ type: 'traza', value: c, label: c });
+  for (const x of ev.ejecuciones || []) links.push({ type: 'flujo', value: String(x), label: `ejecución #${x}` });
+  for (const e of ev.eventos || []) links.push({ type: 'evento', value: e, label: `evento ${String(e).slice(0, 8)}` });
+  for (const r of ev.solicitudes || []) links.push({ type: 'solicitud', value: r, label: `solicitud ${String(r).slice(0, 8)}` });
+  return links.slice(0, 12);
+}
+
+export function findingCounts(findings) {
+  const list = Array.isArray(findings) ? findings : [];
+  const open = list.filter((f) => f.status === 'abierto');
+  return {
+    open: open.length,
+    high: open.filter((f) => f.severity === 'alta').length,
+    reviewed: list.filter((f) => f.status === 'revisado').length,
+    total: list.length
   };
 }

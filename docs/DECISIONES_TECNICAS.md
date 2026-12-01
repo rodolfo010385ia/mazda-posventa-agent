@@ -127,3 +127,9 @@
 - **Alternativas:** (1) nodos HTTP de telemetría en cada workflow: más invasivo y propenso a conflictos; (2) leer directamente la base SQLite de n8n: acopla al esquema interno y requiere acceso al contenedor.
 - **Límites:** depende de la retención de ejecuciones de n8n y de que la API pública siga activa; llave con expiración y solo lectura; el colector es idempotente (`event_key`) y avanza con un punto de control.
 
+### 2026-12-01 — Hallazgos por reglas y errores del navegador (migración 029)
+- **Decisión:** reglas SQL deterministas sobre las bitácoras generan hallazgos con evidencia y recomendación; un administrador los revisa o descarta. El agente de monitoreo futuro usará la misma tabla para proponer hallazgos.
+- **Motivo:** convertir eventos en puntos de falla o mejora accionables sin depender todavía de un LLM; reglas explicables y probables con pgTAP.
+- **Errores del navegador:** endpoint público con esquema cerrado y límite por minuto, sin consulta en URLs (pueden traer tokens). Alternativa descartada: enviar a Supabase directo desde el navegador (requeriría abrir escritura a `anon`).
+- **Límite:** las violaciones CSP del HTML inicial no se capturan desde JavaScript; requieren `report-uri` en el servidor.
+

@@ -71,3 +71,10 @@ export const fetchConversationList = (config, range, limit = 100) =>
   rpc(config, 'audit_conversation_list', { p_from: range.from, p_to: range.to, p_limit: limit });
 
 export const fetchConversation = (config, correlationId) => rpc(config, 'audit_conversation', { p_correlation_id: correlationId });
+
+export const fetchFindings = (config, status = null) => rpc(config, 'audit_findings_list', { p_status: status });
+
+export const setFindingStatus = (config, id, status, note) =>
+  rpc(config, 'audit_finding_set_status', { p_id: id, p_status: status, p_note: note || null });
+
+export const runFindingRules = (config, hours = 24) => rpc(config, 'audit_detect_findings', { p_window_hours: hours });

@@ -34,6 +34,7 @@ ALLOWED_CHAT_PATH = "/api/v1/chat"
 ALLOWED_DRAFT_PATH = "/api/v1/requests/draft"
 ALLOWED_HOLD_PATH = "/api/v1/availability/holds"
 ALLOWED_APPOINTMENT_PATH = "/api/v1/appointments"
+ALLOWED_CLIENT_ERROR_PATH = "/api/v1/client-errors"
 DEFAULT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval"
 DEFAULT_CHAT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/chat"
 DEFAULT_DRAFT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/request-draft"
@@ -181,6 +182,7 @@ def create_handler_class(
                 ALLOWED_DRAFT_PATH,
                 ALLOWED_HOLD_PATH,
                 ALLOWED_APPOINTMENT_PATH,
+                ALLOWED_CLIENT_ERROR_PATH,
             ):
                 self._send_json(
                     405,
@@ -296,6 +298,8 @@ def create_handler_class(
                 ALLOWED_DRAFT_PATH: validated_draft_target,
                 ALLOWED_HOLD_PATH: validated_hold_target,
                 ALLOWED_APPOINTMENT_PATH: validated_appointment_target,
+                # Errores de JavaScript del navegador hacia la Consola de auditoría (sin JWT).
+                ALLOWED_CLIENT_ERROR_PATH: f"{validated_api_base}{ALLOWED_CLIENT_ERROR_PATH}",
             }
             if parsed.path not in post_targets:
                 self._send_json(

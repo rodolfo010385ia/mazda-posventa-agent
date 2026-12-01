@@ -86,3 +86,38 @@ test('recorrido de nodos y estadísticas de Gemini', async () => {
   const st = geminiStats([{ gemini_calls: 3, tool_calls: 2, total_tokens: 26446, errors: 0 }, { gemini_calls: 1, tool_calls: 0, total_tokens: 4000, errors: 1 }]);
   assert.deepEqual(st, { conversations: 2, calls: 4, tools: 2, tokens: 30446, withErrors: 1 });
 });
+
+test('reporte de errores del navegador: sin consulta en URLs, límite y deduplicación', async () => {
+  globalThis.window = undefined;
+  const { buildErrorPayload, shouldSend, resetReporterState, currentPage } = await import('../../frontend/js/error-reporter.js');
+  const p = buildErrorPayload(
+    { message: 'TypeError: x', source: 'http://h/js/chat.js?token=abc', stack: 'at f (http://h/js/chat.js?token=abc:10:2)', line: 10 },
+    { pathname: '/chat.html', userAgent: 'test', reference: 'corr_web_1_aaaaaaaa' }
+  );
+  assert.equal(p.page, 'chat.html');
+  assert.equal(p.source, 'http://h/js/chat.js');
+  assert.ok(!p.stack.includes('token=abc'));
+  assert.equal(p.reference, 'corr_web_1_aaaaaaaa');
+  assert.equal(currentPage('/x/otra.html'), 'otra');
+  resetReporterState();
+  assert.equal(shouldSend(p, 1000), true);
+  assert.equal(shouldSend(p, 2000), false, 'mismo error dentro de 60 s no se repite');
+  assert.equal(shouldSend(p, 70_000), true);
+  resetReporterState();
+  let sentCount = 0;
+  for (let i = 0; i < 15; i += 1) if (shouldSend({ ...p, message: `e${i}` }, 1000)) sentCount += 1;
+  assert.equal(sentCount, 10, 'máximo 10 reportes por página');
+});
+
+test('hallazgos: enlaces de evidencia y conteos', async () => {
+  const { findingEvidence, findingCounts } = await import('../../frontend/js/audit-model.js');
+  const links = findingEvidence({ evidence: { correlation_ids: ['corr_tg_1'], ejecuciones: ['344'], eventos: ['aaaaaaaa-bbbb'] } });
+  assert.deepEqual(links.map((l) => l.type), ['traza', 'flujo', 'evento']);
+  assert.equal(links[1].label, 'ejecución #344');
+  assert.deepEqual(findingEvidence(null), []);
+  const c = findingCounts([
+    { status: 'abierto', severity: 'alta' }, { status: 'abierto', severity: 'media' },
+    { status: 'revisado', severity: 'alta' }, { status: 'descartado', severity: 'baja' }
+  ]);
+  assert.deepEqual(c, { open: 2, high: 1, reviewed: 1, total: 4 });
+});

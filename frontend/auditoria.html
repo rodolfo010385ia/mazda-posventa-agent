@@ -67,7 +67,7 @@
         <a id="nav-conversaciones" class="audit-nav-item" href="#conversaciones"><strong>Conversaciones</strong><span>cliente ↔ bot + Gemini</span></a>
         <a id="nav-flujos" class="audit-nav-item" href="#flujos"><strong>Flujos n8n</strong><span>nodos y tiempos</span></a>
         <a id="nav-gemini" class="audit-nav-item" href="#gemini"><strong>Gemini</strong><span>llamadas, tokens y herramientas</span></a>
-        <span class="audit-nav-item is-disabled" aria-disabled="true"><strong>Hallazgos</strong><span>fase 3 (reglas) y agente</span></span>
+        <a id="nav-hallazgos" class="audit-nav-item" href="#hallazgos"><strong>Hallazgos</strong><span>fallas y mejoras detectadas</span></a>
         <div class="audit-period field">
           <label for="audit-period">Periodo</label>
           <select id="audit-period"></select>
@@ -154,6 +154,18 @@
           </div>
         </section>
 
+        <section id="view-hallazgos" class="hidden" aria-labelledby="hallazgos-title">
+          <h2 id="hallazgos-title" class="audit-title">Hallazgos</h2>
+          <div class="card audit-filters">
+            <div class="field"><label for="h-status">Estado</label>
+              <select id="h-status"><option value="abierto">Abiertos</option><option value="revisado">Revisados</option><option value="sin_actividad">Sin actividad</option><option value="descartado">Descartados</option><option value="">Todos</option></select></div>
+            <button id="h-run" type="button" class="btn btn-secondary">Ejecutar reglas ahora</button>
+            <p class="muted audit-small audit-grow">Las reglas revisan las últimas 24 h cada 5 minutos en el worker. Cada hallazgo enlaza su evidencia. Más adelante los propondrá el agente de monitoreo.</p>
+          </div>
+          <div id="h-kpis" class="audit-kpis"></div>
+          <ul id="h-list" class="audit-findings"></ul>
+        </section>
+
         <section id="view-traza" class="hidden" aria-labelledby="traza-title">
           <h2 id="traza-title" class="audit-title">Traza de punta a punta</h2>
           <form id="trace-form" class="card audit-filters" novalidate>
@@ -169,6 +181,7 @@
     </div>
   </main>
 
+  <script type="module" src="./js/error-reporter.js"></script>
   <script type="module" src="./js/auditoria.js"></script>
 </body>
 </html>

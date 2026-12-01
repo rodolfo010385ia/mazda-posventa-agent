@@ -22,3 +22,8 @@
 - Migración `20261201002800_audit_n8n_collector` aplicada en DEV (estado del colector, `event_key`, lecturas por conversación). Reversa en `supabase/maintenance/`.
 - Colector `python -m api.jobs.collect_n8n_executions` con `N8N_API_KEY` de **solo lectura** (en `secrets/deploy.dev.env`). Lee ejecuciones; no modifica workflows. El worker lo corre cada 60 s si hay llave.
 - **Rotar `TELEGRAM_WEBHOOK_SECRET_TOKEN` de DEV:** su valor se imprimió en la sesión local de Claude al inspeccionar una ejecución (no salió del equipo ni está en Git).
+
+## Fase 3 (misma rama)
+- Migración `20261201002900_audit_findings_rules` aplicada en DEV: `audit_findings` y 10 reglas (`audit_detect_findings`), revisión solo admin. Reversa en `supabase/maintenance/`.
+- Nuevo endpoint público `POST /api/v1/client-errors` y `frontend/js/error-reporter.js` cargado en `index.html`, `chat.html` y `auditoria.html`. El proxy `dev_panel_server.py` permite esa ruta sin JWT.
+- Falla preexistente: `chat.html` tiene 5 `style=""` bloqueados por la CSP (`style-src 'self'`).

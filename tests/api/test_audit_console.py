@@ -185,3 +185,37 @@ class ForeignKeyFallbackTests(unittest.IsolatedAsyncioTestCase):
         row = gw.audit()[-1]
         self.assertIsNone(row["request_id"])
         self.assertEqual(row["metadata"]["referencia_no_resuelta"]["request_id"], "00000000-0000-4000-8000-000000000000")
+
+
+class ClientErrorTests(unittest.TestCase):
+    def setUp(self):
+        self.gateway = RecordingGateway()
+        app = create_app()
+        app.state.audit_inline = True
+        app.dependency_overrides[get_gateway] = lambda: self.gateway
+        app.dependency_overrides[get_settings] = _settings
+        self.client = TestClient(app)
+
+    def test_registra_error_del_navegador_sin_consulta_en_urls(self):
+        resp = self.client.post("/api/v1/client-errors", json={
+            "page": "chat.html", "kind": "error", "message": "TypeError: Cannot read properties of undefined (reading 'message_es')",
+            "source": "http://localhost:4173/js/chat.js?v=1&token=abc", "line": 1412, "column": 9,
+            "stack": "at render (http://localhost:4173/js/chat.js?token=abc:1412:9)", "url_path": "/chat.html?confirm=xyz",
+            "reference": "corr_web_1796000000_abcd1234"})
+        self.assertEqual(resp.status_code, 202, resp.text)
+        self.assertEqual(resp.json()["reference"], "corr_web_1796000000_abcd1234")
+        rows = self.gateway.audit()
+        self.assertEqual(len(rows), 1, "no se duplica como entrada de API")
+        row = rows[0]
+        self.assertEqual((row["component"], row["direction"], row["level"]), ("web", "error", "error"))
+        self.assertEqual(row["operation"], "error JS: chat.html")
+        self.assertEqual(row["correlation_id"], "corr_web_1796000000_abcd1234")
+        dumped = json.dumps(row)
+        self.assertNotIn("abc", row["payload_in"]["source"])
+        self.assertNotIn("xyz", dumped)
+        self.assertNotIn("token=abc", dumped)
+
+    def test_rechaza_campos_extra_y_mensajes_enormes(self):
+        self.assertEqual(self.client.post("/api/v1/client-errors", json={"message": "x", "cookie": "s"}).status_code, 422)
+        self.assertEqual(self.client.post("/api/v1/client-errors", json={"message": "x" * 600}).status_code, 422)
+        self.assertEqual(self.client.post("/api/v1/client-errors", json={"message": "x", "page": "../../etc"}).status_code, 422)

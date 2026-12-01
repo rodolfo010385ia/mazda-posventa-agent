@@ -441,6 +441,19 @@ async def purge_expired_audit(gateway: Any) -> int | None:
         return None
 
 
+async def run_findings_detection(gateway: Any, window_hours: int = 24) -> int | None:
+    """Ejecuta las reglas de hallazgos (migración 029). Devuelve None si no está disponible."""
+    rpc = getattr(gateway, "rpc", None)
+    if rpc is None:
+        return None
+    try:
+        result = await asyncio.wait_for(rpc("audit_detect_findings", payload={"p_window_hours": window_hours}), timeout=30.0)
+        return int(result or 0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("audit_detect_findings no disponible: %s", type(exc).__name__)
+        return None
+
+
 async def log_conversation_turn(gateway: Any, payload: dict[str, Any]) -> bool:
     return await _safe_insert(gateway, "conversation_turn_logs", payload)
 

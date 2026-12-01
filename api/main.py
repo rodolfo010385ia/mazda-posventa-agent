@@ -22,7 +22,7 @@ from api.observability import (
     spawn_audit,
 )
 from api.rate_limit import InMemoryRateLimiter, build_rate_limit_middleware
-from api.routers import appointments, approvals, availability, branches, requests, services, slack, telemetry
+from api.routers import appointments, approvals, availability, branches, client_errors, requests, services, slack, telemetry
 from api.schemas import ErrorResponse, HealthResponse
 from api.supabase_client import SupabaseGateway
 
@@ -51,7 +51,8 @@ def _log_gateway(request: Request):
 
 
 # Rutas que no se auditan (documentación y salud).
-AUDIT_SKIP_PATHS = ("/health", "/api/v1/docs", "/api/v1/redoc", "/api/v1/openapi.json")
+# /client-errors se registra como evento web propio (no se duplica como entrada de API).
+AUDIT_SKIP_PATHS = ("/health", "/api/v1/docs", "/api/v1/redoc", "/api/v1/openapi.json", "/api/v1/client-errors")
 AUDIT_BODY_TYPES = ("json", "text", "x-www-form-urlencoded", "html")
 
 
@@ -225,6 +226,7 @@ def create_app() -> FastAPI:
     app.include_router(slack.router, prefix=api_v1_prefix)
     app.include_router(appointments.router, prefix=api_v1_prefix)
     app.include_router(telemetry.router, prefix=api_v1_prefix)
+    app.include_router(client_errors.router, prefix=api_v1_prefix)
 
     return app
 
