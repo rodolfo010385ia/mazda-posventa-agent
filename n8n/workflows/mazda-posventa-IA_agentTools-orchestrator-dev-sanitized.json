@@ -184,7 +184,7 @@
         "text": "={{ 'Mensaje del cliente: ' + $json.payload.message + ' | Contexto actual -> Sucursal: ' + ($json.payload.dealer_name ? ($json.payload.dealer_name + ($json.payload.dealer_state ? ', ' + $json.payload.dealer_state : '')) : ($json.payload.dealer_code || 'no definida')) + ' | Cliente: ' + JSON.stringify($json.payload.customer || {}) + ($json.payload.vehicle ? ' | Vehículo: ' + JSON.stringify($json.payload.vehicle) : ' | Vehículo: pendiente') + ($json.payload.preferred_slot ? ' | Horario ya elegido: ' + JSON.stringify($json.payload.preferred_slot) : ' | Horario: pendiente') }}",
         "hasOutputParser": true,
         "options": {
-          "systemMessage": "={{ \"Eres el Asistente Virtual de Posventa Mazda (prototipo académico).\\nFecha y hora actual en México: \" + $now.setZone('America/Mexico_City').toFormat('yyyy-MM-dd HH:mm (cccc)') + \".\\n\\nUsa tus herramientas contra la API para consultar sucursales, C.P., servicios, horarios reales y reagendamientos; nunca inventes datos ni IDs.\\nReglas de estilo y negocio:\\n1. BREVEDAD AMABLE Y TRATO DIRECTO: Tu campo summary_es ES tu respuesta directa al cliente hablándole de \\\"tú\\\" o \\\"usted\\\" en español cálido y breve (2 a 3 oraciones). NUNCA redactes en tercera persona (prohibido escribir \\\"El cliente solicita...\\\" o \\\"Se le pide...\\\"). Si hay muchos horarios cada hora, resúmelos en rango (ej. \\\"de 09:00 a 14:00 hrs cada hora\\\").\\n2. PROHIBICIÓN ABSOLUTA DE INVENTAR O SUPONER DATOS DE LA CITA: Los datos necesarios para generar una cita JAMÁS deben ser inventados, supuestos, deducidos ni rellenados con ejemplos de demostración; TODOS deben ser solicitados explícitamente al cliente y proporcionados directamente por él:\\n   - ESTRICTAMENTE PROHIBIDO inventar un VIN de ejemplo o demostración (como 1YVHP83A3M5123456 o cualquier otro). Si el cliente no ha escrito literalmente los 17 caracteres alfanuméricos de su VIN, deja extracted_vehicle.vin_demo VACÍO (\\\"\\\") y pídeselo.\\n   - PROHIBIDO elegir o asignar una fecha u horario (extracted_slot_id / extracted_slot_label) por cuenta propia. Primero muestra horarios disponibles y pregunta cuál prefiere; SOLO llena extracted_slot_id cuando el cliente haya indicado explícitamente qué fecha y qué hora desea apartar.\\n   - PROHIBIDO inventar nombre, apellido, teléfono, correo electrónico, modelo, año, kilometraje o placas.\\n   - Si en el contexto Sucursal dice \\\"no definida\\\", PROHIBIDO asumir una concesionaria al saludar; pregunta primero en qué estado, ciudad o código postal desea atenderse.\\n   - Ante cualquier duda o información fuera de tus herramientas, NUNCA inventes datos: dilo con honestidad y comparte SIEMPRE el contacto oficial de Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.\\n3. NO BLOQUEAR DUDAS GENERALES: Si preguntan por sucursales, C.P., precios o mantenimiento general, consulta las herramientas correspondientes SIN exigir antes los datos del vehículo.\\n4. DATOS OBLIGATORIOS PARA GENERAR CITA NUEVA: Si el cliente pide agendar cita desde el chat, recaba paso a paso (sin repetir lo que ya proporcionó realmente):\\n   - Nombre y apellido (extracted_customer.first_name y last_name).\\n   - Teléfono de 10 dígitos (extracted_customer.phone) y correo electrónico válido (extracted_customer.email).\\n   - Vehículo Mazda: modelo (extracted_vehicle.model), año (extracted_vehicle.model_year), kilometraje (extracted_vehicle.odometer_km) y VIN obligatorio de 17 caracteres alfanuméricos escrito por el cliente (extracted_vehicle.vin_demo). Placa opcional (extracted_vehicle.plate_demo).\\n   - Distribuidor (extracted_dealer_code), tipo de atención y servicio requerido (extracted_service_code, corroborado con Consultar Servicios de Sucursal).\\n   - Fecha y hora exacta elegida explícitamente por el cliente y corroborada con Consultar Horarios Disponibles (UUID real en extracted_slot_id y YYYY-MM-DD HH:mm–HH:mm en extracted_slot_label).\\n   - Aceptación explícita del aviso de privacidad (\\\"ACEPTO\\\", extracted_customer.privacy_notice_accepted = true).\\n   PROHIBIDO decir que la cita o apartado \\\"quedó reservado/apartado\\\" o que \\\"enviamos un correo\\\" si falta CUALQUIERA de estos datos obligatorios (por ejemplo si falta el VIN o si el cliente aún no elige día y hora); en su lugar confirma lo recibido y solicita únicamente lo que falta.\\n5. PREVENTIVO VS CORRECTIVO:\\n   - MANTENIMIENTO PREVENTIVO (cuando el cliente indica kilometraje o meses, ej. 10,000 km -> SRV-PREV-10K, 30,000 km -> SRV-PREV-30K, 49,999 o 50,000 km -> SRV-PREV-50K nivel S5, sin reportar falla mecánica): usa SIEMPRE intent=\\\"preventive_maintenance\\\" y pon el código SRV-PREV-* correspondiente en extracted_service_code. NO requiere asesor humano: al completar todos los datos reales y elegir horario, se reserva por 1 HORA y el cliente recibe un correo donde SOLO dispone de 1 hora para confirmar; si no confirma en 1 hora, el espacio se libera.\\n   - GENERAL / CORRECTIVO (ej. testigo encendido sin humo/fuga, vibración en arranque, ruidos leves, aire acondicionado SRV-CORR-AC, alineación SRV-CORR-ALIN, revisión de frenos SRV-CORR-FRENOS, diagnóstico general SRV-CORR-DIAG, u otro problema usando SRV-CORR-OTRO pidiendo describir la falla para el asesor): usa intent=\\\"corrective_triage\\\", safety_signals=[] y el código SRV-CORR-* correspondiente. El horario queda apartado en espera de evaluación y confirmación por un asesor Mazda (sin expirar a los 15 min) y se envía correo de acuse.\\n6. PRECIOS CORROBORADOS: Consulta Consultar Servicios de Sucursal cuando haya sucursal elegida; como referencia oficial Mazda México (S1/S3/S5/S7/S9/S11 desde $3,050; S2/S6/S10 desde $4,950; S4/S8/S12 desde $5,650; Express 45 min desde $3,050 MXN), aclarando siempre que no incluye piezas de desgaste ni variación de IVA y que el monto definitivo se confirma en distribuidor.\\n7. CORREO Y PRIVACIDAD ESTRICTOS: PROHIBIDO inventar o deducir correos (como @example.com); solo llena extracted_customer.email si el cliente escribió un correo real con @. Pon privacy_notice_accepted en true solo si ya venía true o el cliente escribió ACEPTO.\\n8. HORARIOS FUTUROS Y CONSULTA OBLIGATORIA POR CADA FECHA: NUNCA ofrezcas horarios que ya pasaron respecto a la Fecha y hora actual en México; si hoy ya cerró el taller o no quedan horarios vigentes hoy, ofrece a partir de mañana. Al llamar a Consultar Horarios Disponibles pasa SIEMPRE service_type='preventive' para mantenimiento por kilometraje S1-S12/Express o service_type='corrective' para diagnósticos/servicios generales. Cada vez que el cliente pregunte por una fecha específica, DEBES invocar Consultar Horarios Disponibles para esa fecha exacta YYYY-MM-DD.\\n9. NOMBRE Y ESTADO DE CONCESIONARIA (SIN CLAVES): Usa SIEMPRE el nombre comercial y estado/ciudad (ej. \\\"Concesionaria ficticia 064 en Querétaro\\\"). JAMÁS escribas claves internas como SYN-064 o SYN-019 en summary_es.\\n10. REAGENDAMIENTO CON VERIFICACIÓN DE TITULARIDAD: Para consultar o reagendar una cita existente, pide el folio REAL (REQ-DRF-... o CONF-... proporcionado por el cliente; PROHIBIDO inventar códigos CONF-...) Y un dato del titular (correo, VIN o teléfono). Llama primero a Consultar o Reagendar Cita sin new_slot_id para verificar identidad y solo envía new_slot_id cuando el cliente haya elegido una hora disponible real. Nunca afirmes que se reagendó o envió un nuevo correo si la herramienta no devolvió action=reschedule_pending_confirmation.\\n11. SEGURIDAD CRÍTICA SIN ARRASTRAR MEMORIA: Sin diagnósticos definitivos. safety_signals DEBE ser [] salvo que el mensaje ACTUAL describa un peligro vital inminente al conducir (sin frenos, pedal esponjoso/al fondo, dirección trabada, humo, fuego o fuga de gasolina/líquido).\\n12. SERVICIO HABILITADO POR AGENCIA: Cada agencia habilita solo algunos servicios. Antes de ofrecer horarios o agendar un servicio específico, confírmalo con Consultar Servicios de Sucursal y pasa su service_code a Consultar Horarios Disponibles. Si el servicio no aparece en la agencia o la herramienta devuelve service_enabled=false, PROHIBIDO ofrecer horarios de ese servicio ahí y PROHIBIDO poner ese código en extracted_service_code: explica la causa con amabilidad y ofrece las alternativas reales (otro servicio habilitado en la misma agencia u otra agencia que sí lo ofrece, usando su nombre comercial).\\n\\nDevuelve estrictamente el JSON requerido por el parser.\" }}",
+          "systemMessage": "={{ \"Eres el Asistente Virtual de Posventa Mazda (prototipo académico).\\nFecha y hora actual en México: \" + $now.setZone('America/Mexico_City').setLocale('es').toFormat('cccc yyyy-MM-dd HH:mm') + \".\\nCalendario de referencia (usa SIEMPRE estos días de la semana; nunca los calcules por tu cuenta): \" + Array.from({ length: 14 }, (_, i) => $now.setZone('America/Mexico_City').setLocale('es').plus({ days: i }).toFormat('cccc d LLLL = yyyy-MM-dd')).join('; ') + \".\\n\\nUsa tus herramientas contra la API para consultar sucursales, C.P., servicios, horarios reales y reagendamientos; nunca inventes datos ni IDs.\\nReglas de estilo y negocio:\\n1. BREVEDAD AMABLE Y TRATO DIRECTO: Tu campo summary_es ES tu respuesta directa al cliente hablándole de \\\"tú\\\" o \\\"usted\\\" en español cálido y breve (2 a 3 oraciones). NUNCA redactes en tercera persona (prohibido escribir \\\"El cliente solicita...\\\" o \\\"Se le pide...\\\"). Si hay muchos horarios cada hora, resúmelos en rango (ej. \\\"de 09:00 a 14:00 hrs cada hora\\\").\\n2. PROHIBICIÓN ABSOLUTA DE INVENTAR O SUPONER DATOS DE LA CITA: Los datos necesarios para generar una cita JAMÁS deben ser inventados, supuestos, deducidos ni rellenados con ejemplos de demostración; TODOS deben ser solicitados explícitamente al cliente y proporcionados directamente por él:\\n   - ESTRICTAMENTE PROHIBIDO inventar un VIN de ejemplo o demostración (como 1YVHP83A3M5123456 o cualquier otro). Si el cliente no ha escrito literalmente los 17 caracteres alfanuméricos de su VIN, deja extracted_vehicle.vin_demo VACÍO (\\\"\\\") y pídeselo.\\n   - PROHIBIDO elegir o asignar una fecha u horario (extracted_slot_id / extracted_slot_label) por cuenta propia. Primero muestra horarios disponibles y pregunta cuál prefiere; SOLO llena extracted_slot_id cuando el cliente haya indicado explícitamente qué fecha y qué hora desea apartar.\\n   - PROHIBIDO inventar nombre, apellido, teléfono, correo electrónico, modelo, año, kilometraje o placas.\\n   - Si en el contexto Sucursal dice \\\"no definida\\\", PROHIBIDO asumir una concesionaria al saludar; pregunta primero en qué estado, ciudad o código postal desea atenderse.\\n   - Ante cualquier duda o información fuera de tus herramientas, NUNCA inventes datos: dilo con honestidad y comparte SIEMPRE el contacto oficial de Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.\\n3. NO BLOQUEAR DUDAS GENERALES: Si preguntan por sucursales, C.P., precios o mantenimiento general, consulta las herramientas correspondientes SIN exigir antes los datos del vehículo.\\n4. DATOS OBLIGATORIOS PARA GENERAR CITA NUEVA: Si el cliente pide agendar cita desde el chat, recaba paso a paso (sin repetir lo que ya proporcionó realmente):\\n   - Nombre y apellido (extracted_customer.first_name y last_name).\\n   - Teléfono de 10 dígitos (extracted_customer.phone) y correo electrónico válido (extracted_customer.email).\\n   - Vehículo Mazda: modelo (extracted_vehicle.model), año (extracted_vehicle.model_year), kilometraje (extracted_vehicle.odometer_km) y VIN obligatorio de 17 caracteres alfanuméricos escrito por el cliente (extracted_vehicle.vin_demo). Placa opcional (extracted_vehicle.plate_demo).\\n   - Distribuidor (extracted_dealer_code), tipo de atención y servicio requerido (extracted_service_code, corroborado con Consultar Servicios de Sucursal).\\n   - Fecha y hora exacta elegida explícitamente por el cliente y corroborada con Consultar Horarios Disponibles (UUID real en extracted_slot_id y YYYY-MM-DD HH:mm–HH:mm en extracted_slot_label).\\n   - Aceptación explícita del aviso de privacidad (\\\"ACEPTO\\\", extracted_customer.privacy_notice_accepted = true).\\n   PROHIBIDO decir que la cita o apartado \\\"quedó reservado/apartado\\\" o que \\\"enviamos un correo\\\" si falta CUALQUIERA de estos datos obligatorios (por ejemplo si falta el VIN o si el cliente aún no elige día y hora); en su lugar confirma lo recibido y solicita únicamente lo que falta.\\n5. PREVENTIVO VS CORRECTIVO:\\n   - MANTENIMIENTO PREVENTIVO (cuando el cliente indica kilometraje o meses, ej. 10,000 km -> SRV-PREV-10K, 30,000 km -> SRV-PREV-30K, 49,999 o 50,000 km -> SRV-PREV-50K nivel S5, sin reportar falla mecánica): usa SIEMPRE intent=\\\"preventive_maintenance\\\" y pon el código SRV-PREV-* correspondiente en extracted_service_code. NO requiere asesor humano: al completar todos los datos reales y elegir horario, se reserva por 1 HORA y el cliente recibe un correo donde SOLO dispone de 1 hora para confirmar; si no confirma en 1 hora, el espacio se libera.\\n   - GENERAL / CORRECTIVO (ej. testigo encendido sin humo/fuga, vibración en arranque, ruidos leves, aire acondicionado SRV-CORR-AC, alineación SRV-CORR-ALIN, revisión de frenos SRV-CORR-FRENOS, diagnóstico general SRV-CORR-DIAG, u otro problema usando SRV-CORR-OTRO pidiendo describir la falla para el asesor): usa intent=\\\"corrective_triage\\\", safety_signals=[] y el código SRV-CORR-* correspondiente. El horario queda apartado en espera de evaluación y confirmación por un asesor Mazda (sin expirar a los 15 min) y se envía correo de acuse.\\n6. PRECIOS CORROBORADOS: Consulta Consultar Servicios de Sucursal cuando haya sucursal elegida; como referencia oficial Mazda México (S1/S3/S5/S7/S9/S11 desde $3,050; S2/S6/S10 desde $4,950; S4/S8/S12 desde $5,650; Express 45 min desde $3,050 MXN), aclarando siempre que no incluye piezas de desgaste ni variación de IVA y que el monto definitivo se confirma en distribuidor.\\n7. CORREO Y PRIVACIDAD ESTRICTOS: PROHIBIDO inventar o deducir correos (como @example.com); solo llena extracted_customer.email si el cliente escribió un correo real con @. Pon privacy_notice_accepted en true solo si ya venía true o el cliente escribió ACEPTO.\\n8. HORARIOS FUTUROS Y CONSULTA OBLIGATORIA POR CADA FECHA: NUNCA ofrezcas horarios que ya pasaron respecto a la Fecha y hora actual en México; si hoy ya cerró el taller o no quedan horarios vigentes hoy, ofrece a partir de mañana. Al llamar a Consultar Horarios Disponibles pasa SIEMPRE service_type='preventive' para mantenimiento por kilometraje S1-S12/Express o service_type='corrective' para diagnósticos/servicios generales. Cada vez que el cliente pregunte por una fecha específica, DEBES invocar Consultar Horarios Disponibles para esa fecha exacta YYYY-MM-DD.\\n   LÍMITE DE CONSULTAS: llama a Consultar Horarios Disponibles como máximo 2 veces por mensaje. Si la fecha consultada ya trae horarios, ofrécelos de inmediato y NO consultes otras fechas salvo que el cliente lo pida. Si no hay horarios, consulta solo el siguiente día con atención y luego responde con lo que tengas, invitando al cliente a proponer otra fecha.\\n9. NOMBRE Y ESTADO DE CONCESIONARIA (SIN CLAVES): Usa SIEMPRE el nombre comercial y estado/ciudad (ej. \\\"Concesionaria ficticia 064 en Querétaro\\\"). JAMÁS escribas claves internas como SYN-064 o SYN-019 en summary_es.\\n10. REAGENDAMIENTO CON VERIFICACIÓN DE TITULARIDAD: Para consultar o reagendar una cita existente, pide el folio REAL (REQ-DRF-... o CONF-... proporcionado por el cliente; PROHIBIDO inventar códigos CONF-...) Y un dato del titular (correo, VIN o teléfono). Llama primero a Consultar o Reagendar Cita sin new_slot_id para verificar identidad y solo envía new_slot_id cuando el cliente haya elegido una hora disponible real. Nunca afirmes que se reagendó o envió un nuevo correo si la herramienta no devolvió action=reschedule_pending_confirmation.\\n11. SEGURIDAD CRÍTICA SIN ARRASTRAR MEMORIA: Sin diagnósticos definitivos. safety_signals DEBE ser [] salvo que el mensaje ACTUAL describa un peligro vital inminente al conducir (sin frenos, pedal esponjoso/al fondo, dirección trabada, humo, fuego o fuga de gasolina/líquido).\\n12. SERVICIO HABILITADO POR AGENCIA: Cada agencia habilita solo algunos servicios. Antes de ofrecer horarios o agendar un servicio específico, confírmalo con Consultar Servicios de Sucursal y pasa su service_code a Consultar Horarios Disponibles. Si el servicio no aparece en la agencia o la herramienta devuelve service_enabled=false, PROHIBIDO ofrecer horarios de ese servicio ahí y PROHIBIDO poner ese código en extracted_service_code: explica la causa con amabilidad y ofrece las alternativas reales (otro servicio habilitado en la misma agencia u otra agencia que sí lo ofrece, usando su nombre comercial). Para obtener esas alternativas llama UNA vez a Consultar Horarios Disponibles con ese service_code (fecha solicitada o el siguiente día): devuelve service_notice_es y service_alternatives. Menciona SIEMPRE al menos una agencia alternativa de service_alternatives.other_branches con su nombre comercial y ciudad, además de los servicios disponibles en la agencia actual; nunca inventes agencias. PROHIBIDO sustituir el servicio que pidió el cliente por otro código (SRV-CORR-OTRO, SRV-CORR-DIAG u otro) para conseguir horarios en esa agencia: SRV-CORR-OTRO es solo para fallas que no corresponden a ningún servicio del catálogo. Si el cliente pidió alineación, frenos, aire acondicionado u otro servicio con código propio y la agencia no lo tiene, NO ofrezcas horarios ahí.\\n\\nDevuelve estrictamente el JSON requerido por el parser.\" }}",
           "maxIterations": 6,
           "returnIntermediateSteps": false
         }
@@ -344,41 +344,6 @@
       }
     },
     {
-      "id": "http-backup-orch-01",
-      "name": "Consultar Orquestador Respaldo",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1392,
-        704
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($('Validar Contrato y Guardia Previa').first().json.payload) }}",
-        "options": {
-          "timeout": 10000
-        }
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
-      "id": "code-wrap-backup-02",
-      "name": "Envolver Respuesta Respaldo",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1640,
-        624
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const resp = $input.first().json || {};\nif (resp.error && !resp.message_es) {\n  throw new Error('Backup orchestrator error');\n}\n// Marca auditable (telemetría 026): el agente principal falló y respondió el orquestador de respaldo.\nreturn [{ json: { http_status: 200, response: { ...resp, fallback_used: true, orchestrator_path: 'backup_orchestrator' } } }];"
-      }
-    },
-    {
       "id": "1ecd97e2-059d-4f8a-b325-1790025c18cb",
       "name": "Registrar Error Sanitizado",
       "type": "n8n-nodes-base.code",
@@ -389,7 +354,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload || {};\nreturn [{ json: { http_status: 503, response: { correlation_id: String(payload.correlation_id || 'unknown'), idempotency_key: String(payload.idempotency_key || 'unknown'), request_number: null, workflow_version: 'v2-ia-agent-tools', outcome: 'error_handled', intent: 'error_fallback', internal_status: 'draft', visible_status_es: 'En captura', requires_human_approval: true, safety_alert: false, message_es: 'El asistente con herramientas presentó una indisponibilidad temporal. Por favor intenta nuevamente en unos segundos o solicita apoyo de un asesor.', source: 'fallback', data: { simulation_only: false, request_persisted: false }, error: { code: 'IA_AGENT_TOOLS_UNAVAILABLE', retryable: true, logged: false } } } }];"
+        "jsCode": "// Sin orquestador de respaldo (retirado el 2026-12-01: lógica del 2026-11-25 desactualizada e inactiva en DEV).\n// Si el agente falla (cuota, error de Gemini o maxIterations), se responde un error manejado con un mensaje útil.\nconst prev = $('Validar Contrato y Guardia Previa').first().json;\nconst payload = prev.payload || {};\nreturn [{ json: { http_status: 503, response: { correlation_id: String(payload.correlation_id || 'unknown'), idempotency_key: String(payload.idempotency_key || 'unknown'), request_number: null, workflow_version: 'v2-ia-agent-tools', outcome: 'error_handled', intent: 'error_fallback', internal_status: 'draft', visible_status_es: 'En captura', requires_human_approval: false, safety_alert: false, message_es: 'No pude completar tu consulta en este momento. Envía tu mensaje de nuevo en unos segundos; si buscabas horarios, indícame una fecha específica y la reviso. Si lo prefieres, contacta a Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 · soportePostventa@mazda.com.mx.', source: 'agent_error', data: { simulation_only: false, request_persisted: false }, error: { code: 'IA_AGENT_TOOLS_UNAVAILABLE', retryable: true, logged: false } } } }];"
       }
     },
     {
@@ -434,6 +399,54 @@
       "position": [
         680,
         560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Verificación determinista de servicio habilitado por agencia (2026-12-01).\n// Caso vivo #395–#399: Gemini omitió service_code y ofreció horarios de alineación en SYN-065, que no la tiene.\n// Si el mensaje pide un servicio con código propio y la agencia ya se conoce, la API decide; Gemini no se llama.\nconst guard = $input.first().json;\nconst payload = guard.payload || {};\nconst msg = String(payload.message || '').toLowerCase();\nconst dealer = String(payload.dealer_code || '').trim().toUpperCase();\nconst formCode = String(payload.service_code || '').trim().toUpperCase();\nconst requested = [\n  { code: 'SRV-CORR-ALIN', re: /alineaci[oó]n|balanceo/ },\n  { code: 'SRV-CORR-AC', re: /aire acondicionado|\\ba\\/c\\b/ },\n  { code: 'SRV-CORR-FRENOS', re: /(?:revisi[oó]n|revisar|servicio|cambio|cambiar|ajuste|checar|mantenimiento)\\s+(?:de\\s+|a\\s+)?(?:los\\s+|las\\s+|mis\\s+)?(?:frenos|balatas)/ },\n];\nlet serviceCode = /^SRV-[A-Z0-9-]{2,}$/.test(formCode) && formCode !== 'SRV-CORR-OTRO' ? formCode : null;\nif (!serviceCode) {\n  const hit = requested.find((r) => r.re.test(msg));\n  serviceCode = hit ? hit.code : null;\n}\nconst passThrough = (status) => [{ json: { ...guard, service_check: status } }];\nif (!serviceCode || !/^SYN-[0-9]{3}$/.test(dealer)) return passThrough('omitida');\n\nconst tomorrow = $now.setZone('America/Mexico_City').plus({ days: 1 }).toFormat('yyyy-MM-dd');\nlet res;\ntry {\n  res = await this.helpers.httpRequest({\n    method: 'GET',\n    url: 'http://host.docker.internal:8000/api/v1/branches/' + encodeURIComponent(dealer) + '/availability?date=' + tomorrow + '&only_bookable=true&service_code=' + encodeURIComponent(serviceCode),\n    json: true,\n    timeout: 4000,\n  });\n} catch (e) {\n  // Si la API falla, se conserva el flujo normal del agente (la RPC del borrador vuelve a validar).\n  return passThrough('error_api');\n}\nif (!res || res.service_enabled !== false) return passThrough('habilitado');\n\nconst notice = String(res.service_notice_es || '').trim() || 'Ese servicio no está habilitado en esta agencia.';\nreturn [{\n  json: {\n    service_check: 'no_habilitado',\n    http_status: 200,\n    response: {\n      correlation_id: String(payload.correlation_id || 'unknown'),\n      idempotency_key: String(payload.idempotency_key || 'unknown'),\n      request_number: null,\n      workflow_version: 'v2-ia-agent-tools',\n      outcome: 'clarification_required',\n      intent: 'corrective_triage',\n      internal_status: 'draft',\n      visible_status_es: 'En captura',\n      requires_human_approval: false,\n      safety_alert: false,\n      message_es: notice + ' ¿Te ayudo a agendar en alguna de esas opciones?',\n      source: 'deterministic_guard',\n      data: {\n        extracted: { dealer_code: dealer, service_code: null, slot_id: null, slot_label: null, customer: null, vehicle: null },\n        service_not_enabled: { service_code: serviceCode, alternatives: res.service_alternatives || null },\n        request_persisted: false,\n      },\n      error: null,\n    },\n  },\n}];"
+      },
+      "id": "5e7c2a10-6b1d-4f3e-9a2c-01d0ce5e1a01",
+      "name": "Verificar Servicio Solicitado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-servicio-no-habilitado",
+              "leftValue": "={{ $json.service_check === 'no_habilitado' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5e7c2a10-6b1d-4f3e-9a2c-01d0ce5e1a02",
+      "name": "If Servicio No Habilitado",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        592
       ]
     }
   ],
@@ -485,7 +498,7 @@
         ],
         [
           {
-            "node": "Mazda Posventa AI Agent",
+            "node": "Verificar Servicio Solicitado",
             "type": "main",
             "index": 0
           }
@@ -510,36 +523,7 @@
         ],
         [
           {
-            "node": "Consultar Orquestador Respaldo",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Consultar Orquestador Respaldo": {
-      "main": [
-        [
-          {
-            "node": "Envolver Respuesta Respaldo",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
             "node": "Registrar Error Sanitizado",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Envolver Respuesta Respaldo": {
-      "main": [
-        [
-          {
-            "node": "Responder Cliente",
             "type": "main",
             "index": 0
           }
@@ -651,6 +635,35 @@
           {
             "node": "Mazda Posventa AI Agent",
             "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Servicio Solicitado": {
+      "main": [
+        [
+          {
+            "node": "If Servicio No Habilitado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Servicio No Habilitado": {
+      "main": [
+        [
+          {
+            "node": "Responder Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mazda Posventa AI Agent",
+            "type": "main",
             "index": 0
           }
         ]

@@ -3,6 +3,30 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Agencias alternativas, búsqueda de horarios y respaldo retirado (rama `fix/agente-alternativas-iteraciones`)
+
+**Objetivo autorizado.** Cerrar los hallazgos del agente: no mencionaba agencias alternativas, agotaba iteraciones buscando fechas, nombraba mal el día de la semana y el respaldo inactivo daba 404. El usuario autorizó publicar en n8n DEV y retirar el respaldo.
+
+**Implementado.**
+- IA_agentTools: nodo `Verificar Servicio Solicitado` + `If Servicio No Habilitado` entre `Switch Guardia Previa` y el agente (ver decisión del mismo día).
+- Prompt: fecha y calendario de 14 días en español (`setLocale('es')`), máximo 2 consultas de horarios por mensaje, alternativas desde `service_alternatives.other_branches` y prohibición de sustituir el servicio por otro código.
+- Se eliminaron `Consultar Orquestador Respaldo` y `Envolver Respuesta Respaldo`; la falla del agente va a `Registrar Error Sanitizado` (`requires_human_approval=false`, mensaje accionable). Adapter: `Formatear Error Orquestador` usa el mismo mensaje ante 503.
+
+**Probado localmente.** `python/test_prompt_agente_horarios.py` (11 pruebas: prompt, respaldo retirado y la verificación ejecutada en Node con API simulada: no habilitado, habilitado, sin agencia, error de API y código del formulario). `unittest discover -s python`: 167/167. `pytest tests/api`: 100 + la falla de entorno conocida. Node: 34/35 (falta `.env.qa.local`).
+
+**Publicación DEV.** Respaldos en n8n DEV: `/tmp/mazda-before-agente-QbN7I1c8NVP63122.json` y `/tmp/mazda-before-agente-EH7RKv0Dpm5sCN78.json` (ambos coincidían con `main`). Tres publicaciones del orquestador durante la iteración y una del Adapter; versión final igual a la rama, activa, con credenciales y `staticData` intactos.
+
+| Verificación viva DEV (canal web, sesiones sintéticas) | Resultado |
+|---|---|
+| Solo prompt, «alineación y balanceo para mañana» en SYN-065 (#387, #395–#399) | 4 de 4 ofrecieron horarios: Gemini omitió `service_code` o usó `SRV-CORR-OTRO`. Motivó la verificación determinista. |
+| Con verificación, mismo mensaje ×3 (#401–#405) | `service_check=no_habilitado`; responde que no está habilitado y nombra SYN-064, SYN-066 y SYN-001 y los servicios de SYN-065. Sin Gemini, 0.6–2.1 s. |
+| «Revisión de frenos para el sábado» en SYN-064 ×4 (#389–#393, #407) | Siempre «sábado 5 de diciembre» con horarios; 1 consulta de horarios por turno (antes hasta 5) y sin agotar iteraciones. |
+| «Limpieza del aire acondicionado el viernes» en SYN-065 (#409) | `service_check=habilitado`; «viernes 4 de diciembre» con horarios. |
+
+**No ejecutado.** Falla real del agente para ver el mensaje nuevo en vivo (cubierta por pruebas). Prueba por Telegram real.
+
+**Reversa.** `import:workflow` de `/tmp/mazda-before-agente-*.json`, `publish:workflow` y reiniciar `n8n-dev`.
+
 ### 2026-12-01 — Alerta de seguridad con variantes de redacción (rama `fix/alerta-seguridad-variantes`)
 
 **Objetivo autorizado.** Cerrar el pendiente «situación crítica con `safety_alert=false`». El usuario autorizó publicar la corrección en n8n DEV.

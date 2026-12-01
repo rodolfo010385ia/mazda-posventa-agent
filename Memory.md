@@ -11,7 +11,10 @@
 
 ## Alerta de seguridad por variantes: 2026-12-01
 - Rama fix/alerta-seguridad-variantes: patrones de frases críticas en la guardia previa (caso «perdió los frenos… pedal hasta el fondo»). Publicado solo ese nodo en n8n DEV (respaldo /tmp/mazda-before-guardia-*.json); vivo: safety_alert=true sin Gemini; «revisión de frenos» sin falso positivo.
-- Hallazgos abiertos: agente agota maxIterations=6 buscando fechas; orquestador de respaldo inactivo (404); Gemini erró el día de la semana; contacto determinista con dominio real de Mazda.
+
+## Agente: alternativas, horarios y respaldo retirado: 2026-12-01
+- Rama fix/agente-alternativas-iteraciones, publicada en n8n DEV (respaldo /tmp/mazda-before-agente-*.json). Nodo determinista Verificar Servicio Solicitado: servicio no habilitado → mensaje de la API con agencias alternativas, sin Gemini. Prompt con calendario en español y máx. 2 consultas de horarios. Orquestador de respaldo retirado (decisión del usuario).
+- Vivo: alineación SYN-065 3/3 con alternativas; frenos/AC con día correcto y 1 consulta. Pendiente: contacto determinista con dominio real de Mazda; Telegram real.
 
 ## Consola de auditoría integrada en main: 2026-12-01
 - Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV y promoción a TEST.
@@ -82,10 +85,7 @@
 - Suites: 103/103 unittest (`.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`); 29/29 pytest Slack/notificaciones/worker. Avisos de deprecación Starlette/httpx preexistentes.
 - API y Adapter publicados solo DEV; credenciales/sesiones preservadas. Últimos respaldos privados n8n `/tmp/mazda-before-replay-status-601b1d27a595.json` y `/tmp/mazda-before-replay-lookup-4b765d124f57.json`.
 
-## Dashboard: alcance autorizado y límites
-- Reutilizar `frontend/index.html`, CSS existente y `frontend/js/{main,api,auth,requests,ui,validators,config}.js`.
-- Mostrar teléfono/email del cliente en detalle y filtro Modalidad (Todas/Preventivo/Correctivo) combinado con filtros actuales, solicitados por usuario.
-- api.js ya consulta customers anidado pero omite phone/email; revisar permisos/RLS al agregarlos. service_type ya está disponible para modalidad.
+## Dashboard (integrado en PR #9): límites vigentes
 - Métricas reales de datos autorizados por agencia; no inventar KPI ni quitar autenticación, idempotencia o aislamiento. Mantener estados pendientes distintos de confirmed.
 - Clon nuevo puede reutilizar dependencias privadas existentes; no clonar secretos desde Git. Usar proxy frontend separado, p.ej. PANEL_PORT=4174 y PROXY_TIMEOUT_SEC=120; no levantar otro Compose con los mismos nombres/volúmenes.
 - Preventivo ordinario confirma cliente por correo en60min; correctivo requiere humano; crítico se escala sin diagnóstico definitivo. Nombre y apellido obligatorios.
