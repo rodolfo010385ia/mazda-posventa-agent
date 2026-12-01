@@ -1,5 +1,11 @@
 # Memory.md — Relevo compartido
 
+## DEV publicado con 9af7da7: 2026-12-01
+- api-dev y worker-dev se construyen desde un worktree de 9af7da7 (respaldo `infra-*-dev:pre-9af7da7`). El Adapter y el IA_agentTools vivos son iguales a 9af7da7. Exportes previos en n8n en `/tmp/mazda-before-9af7da7-*.json`.
+- Comprobado en vivo: replay POST (#348/#349) sin orquestador ni escrituras, telemetría `replay_short_circuit` sin IDs de Telegram, fallback con API caída (#350→#351), GET 405, asesor 403.
+- Panel de esta rama en `:4174` contra `:8000`; `:8001` detenida; `:4173` sigue sirviendo el frontend anterior desde la carpeta original.
+- Pendiente: decisión multiagencia SYN-065 con sesión del usuario, Telegram real y replay crítico (no hay solicitudes críticas en DEV). No reconstruir desde la carpeta original sin coordinar.
+
 ## Observación A del PR #9: 2026-12-01
 - Replay crítico cerrado conserva `safety_alert` sin pedir intervención; abierto informa escalamiento prioritario. Pruebas: unittest 119/119, pytest 52/52, Node 25/25. Falta publicar en DEV.
 

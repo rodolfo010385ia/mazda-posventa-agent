@@ -54,6 +54,7 @@ Estado base en `feature/e2e-infra-automation`, HEAD `b203c36`. Supabase local ti
 
 | Escenario | Evidencia | Resultado |
 |---|---|---|
+| Publicación DEV `9af7da7` (PR #9) | API/worker reconstruidos (respaldo `pre-9af7da7`); Adapter e IA_agentTools importados con credenciales y sesiones vivas; ejecuciones #348–#351 | Replay POST: confirmed/rejected sin orquestador ni escrituras; telemetría `replay_short_circuit` sin IDs de Telegram; fallback con API detenida → orquestador. GET 405, asesor 403. Pendiente: decisión multiagencia por `:8000` y Telegram real. |
 | Replay Telegram determinista | #336 sobre update original de B18CFD19 | confirmed, sin Gemini/Draft/Hold; conserva 1 hold/2 eventos/1 outbox/1 cita. Consulta nueva #337 mantiene orquestador sin persistir. |
 | Seguridad viva DEV | Firmas Slack inválida/vencida, workspace/miembro/canal ajenos, asesor SYN064 sobre SYN043, consentimiento/apellido ausentes | 401/403/422 según caso, cero nuevas solicitudes negativas. Draft original200; payload distinto409; clave nueva con VIN reservado409. |
 | Expiración aislada | supabase/tests/manual/preventive_expiry_fixture.sql con psql ON_ERROR_STOP | Token vencido rechazado, job libera cupo, cero citas/outbox, ROLLBACK. No acredita scheduling ni enlace HTTP vencido. |

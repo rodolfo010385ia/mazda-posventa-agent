@@ -3,6 +3,39 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Publicación en DEV de `9af7da7` (PR #9), autorizada por el usuario
+
+**Objetivo.** El usuario autorizó publicar en DEV el HEAD `9af7da7` de `feature/dashboard-asesor` con el plan presentado. TEST, PROD y main no se tocaron.
+
+**Estado previo comprobado (solo lectura).** `api-dev` y `worker-dev` corrían el checkpoint `e9e2704`, construido desde la carpeta original: tenían `GET /requests/replay` y no tenían telemetría. El Adapter (`EH7RKv0Dpm5sCN78`) y el IA_agentTools (`QbN7I1c8NVP63122`) vivos coincidían nodo por nodo con `e9e2704`. `secrets/deploy.dev.env` de esta carpeta coincidía con los 26 valores del contenedor, salvo `SUPABASE_URL` y `API_BASE_URL`, que Compose sobrescribe. Outbox: 7 filas `processed` y ninguna en curso.
+
+**Respaldos.** Imágenes `infra-api-dev:pre-9af7da7` (`2d42cd37681d`) e `infra-worker-dev:pre-9af7da7` (`09c6d3f017d3`). Exportes privados dentro de n8n DEV: `/tmp/mazda-before-9af7da7-EH7RKv0Dpm5sCN78.json` (versionId `99570a72-…`) y `/tmp/mazda-before-9af7da7-QbN7I1c8NVP63122.json` (versionId `360d081e-…`).
+
+**Publicación.**
+- `MAZDA_DEV_ENV_FILE=<esta carpeta>/secrets/deploy.dev.env docker compose -p infra -f <worktree 9af7da7>/infra/docker-compose.dev.yml up -d --build --no-deps api-dev worker-dev`. No toca n8n ni su volumen; no se usó `--remove-orphans`, para no afectar `n8n-test`.
+- Workflows: JSON de `9af7da7` con el mismo ID, `staticData` vivo (sesiones) y credenciales vivas por nombre de nodo. El nodo nuevo `Registrar Telemetria Turno` usa la misma credencial `httpHeaderAuth`. Se cargaron con `n8n import:workflow` y `publish:workflow`, seguidos de `docker restart mazda-posventa-n8n-dev`. El primer intento de importación falló por permisos del archivo copiado (`EACCES`) y no cambió nada; se corrigió con `chown node`.
+- Verificación posterior: los dos workflows quedaron activos, con `activeVersionId` igual a `versionId`, y coinciden con `9af7da7` en nodos, `onError` y conexiones.
+- El Panel de esta carpeta se sirve en `:4174` y apunta a `:8000`. Se detuvieron la API temporal `:8001` y el Panel anterior en `:4174`. `:4173` (carpeta original) no se tocó.
+
+| Verificación viva DEV | Resultado |
+|---|---|
+| Salud | API `:8000` 200 (healthy), n8n 200, `:4173` 200, `:4174` 200 y worker con `claimed:0`. OpenAPI expone `POST /requests/replay` y `POST /telemetry/conversation-turns`. |
+| Contrato del replay | GET → 405. Sin credencial y con Bearer → 403 `REPLAY_LOOKUP_FORBIDDEN`. Clave interna inválida → 401. Servicio con clave inexistente → 200 `{"found":false}`. Clave corta → 422. |
+| Replay de mensaje Telegram ya procesado (cuerpo con la forma de Telegram enviado al webhook Web, sin enviar mensajes por Telegram) | #348 REQ-DRF-12129A8D: confirmed, `appointment_confirmed=true`, sin orquestador; apartados/eventos/outbox/citas 1/3/1/1 antes y después. #349 REQ-DRF-66125C0C: rejected; 1/0/0/0 sin cambio. Ninguna ejecución de IA_agentTools. |
+| Telemetría del replay | 2 filas `outcome=replay_short_circuit`, `session_hash` nulo, `request_id` lleno, `n8n_execution_id` 348/349. La correlación la genera la API y no contiene los IDs de chat ni de usuario. |
+| Fallback con la API detenida | #350: el lookup falló con ECONNREFUSED y el flujo pasó a `Llamar Orquestador Central` (#351) sin pasar por `If Replay Encontrado`. Respuesta HTTP 200 en 4.7 s, sin persistencia. API reiniciada y healthy. |
+| Panel `:4174` | Carga sin errores de consola. Falta iniciar sesión. |
+
+**No ejecutado.**
+- Replay crítico en vivo: no existe ninguna solicitud con `is_safety_critical=true` en DEV, porque las consultas críticas no se persisten. Queda cubierto solo por las pruebas unitarias.
+- Decisión multiagencia en SYN-065 desde `:4174` contra `:8000`: requiere la sesión del usuario.
+- Mensaje nuevo por Telegram real.
+- Matriz E2E integral.
+
+**Riesgo vigente.** Si alguien ejecuta `e2e_infra.py up` o reconstruye desde la carpeta original, la API vuelve al código del checkpoint (solo GET). El Adapter nuevo caería siempre al orquestador: seguiría respondiendo, pero sin el atajo del replay. Coordinar antes de reconstruir.
+
+**Reversa.** Volver a etiquetar las imágenes `pre-9af7da7` como `latest` y ejecutar `docker compose -p infra ... up -d --no-build --no-deps api-dev worker-dev`. En n8n, `import:workflow` de los exportes `/tmp/mazda-before-9af7da7-*.json`, `publish:workflow` y reiniciar `n8n-dev`. No hay cambios de base de datos que revertir.
+
 ### 2026-12-01 — Replay crítico cerrado sin mensaje contradictorio (observación A del PR #9)
 
 **Objetivo autorizado:** el usuario pidió corregir la observación A de la revisión de `01643f1`. Rama `feature/dashboard-asesor`, base `01643f1`.
