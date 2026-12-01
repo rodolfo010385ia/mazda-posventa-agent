@@ -315,10 +315,15 @@ async function executeDecision(action) {
         'success'
       );
     } else {
+      const slackNote = result.slack_notification === 'sent'
+        ? ' Aviso enviado a Slack; continúa la aprobación allí.'
+        : ['failed', 'skipped'].includes(result.slack_notification)
+          ? ' El aviso no llegó a Slack. Requiere revisión de la integración; no repitas la decisión.'
+          : '';
       renderAlert(
         dom.decisionFeedback,
-        `Decisión registrada (${result.outcome}). La cita no fue confirmada automáticamente.`,
-        'success'
+        `Decisión registrada (${result.outcome}). La cita no fue confirmada automáticamente.${slackNote}`,
+        ['failed', 'skipped'].includes(result.slack_notification) ? 'warning' : 'success'
       );
     }
     dom.decisionObservations.value = '';

@@ -272,6 +272,7 @@ class AdvisorDecisionResponse(BaseModel):
     correlation_id: str
     idempotency_key: str
     data: AdvisorDecisionData
+    slack_notification: Literal["sent", "skipped", "failed"] | None = None
 
 
 class CreateAppointmentRequest(BaseModel):
