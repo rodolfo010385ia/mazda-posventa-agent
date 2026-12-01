@@ -3,10 +3,14 @@
 ## PR #13 y #12 integrados en main: 2026-12-01
 - PR #13 (merge bf958cc): API valida `dealer_services` antes del borrador → 409 `SERVICE_NOT_ENABLED` con alternativas; Orquestador exige `service_code`; Adapter ya no responde `escalated_to_human` sin folio ni alerta. test_service_enablement 19.
 - PR #12: 5 `style=` de `chat.html` → clases en `chat.css`; CSP local con `report-uri /api/v1/csp-report` (log `CSP_VIOLATION`); evidencias en `docs/evidencias/csp-chat/`. Pendiente: `dealer-map.js` aún crea `style=` en el ícono del mapa.
-- Pendiente DEV con autorización: reconstruir api-dev con el PR #13, importar Orquestador y Adapter en n8n DEV (respaldo) y probar por Telegram. Abierto: «situación crítica» con safety_alert=false.
+
+## DEV con main 4f27055 (PR #13): 2026-12-01
+- api-dev/worker-dev reconstruidos desde 4f27055 (respaldo `infra-*-dev:pre-4f27055`). IA_agentTools y Adapter publicados en n8n DEV solo con los nodos del PR #13; credenciales y staticData conservados; respaldo `/tmp/mazda-before-pr13-*.json` en n8n.
+- Comprobado: disponibilidad SYN-065 + SRV-CORR-ALIN → service_enabled=false con alternativas; chat web sintético → clarification_required sin folio ni escalado; colector registró la conversación (checkpoint 379).
+- Pendiente: prueba por Telegram real; el agente no menciona otras agencias aunque la API las da. Abierto: «situación crítica» con safety_alert=false.
 
 ## Consola de auditoría integrada en main: 2026-12-01
-- Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV, PR #12 (CSP chat.html) y #13 (servicio por agencia), promoción a TEST.
+- Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV y promoción a TEST.
 
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
