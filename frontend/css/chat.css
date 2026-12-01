@@ -1053,6 +1053,31 @@ button:focus-visible {
   }
 }
 
+/* Estilos del pie legal y de campos en mayúsculas, antes en atributos style=""
+   bloqueados por la CSP style-src 'self' del servidor local. */
+.legal-footer-contact {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.legal-footer-link {
+  color: #9e1b32;
+}
+
+.legal-footer-note {
+  margin: 0;
+}
+
+.input-uppercase {
+  text-transform: uppercase;
+}
+
+/* El placeholder conserva mayúsculas/minúsculas para que el ejemplo no se trunque. */
+.input-uppercase::placeholder {
+  text-transform: none;
+}
+
 /* Floating Assistant Launcher (collapsed by default) */
 .assistant-launcher-wrap {
   position: fixed;

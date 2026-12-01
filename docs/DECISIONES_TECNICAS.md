@@ -114,3 +114,11 @@
 - **Alternativa:** una consulta independiente por detalle agregaría una llamada y otro estado de carga. La proyección usa columnas existentes en `customers` y el enlace ya autorizado por la política de solicitudes.
 - **Indicadores:** los conteos se calculan sobre las filas cargadas, incluidas hasta 100 solicitudes recientes. El conteo preventivo cruza citas confirmadas con solicitudes preventivas sin alerta crítica. Se evita atribuir ausencia de intervención humana sin evidencia suficiente. Los umbrales de 24 h y 16:00 quedan provisionales.
 - **Compatibilidad:** el Adapter de la rama aplica telemetría sobre la versión del checkpoint que consulta replay antes de Gemini. La telemetría conserva tiempo de espera acotado y usa la credencial configurada en DEV al publicar.
+
+### 2026-12-01 — Estilos sin atributos en línea y `report-uri` en el servidor local
+- **Decisión:** el portal no usa atributos `style="..."`; los estilos van en hojas de `frontend/css/`. Cambios dinámicos de estilo solo por CSSOM (`element.style.x`) o clases. La CSP local mantiene `style-src 'self'` y agrega `report-uri /api/v1/csp-report`, que registra violaciones en stderr sin reenviarlas.
+- **Motivo:** las violaciones del HTML inicial no las ve el reporte de errores en tiempo de ejecución del navegador; los 5 estilos de `chat.html` se bloqueaban en silencio.
+- **Alternativas:** (1) `'unsafe-inline'` en `style-src`: descartado, debilita la política; (2) hashes con `'unsafe-hashes'`: descartado, frágil ante cualquier cambio de texto; (3) `report-to` con Reporting API: se acepta su formato en el endpoint, pero se usa `report-uri` porque no requiere una cabecera `Reporting-Endpoints` adicional.
+- **Privacidad:** se registran solo directiva, recurso bloqueado y documento sin query ni fragmento, y la posición; se descarta `sample`. Cuerpo máximo 16 KiB.
+- **Impacto:** solo servidor local de DEV; no hay migraciones. `report-uri` está obsoleto en la especificación, pero los navegadores actuales lo siguen enviando.
+

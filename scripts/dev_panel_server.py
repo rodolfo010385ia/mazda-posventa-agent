@@ -34,6 +34,9 @@ ALLOWED_CHAT_PATH = "/api/v1/chat"
 ALLOWED_DRAFT_PATH = "/api/v1/requests/draft"
 ALLOWED_HOLD_PATH = "/api/v1/availability/holds"
 ALLOWED_APPOINTMENT_PATH = "/api/v1/appointments"
+CSP_REPORT_PATH = "/api/v1/csp-report"
+CSP_REPORT_MAX_BYTES = 16 * 1024
+CSP_REPORT_CONTENT_TYPES = ("application/csp-report", "application/json", "application/reports+json")
 DEFAULT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval"
 DEFAULT_CHAT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/chat"
 DEFAULT_DRAFT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/request-draft"
@@ -69,7 +72,8 @@ CONTENT_SECURITY_POLICY = (
     "object-src 'none'; "
     "base-uri 'self'; "
     "form-action 'self'; "
-    "frame-ancestors 'none'"
+    "frame-ancestors 'none'; "
+    f"report-uri {CSP_REPORT_PATH}"
 )
 
 SECURITY_HEADERS: dict[str, str] = {
@@ -114,6 +118,47 @@ def json_error_envelope(
         },
     }
     return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+
+def _clean_report_uri(value: Any) -> str:
+    """Reduce una URI reportada a esquema/host/ruta, sin query ni fragmento, y la acota."""
+    text = str(value or "")[:300]
+    if "://" not in text:
+        return text[:80]
+    parts = urllib.parse.urlsplit(text)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))[:200]
+
+
+def summarize_csp_reports(raw_body: bytes) -> list[str]:
+    """Convierte un reporte CSP (formato report-uri o Reporting API) en líneas de registro.
+
+    Solo conserva directiva, recurso bloqueado, documento y posición; descarta `sample`,
+    query strings y cualquier otro campo para no registrar datos del usuario.
+    """
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return []
+    if isinstance(payload, dict) and isinstance(payload.get("csp-report"), dict):
+        entries = [payload["csp-report"]]
+    elif isinstance(payload, list):
+        entries = [item.get("body") for item in payload if isinstance(item, dict)]
+    else:
+        return []
+    lines: list[str] = []
+    for entry in entries[:20]:
+        if not isinstance(entry, dict):
+            continue
+        directive = entry.get("effective-directive") or entry.get("effectiveDirective") or entry.get("violated-directive") or "-"
+        blocked = entry.get("blocked-uri") or entry.get("blockedURL") or "-"
+        document = entry.get("document-uri") or entry.get("documentURL") or "-"
+        line_no = entry.get("line-number") or entry.get("lineNumber") or "-"
+        col_no = entry.get("column-number") or entry.get("columnNumber") or "-"
+        lines.append(
+            f"directiva={str(directive)[:60]} bloqueado={_clean_report_uri(blocked)} "
+            f"documento={_clean_report_uri(document)} linea={str(line_no)[:10]} columna={str(col_no)[:10]}"
+        )
+    return lines
 
 
 def create_handler_class(
@@ -181,6 +226,7 @@ def create_handler_class(
                 ALLOWED_DRAFT_PATH,
                 ALLOWED_HOLD_PATH,
                 ALLOWED_APPOINTMENT_PATH,
+                CSP_REPORT_PATH,
             ):
                 self._send_json(
                     405,
@@ -286,8 +332,49 @@ def create_handler_class(
         def do_OPTIONS(self) -> None:  # noqa: N802
             self._reject_method_or_path()
 
+        def _handle_csp_report(self) -> None:
+            """Registra violaciones CSP en stderr y responde 204; nunca reenvía el reporte."""
+            content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if content_type not in CSP_REPORT_CONTENT_TYPES:
+                self._send_json(
+                    415,
+                    json_error_envelope(415, "UNSUPPORTED_MEDIA_TYPE", "validation_error", "Tipo de reporte CSP no admitido."),
+                )
+                return
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                content_length = -1
+            if content_length <= 0 or content_length > CSP_REPORT_MAX_BYTES:
+                self._send_json(
+                    413 if content_length > CSP_REPORT_MAX_BYTES else 400,
+                    json_error_envelope(
+                        413 if content_length > CSP_REPORT_MAX_BYTES else 400,
+                        "INVALID_CSP_REPORT",
+                        "validation_error",
+                        "Reporte CSP vacío o demasiado grande.",
+                    ),
+                )
+                return
+            lines = summarize_csp_reports(self.rfile.read(content_length))
+            ts = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            for line in [] if quiet_logs else lines:
+                sys.stderr.write(f"[{ts}] CSP_VIOLATION {line}\n")
+            self.send_response(204)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlsplit(self.path)
+            if parsed.path == CSP_REPORT_PATH:
+                if parsed.query:
+                    self._send_json(
+                        400,
+                        json_error_envelope(400, "VALIDATION_ERROR", "validation_error", "Parámetros no permitidos."),
+                    )
+                    return
+                self._handle_csp_report()
+                return
             post_targets = {
                 ALLOWED_PROXY_PATH: validated_target,
                 ALLOWED_DECISION_PATH: f"{validated_api_base}{ALLOWED_DECISION_PATH}",

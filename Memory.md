@@ -1,5 +1,10 @@
 # Memory.md — Relevo compartido
 
+## CSP del portal del cliente: 2026-12-01
+- Rama `fix/csp-estilos-chat` desde `ca251b5`: 5 `style=` de `chat.html` → clases en `chat.css`; CSP local con `report-uri /api/v1/csp-report` (log `CSP_VIOLATION`, 204, sin reenvío).
+- Probado en `:4180`: 0 violaciones al cargar (antes 5); unittest 133/133 con `.venv`, Node 25/25. Capturas en `docs/evidencias/csp-chat/`.
+- Pendiente: publicar en DEV `:4173`; `dealer-map.js` aún crea HTML con `style=` en el ícono de grupo del mapa.
+
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
 - Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
@@ -19,9 +24,6 @@
 - Comprobado en vivo: replay POST (#348/#349) sin orquestador ni escrituras, telemetría `replay_short_circuit` sin IDs de Telegram, fallback con API caída (#350→#351), GET 405, asesor 403.
 - Panel de esta rama en `:4174` contra `:8000`; `:8001` detenida; `:4173` sigue sirviendo el frontend anterior desde la carpeta original.
 - Pendiente: decisión multiagencia SYN-065 con sesión del usuario, Telegram real y replay crítico (no hay solicitudes críticas en DEV). No reconstruir desde la carpeta original sin coordinar.
-
-## Observación A del PR #9: 2026-12-01
-- Replay crítico cerrado conserva `safety_alert` sin pedir intervención; abierto informa escalamiento prioritario. Pruebas: unittest 119/119, pytest 52/52, Node 25/25. Falta publicar en DEV.
 
 ## Menores del PR #9: 2026-12-01
 - Rama `feature/dashboard-asesor`, checkout `/private/tmp/mazda-dashboard-asesor` sincronizado por avance rápido desde `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` como base de la corrección. Obtener el SHA nuevo con `git rev-parse HEAD`. El espacio preexistente de `requirements.txt` sigue en el checkout de infraestructura.

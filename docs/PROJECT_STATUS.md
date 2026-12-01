@@ -3,6 +3,26 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Portal del cliente sin violaciones CSP de estilos en línea
+
+**Objetivo autorizado.** Al probar la Consola de auditoría (PR #11) se detectó que `frontend/chat.html` tenía 5 atributos `style="..."` bloqueados por la CSP `style-src 'self'` de `scripts/dev_panel_server.py`. Rama `fix/csp-estilos-chat`, creada desde `main` (`ca251b5`).
+
+**Implementado.**
+- Los 5 estilos en línea pasaron a clases en `frontend/css/chat.css`: `.legal-footer-contact`, `.legal-footer-link`, `.legal-footer-note` (pie legal) e `.input-uppercase` (VIN y placa). El placeholder de esos campos conserva su capitalización (`::placeholder { text-transform: none; }`) para que el ejemplo no se trunque; el valor tecleado sí se muestra en mayúsculas.
+- `frontend/js/chat.js` revisado: no usa `setAttribute('style', …)` ni HTML con `style=`; solo asigna `element.style.color` por CSSOM, que la CSP permite.
+- La CSP del servidor local agrega `report-uri /api/v1/csp-report`. El endpoint acepta `application/csp-report`, `application/json` y `application/reports+json` (máx. 16 KiB), registra en stderr una línea `CSP_VIOLATION` con directiva, recurso bloqueado, documento y posición (sin query, fragmento ni `sample`) y responde 204. Nunca reenvía el reporte. Otros métodos reciben 405.
+
+**Probado.**
+- Navegador integrado contra el servidor local en `:4180`: antes, 5 errores «Applying inline style violates…» al cargar `chat.html`; después, una pestaña nueva registra 0 mensajes de consola, `document.querySelectorAll('[style]').length` = 0 y el log del servidor no recibe reportes. Los estilos calculados coinciden con los previstos (pie `0 0 6px`/600/`#334155`, enlace `#9e1b32`, segundo párrafo margen 0, VIN y placa `uppercase`).
+- Una violación provocada a propósito (`setAttribute('style', …)` en consola) llegó a `POST /api/v1/csp-report -> 204` y se registró como `directiva=style-src-attr … documento=http://localhost:4180/chat.html` (la query de la URL se descartó).
+- Capturas antes/después en `docs/evidencias/csp-chat/`.
+- `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`: 133/133 (incluye 3 pruebas nuevas en `test_dev_panel_server.py`: cabecera `report-uri` y `chat.html` sin `style=`, endpoint 204/415/405 sin reenvío, resumen sin query ni muestras). Con el Python del sistema fallan 6 por falta de `fastapi`/`dotenv`, no por este cambio.
+- `node --test tests/qa/test_dashboard_model.mjs tests/qa/test_frontend_session.mjs`: 25/25.
+
+**No ejecutado / pendiente.**
+- No se publicó en DEV compartido (`:4173` sigue con el servidor anterior) ni en TEST/PROD.
+- `frontend/js/dealer-map.js` genera el ícono de grupo del mapa con HTML que lleva `style="..."`; producirá violaciones al abrir el mapa con agrupación. Queda como seguimiento.
+
 ### 2026-12-01 — PR #9 integrado en main
 
 - Con autorización expresa del usuario, el PR #9 (`feature/dashboard-asesor`, HEAD `dc55386`) se fusionó en `main` con un commit de merge: `bf15e9e`. Antes se verificó la cabeza (`--match-head-commit`) y el estado `CLEAN`. El árbol de `main` es idéntico al de `dc55386`.
