@@ -12,6 +12,29 @@ from api.supabase_client import SupabaseGateway
 logger = logging.getLogger("api.slack_notifications")
 
 
+async def close_approval_message(settings: Settings, message_ts: str, request_id: str, decision: str, result: dict) -> None:
+    """Retira botones tras una decisión persistida; un fallo visual no repite la RPC."""
+    if not result.get("ok") or not settings.slack_bot_token or not message_ts:
+        return
+    folio = str((result.get("data") or {}).get("request_number") or request_id)[:64]
+    label = "Autorización registrada" if decision == "authorize" else "Rechazo registrado"
+    text = f"{label} — {folio}. Consulta el estado actualizado en el Panel del Asesor."
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            response = await client.post("https://slack.com/api/chat.update", headers={
+                "Authorization": f"Bearer {settings.slack_bot_token}"}, json={
+                "channel": settings.slack_approval_channel_id, "ts": message_ts,
+                "text": text, "blocks": [{"type": "section", "text": {"type": "plain_text", "text": text}}],
+                "attachments": [],
+            })
+        if response.status_code == 200 and response.json().get("ok") is True:
+            return
+    except Exception as exc:
+        logger.warning("Actualización visual Slack falló (%s), solicitud %s", type(exc).__name__, request_id)
+        return
+    logger.warning("Slack rechazó actualización visual de solicitud %s", request_id)
+
+
 async def notify_pending_approval(gateway: SupabaseGateway, settings: Settings, request_id: str) -> str:
     """Devuelve sent/skipped/failed sin revertir una transición humana ya registrada."""
     if not settings.slack_bot_token or not settings.slack_approval_channel_id:

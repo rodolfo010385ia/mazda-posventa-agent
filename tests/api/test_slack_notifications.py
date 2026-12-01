@@ -11,7 +11,7 @@ import httpx
 from api.auth import ActorContext
 from api.routers.approvals import submit_advisor_decision
 from api.schemas import AdvisorDecisionRequest
-from api.slack_notifications import notify_pending_approval
+from api.slack_notifications import close_approval_message, notify_pending_approval
 
 RID = "aaaaaaaa-1111-4111-8111-111111111064"
 AID = "bbbbbbbb-1111-4111-8111-111111111064"
@@ -47,6 +47,26 @@ class SlackNotificationTests(unittest.IsolatedAsyncioTestCase):
         with patch("api.slack_notifications.httpx.AsyncClient") as client:
             client.return_value.__aenter__.return_value.post.side_effect = httpx.ReadTimeout("simulado")
             self.assertEqual(await notify_pending_approval(self.gateway, self.settings, RID), "failed")
+
+    async def test_decision_persistida_retira_botones_en_aprobacion_rechazo_y_replay(self):
+        with patch("api.slack_notifications.httpx.AsyncClient") as client:
+            post = client.return_value.__aenter__.return_value.post
+            post.return_value = httpx.Response(200, json={"ok": True})
+            for decision in ["authorize", "reject"]:
+                await close_approval_message(self.settings, "123.456", RID, decision, {"ok": True, "idempotent_replay": True})
+                payload = post.call_args.kwargs["json"]
+                self.assertEqual(payload["ts"], "123.456")
+                self.assertNotIn('"actions"', json.dumps(payload))
+            post.reset_mock()
+            await close_approval_message(self.settings, "123.456", RID, "authorize", {"ok": False})
+            post.assert_not_called()
+
+    async def test_fallo_visual_no_propaga_error_ni_repite_decision(self):
+        with patch("api.slack_notifications.httpx.AsyncClient") as client:
+            post = client.return_value.__aenter__.return_value.post
+            post.side_effect = httpx.ReadTimeout("simulado")
+            await close_approval_message(self.settings, "123.456", RID, "authorize", {"ok": True})
+            self.assertEqual(post.await_count, 1)
 
     async def test_preventivo_ordinario_y_estado_final_no_publican(self):
         with patch("api.slack_notifications.httpx.AsyncClient") as client:
