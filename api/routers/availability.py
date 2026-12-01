@@ -21,7 +21,7 @@ from api.email_service import (
     generate_confirmation_token,
     send_smtp_email_sync,
 )
-from api.observability import log_delivery, sanitize_text
+from api.observability import email_audit_payload, log_delivery, sanitize_text
 from api.routers.branches import resolve_branch
 from api.schemas import (
     AvailabilitySlotItem,
@@ -176,6 +176,7 @@ async def _dispatch_preventive_email_confirmation(
                 request_id=req_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
                 provider_ref=str(email_msg.get("Message-ID") or "") or None,
                 error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=delivery_error,
+                audit_in=email_audit_payload(email_msg), audit_out={"status": delivery_status, "error": delivery_error},
             )
             return True, ttl_minutes, delivery_status
 
@@ -201,6 +202,7 @@ async def _dispatch_preventive_email_confirmation(
             request_id=req_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
             provider_ref=str(corr_email_msg.get("Message-ID") or "") or None,
             error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=corr_error,
+            audit_in=email_audit_payload(corr_email_msg), audit_out={"status": delivery_status, "error": corr_error},
         )
         return False, None, delivery_status
     except Exception as exc:

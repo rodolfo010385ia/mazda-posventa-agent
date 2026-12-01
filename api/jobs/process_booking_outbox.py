@@ -11,7 +11,8 @@ from uuid import UUID
 import httpx
 
 from api.config import Settings, get_settings
-from api.observability import log_error_event, run_burned_detection
+from api.n8n_collector import collect_once, n8n_settings
+from api.observability import log_error_event, purge_expired_audit, run_burned_detection, run_findings_detection
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 logger = logging.getLogger("api.jobs.booking_outbox")
@@ -155,6 +156,9 @@ async def process_booking_outbox_batch(
 
 
 BURNED_DETECTION_EVERY_SECONDS = 60
+AUDIT_PURGE_EVERY_SECONDS = 24 * 60 * 60
+N8N_COLLECT_EVERY_SECONDS = 60
+FINDINGS_EVERY_SECONDS = 5 * 60
 
 
 async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: int = 10) -> None:
@@ -163,6 +167,9 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
     Además, cada minuto registra citas quemadas (migración 026) para que el tablero use datos medidos.
     """
     last_burned_check = 0.0
+    last_audit_purge = 0.0
+    last_n8n_collect = 0.0
+    last_findings = 0.0
     loop = asyncio.get_running_loop()
     while True:
         gateway = None
@@ -182,6 +189,21 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
             burned = await run_burned_detection(gateway)
             if burned:
                 logger.info("Citas quemadas registradas: %d", burned)
+        # Consola de auditoría (migración 028): solo si hay llave de lectura de n8n configurada.
+        if gateway is not None and n8n_settings()[1] and loop.time() - last_n8n_collect >= N8N_COLLECT_EVERY_SECONDS:
+            last_n8n_collect = loop.time()
+            collected = await collect_once(gateway)
+            if collected.get("leidas"):
+                logger.info("Colector n8n: %s", collected)
+        # Hallazgos por reglas (migración 029) sobre las últimas 24 h.
+        if gateway is not None and loop.time() - last_findings >= FINDINGS_EVERY_SECONDS:
+            last_findings = loop.time()
+            await run_findings_detection(gateway)
+        if gateway is not None and loop.time() - last_audit_purge >= AUDIT_PURGE_EVERY_SECONDS:
+            last_audit_purge = loop.time()
+            purged = await purge_expired_audit(gateway)
+            if purged:
+                logger.info("Eventos de auditoría vencidos eliminados: %d", purged)
         await asyncio.sleep(max(1, interval_seconds))
 
 

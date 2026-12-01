@@ -1,5 +1,8 @@
 # Memory.md — Relevo compartido
 
+## Consola de auditoría Fase 1: 2026-12-01 (rama feature/tablero-log-monitoreo-telemetria, sin commit)
+- Consola de auditoría en rama feature/tablero-log-monitoreo-telemetria: Fase 1 ccc293d (027 audit_events + middleware + auditoria.html), Fase 2 bd7f6b5 (028 + colector n8n por API pública con llave de solo lectura N8N_API_KEY), Fase 3 (029 hallazgos por 10 reglas + /client-errors + error-reporter.js). Migraciones 027–029 SOLO en DEV con reversas. Asesor DEV es admin. API rama :8002, consola :4175. Pendientes: rotar secreto webhook Telegram DEV, PR, corregir style="" bloqueados en chat.html, agente de monitoreo.
+
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
 - Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.

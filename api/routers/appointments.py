@@ -18,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
-from api.observability import log_delivery, log_error_event, sanitize_text
+from api.observability import email_audit_payload, log_delivery, log_error_event, sanitize_text
 from api.config import get_settings
 from api.email_service import (
     build_advisor_resolution_email,
@@ -472,6 +472,7 @@ async def _notify_customer_appointment_confirmed_by_advisor(
             request_id=appt_row.get("request_id"), dealer_id=sr.get("dealer_id"), recipient=email_to,
             provider_ref=str(msg.get("Message-ID") or "") or None,
             error_code="SMTP_FAILED" if sent_status == "failed" else None, error_message=sent_error,
+            audit_in=email_audit_payload(msg), audit_out={"status": sent_status, "error": sent_error},
         )
     except Exception as exc:
         logger.warning("Fallo controlado enviando correo de cita confirmada por asesor: %s", type(exc).__name__)
@@ -843,6 +844,7 @@ async def lookup_or_reschedule_appointment(
         request_id=sr.get("id"), dealer_id=new_dealer.get("id") or cur_dealer_id, recipient=cust_email,
         provider_ref=str(msg.get("Message-ID") or "") or None,
         error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=delivery_err,
+        audit_in=email_audit_payload(msg), audit_out={"status": delivery_status, "error": delivery_err},
     )
 
     if conf_id:
