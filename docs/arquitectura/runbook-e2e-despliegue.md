@@ -52,6 +52,7 @@ Estado base en `feature/e2e-infra-automation`, HEAD `b203c36`. Supabase local ti
 
 | Escenario | Evidencia | Resultado |
 |---|---|---|
+| Correctivo Web con Slack real y correo recibido | REQ-DRF-F5C6BDBF, autorización humana 1c98cbb6-ac23-4254-8cbe-2c9ea5d9a475, outbox processed intento 1; captura del correo aportada por usuario | Una cita cf9d179c-9263-48bf-96fb-2054e92669a7, CONF-SYN064-78BB5BD8, recepción SMTP comprobada. Tarjeta Slack actualizada sin botones. Este caso usó formulario; Gemini dentro de la misma transacción y Telegram correctivo siguen pendientes. |
 | Preflight y aislamiento | `scripts/e2e_infra.py status`, `docker inspect`, SQL en solo lectura | Cuatro servicios HTTP 200, worker activo y 24 migraciones. Legacy corre n8n, comparte `n8n_data` y no publica puertos. Los workflows Mazda activos usan webhooks HTTP. Compose atiende `:5678` y TEST tiene volumen separado. |
 | Correctivo Web antes de decisión | Bridge #292/#293, `REQ-DRF-7DB65355`, hold `a7b429a4-af73-41b7-978a-5e9fe83d51fa` | `pending_parts_verification`, hold activo, cero decisiones, outbox y citas. Pendiente decisión humana en Panel DEV de SYN-064. |
 | Correctivo Web autorizado por humano | Evento `99437d20-ddd9-4c0a-9870-6752691626e7`, outbox `2f047892-4868-43b6-850a-093547231cdd` | Worker automático procesó en 1 intento. Una cita `81ef2841-31df-4085-9d4b-35296881150d`, código `CONF-SYN064-16961D94`, estado `confirmed`. Correo y Slack reales pendientes. El procesamiento manual del Panel requiere agregar su ruta al proxy DEV. |

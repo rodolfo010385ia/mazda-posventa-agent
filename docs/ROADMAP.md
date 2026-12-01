@@ -77,13 +77,13 @@
 **Estado:** infraestructura y conectividad básica comprobadas. Ver `docs/ESTADO_ACTUAL.md` para evidencia de la integración de solo lectura.
 
 ### Fase 5 — Aprobación humana
-- [ ] Configurar canal/app de pruebas en Slack o alternativa acordada.
-- [ ] Enviar solicitud de aprobación con resumen y datos mínimos.
+- [x] Configurar canal/app de pruebas Slack DEV: autenticación, canal privado y callback HTTPS comprobados (2026-11-30).
+- [x] Enviar solicitud de aprobación con resumen y datos mínimos: aviso automático recibido para REQ-DRF-F5C6BDBF (2026-11-30).
 - [ ] Capturar decisión humana aprobar/rechazar.
 - [ ] Ejecutar confirmación simulada únicamente después de aprobación.
 - [ ] Registrar quién decidió, cuándo y resultado.
 
-**Estado:** pendiente.
+**Estado:** aprobación real Slack DEV y confirmación posterior con correo recibido comprobadas para REQ-DRF-F5C6BDBF; rechazo real y matriz restante pendientes. No equivale al cierre integral de ambos canales.
 
 ### Fase 6 — Pruebas, mejora y evidencias
 - [ ] Conservar versión V1.
