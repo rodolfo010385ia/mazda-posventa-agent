@@ -80,7 +80,7 @@
 - [x] Configurar canal/app de pruebas Slack DEV: autenticación, canal privado y callback HTTPS comprobados (2026-11-30).
 - [x] Enviar solicitud de aprobación con resumen y datos mínimos: aviso automático recibido para REQ-DRF-F5C6BDBF (2026-11-30).
 - [ ] Capturar decisión humana aprobar/rechazar.
-- [ ] Ejecutar confirmación simulada únicamente después de aprobación.
+- [x] Ejecutar confirmación del prototipo DEV únicamente después de aprobación humana: Web y Telegram comprobados con cita única y correo final recibido (2026-11-30).
 - [ ] Registrar quién decidió, cuándo y resultado.
 
 **Estado:** aprobación real Slack DEV y confirmación posterior con correo recibido comprobadas para REQ-DRF-F5C6BDBF; rechazo real y matriz restante pendientes. No equivale al cierre integral de ambos canales.
