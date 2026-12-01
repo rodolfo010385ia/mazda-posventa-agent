@@ -6,7 +6,7 @@ from datetime import date, datetime, time
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ErrorResponse(BaseModel):
@@ -168,9 +168,14 @@ class DraftCustomerInput(BaseModel):
     """Datos mínimos del solicitante para crear borrador V2.7."""
 
     first_name: str = Field(..., min_length=1, max_length=120)
-    last_name: str | None = Field(default=None, max_length=120)
+    last_name: str = Field(..., min_length=1, max_length=120)
     email: str | None = Field(default=None, max_length=254)
     phone: str = Field(..., min_length=8, max_length=32)
+
+    @field_validator("last_name", mode="before")
+    @classmethod
+    def normalize_last_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class DraftVehicleInput(BaseModel):

@@ -91,10 +91,9 @@ async def create_draft_request(
 
     customer_payload: dict[str, Any] = {
         "first_name": body.customer.first_name.strip(),
+        "last_name": body.customer.last_name,
         "phone": body.customer.phone.strip(),
     }
-    if body.customer.last_name:
-        customer_payload["last_name"] = body.customer.last_name.strip()
     if body.customer.email:
         customer_payload["email"] = body.customer.email.strip()
 

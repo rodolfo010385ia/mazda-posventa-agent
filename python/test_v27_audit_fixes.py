@@ -28,6 +28,35 @@ def _node_by_name(wf: dict, name: str) -> dict:
 
 
 class TestV27AuditFixes(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Se requiere Node.js para ejecutar jsCode")
+    def test_bridge_requires_nonblank_surname_before_fastapi(self) -> None:
+        path = REPO_ROOT / "n8n/workflows/mazda-posventa-availability-bridge-dev-sanitized.json"
+        workflow = json.loads(path.read_text())
+        code = _node_by_name(workflow, "Validar Payload Draft")["parameters"]["jsCode"]
+        driver = r"""
+const code = %s;
+const run = (customer) => new Function('$input', code)({
+  first: () => ({ json: { body: {
+    idempotency_key: 'surname-test-001', dealer_code: 'SYN-064',
+    privacy_notice_accepted: true,
+    customer: { first_name: 'Cliente Sintético', phone: '+12025550164', ...customer },
+    vehicle: { model: 'Mazda 3' }
+  } } })
+})[0].json;
+for (const customer of [{}, { last_name: null }, { last_name: '' }, { last_name: '  ' }]) {
+  const result = run(customer);
+  if (result.valid || result.http_status !== 422 || result.payload !== null) {
+    throw new Error('Debe rechazar apellido ausente o vacío antes de FastAPI');
+  }
+}
+const valid = run({ last_name: ' Prueba ' });
+if (!valid.valid || valid.payload.customer.last_name !== 'Prueba') {
+  throw new Error('Debe aceptar y normalizar apellido proporcionado');
+}
+""" % json.dumps(code)
+        proc = subprocess.run(["node", "-e", driver], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
     def test_register_telegram_webhook_requires_and_sends_secret_token(self) -> None:
         with self.assertRaises(ValueError):
             build_webhook_params("http://inseguro.local", "/webhook/tg", "token_muy_largo_123456")

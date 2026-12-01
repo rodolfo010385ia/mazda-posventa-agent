@@ -111,7 +111,7 @@ def test_02_telegram_availability_draft_hold_and_idempotency_v27():
             "message": "Necesito mantenimiento preventivo de 10,000 km",
             "privacy_notice_accepted": True,
             "privacy_notice_version": "v2.5-syn",
-            "customer": {"first_name": "Cliente Telegram", "phone": phone},
+            "customer": {"first_name": "Cliente Telegram", "last_name": "Prueba", "phone": phone},
             "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000},
         }
         r_draft_1 = client.post("/api/v1/requests/draft", headers={"X-API-Key": INTERNAL_TOKEN}, json=draft_payload)

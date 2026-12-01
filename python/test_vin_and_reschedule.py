@@ -11,10 +11,12 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from api.auth import get_gateway
 from api.config import get_settings
 from api.main import app
+from api.schemas import DraftCustomerInput
 from python.test_preventive_email_confirmation import SmtpQaMockServer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -158,6 +160,18 @@ class VinAndRescheduleTestCase(unittest.TestCase):
     def tearDown(self) -> None:
         app.dependency_overrides.clear()
 
+    def test_draft_requires_nonblank_surname(self) -> None:
+        customer = {"first_name": "Cliente Sintético", "phone": "+12025550164"}
+        for value in (None, "", "   ", "\t\n"):
+            with self.subTest(surname=value):
+                with self.assertRaises(ValidationError):
+                    DraftCustomerInput(**customer, last_name=value)
+        with self.assertRaises(ValidationError):
+            DraftCustomerInput(**customer)
+        self.assertEqual(
+            DraftCustomerInput(**customer, last_name=" Prueba ").last_name,
+            "Prueba",
+        )
     def test_check_vin_rejects_invalid_length(self) -> None:
         res = self.client.get("/api/v1/requests/check-vin/ABC123")
         self.assertEqual(res.status_code, 422)
@@ -846,7 +860,7 @@ if (evalReal.should_persist !== true || evalReal.effective_ttl_minutes !== 60 ||
   throw new Error('Debió permitir persistencia preventiva (60 min) cuando el cliente sí dio VIN real y eligió horario');
 }
 
-// El contrato permite omitir apellido en ambos canales, sin aceptar uno inventado.
+// El apellido es obligatorio en ambos canales y no puede rellenarse por el LLM.
 for (const channel of ['web', 'telegram']) {
   const withoutSurname = JSON.parse(JSON.stringify(normReal));
   withoutSurname.normalized.channel = channel;
@@ -855,11 +869,16 @@ for (const channel of ['web', 'telegram']) {
   const optionalSurnameOrch = JSON.parse(JSON.stringify(realOrch));
   optionalSurnameOrch.data.extracted.customer.last_name = 'ApellidoInventado';
   const evaluated = runNode(evalCode, optionalSurnameOrch, {}, { 'Normalizar Contrato Multicanal': withoutSurname });
-  if (!evaluated.should_persist || evaluated.missing_fields_es.includes('tu apellido')) {
-    throw new Error('El apellido opcional no debe bloquear la reserva en ' + channel);
+  if (evaluated.should_persist || !evaluated.missing_fields_es.includes('tu apellido')) {
+    throw new Error('El apellido ausente debe bloquear la reserva en ' + channel);
   }
-  if ('last_name' in evaluated.draft_payload.customer) {
+  if (evaluated.draft_payload !== null || evaluated.extracted_context.customer.last_name) {
     throw new Error('El apellido ausente no se debe rellenar con el propuesto por el LLM');
+  }
+  withoutSurname.customer_obj.last_name = 'Prueba';
+  const complete = runNode(evalCode, optionalSurnameOrch, {}, { 'Normalizar Contrato Multicanal': withoutSurname });
+  if (!complete.should_persist || complete.draft_payload.customer.last_name !== 'Prueba') {
+    throw new Error('El apellido proporcionado debe permitir continuar en ' + channel);
   }
   withoutSurname.customer_obj.privacy_notice_accepted = false;
   const withoutConsent = runNode(evalCode, optionalSurnameOrch, {}, { 'Normalizar Contrato Multicanal': withoutSurname });

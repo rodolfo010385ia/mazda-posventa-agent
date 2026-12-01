@@ -10,6 +10,8 @@
 
 ### Configuración unificada por ambiente
 
+**Regla de captura vigente.** El usuario confirmó apellido obligatorio para nuevas reservas. Portal, API y workflows validan nombre/apellido antes de crear el draft. La conversación puede recabar datos por turnos; no debe inventarlos. La regla provisional de apellido opcional registrada en `1207f48` queda sustituida.
+
 | Ambiente | Archivo privado de entrada | Carga |
 |---|---|---|
 | DEV | `secrets/deploy.dev.env` | CLI E2E, API en host y Compose DEV |
@@ -60,6 +62,7 @@ Estado base en `feature/e2e-infra-automation`, HEAD `b203c36`. Supabase local ti
 | Preventivo Web con SMTP real y confirmación del cliente | Bridge #304/#305, `REQ-DRF-50F1890C`, correo `sent`, cliente recibió y confirmó el enlace | Una cita `77189fd0-13bc-4250-af75-6fbfbabfd01c`, código `CONF-SYN064-8612338B`, solicitud/cita `confirmed`, hold convertido, registro de correo confirmado y cero eventos de asesor. Replay del enlace pendiente. |
 | Replay del enlace preventivo | Cliente reabrió el correo de `REQ-DRF-50F1890C`; consulta SQL posterior | Mensaje de confirmación previa y mismo código `CONF-SYN064-8612338B`. Una sola cita en BD. |
 | Preventivo Telegram con Gemini y SMTP | Entrada real #314/#315 bloqueada por apellido; regla opcional corregida; reintento controlado con mismos IDs → #316/#317 | `REQ-DRF-CA1F5EBD`, hold 60 min y correo sent; respuesta enviada al chat. Apellido null, un hold y cero citas. Pendiente recepción y confirmación del cliente. |
+| Confirmación preventiva Telegram por el cliente | Usuario recibió y confirmó el enlace de `REQ-DRF-CA1F5EBD`; SQL posterior | Una cita `eadb5377-ba9a-4dff-8842-d27cffa6cc03`, confirmed, código `CONF-SYN064-BF945049`. Se completó el apellido sintético «Prueba» por autorización del usuario al confirmar la regla obligatoria. Validación obligatoria aplicada después a portal/API/workflows y probada por separado. |
 | Ruta manual de cola DEV corregida | Proxy y cliente actualizados; proxy reiniciado | 14/14 pruebas proxy y 9/9 sesión. Endpoint vivo rechaza ausencia de JWT y JWT inválido con 401. Pendiente clic autenticado en navegador. |
 | Slack, SMTP y Telegram reales | Inventario efectivo de DEV | Falta verificar app/canal Slack dedicado y publicar su workflow de aviso. SMTP no configurado en API DEV. Secreto Telegram ausente en n8n DEV. Pendientes proveedores dedicados y autorización concreta para registro de webhooks o exposición. |
 

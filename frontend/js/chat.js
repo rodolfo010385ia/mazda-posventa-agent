@@ -289,6 +289,7 @@ function updateHeroStepProgress() {
 
   const step1Done = Boolean(
     els.firstName && els.firstName.value.trim() &&
+    els.lastName && els.lastName.value.trim() &&
     emailOk &&
     phoneOk &&
     els.vehModel && els.vehModel.value.trim() &&
@@ -1287,9 +1288,6 @@ function invalidateDraftIfContextChanged() {
 
 async function ensureDraftRequest() {
   const currentFp = computeDraftFingerprint();
-  if (state.lastRequestId && state.lastDraftFingerprint === currentFp) {
-    return state.lastRequestId;
-  }
   if (state.lastRequestId && state.lastDraftFingerprint !== currentFp) {
     invalidateDraftIfContextChanged();
   }
@@ -1318,6 +1316,7 @@ async function ensureDraftRequest() {
   };
 
   if (!firstName) noteMissing('tu nombre', els.firstName);
+  if (!lastName) noteMissing('tu apellido', els.lastName);
   if (!email || !emailRegex.test(email)) {
     validateEmailOrPhoneField('email', true);
     noteMissing('un correo electrónico válido', els.email);
@@ -1346,6 +1345,10 @@ async function ensureDraftRequest() {
       firstInvalidEl.focus({ preventScroll: true });
     }
     return null;
+  }
+
+  if (state.lastRequestId && state.lastDraftFingerprint === currentFp) {
+    return state.lastRequestId;
   }
 
   const vinOk = await verifyVinInRealTime();
@@ -1898,7 +1901,7 @@ if (els.phone) {
   });
 }
 
-for (const stepField of [els.firstName, els.vehModel, els.vehYear, els.privacyAccepted]) {
+for (const stepField of [els.firstName, els.lastName, els.vehModel, els.vehYear, els.privacyAccepted]) {
   if (!stepField) continue;
   stepField.addEventListener('input', updateHeroStepProgress);
   stepField.addEventListener('change', updateHeroStepProgress);
