@@ -1,8 +1,15 @@
 # Memory.md — Relevo compartido
 
+## Menores del PR #9: 2026-12-01
+- Rama `feature/dashboard-asesor`, checkout `/private/tmp/mazda-dashboard-asesor` sincronizado por avance rápido desde `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` como base de la corrección. Obtener el SHA nuevo con `git rev-parse HEAD`. El espacio preexistente de `requirements.txt` sigue en el checkout de infraestructura.
+- Replay por POST JSON solo para servicio interno; un asesor recibe 403 antes de consultar Supabase. Se conserva la alerta crítica y la orientación humana. Adapter mantiene timeout y ruta de error; registra `outcome=replay_short_circuit` en la telemetría existente, sin IDs de Telegram ni migración.
+- Se precisó el alcance multiagencia de la validación en ROADMAP, se unificó el relevo en `docs/relevos/2026-11-30-claude-dashboard-asesor.md` y la interfaz aclara que Modalidad filtra la cola.
+- Probado localmente: 117/117 unittest, 52/52 pytest focalizadas, 25/25 Node, JSON válido y workflows sin credenciales exportadas.
+- No se tocó DEV compartido, TEST, PROD ni main. Pendiente publicación coordinada de API y Adapter en DEV y prueba viva del POST, telemetría, fallback y decisión multiagencia.
+
 ## Integración del dashboard autorizada: 2026-11-30
 - Checkout separado `/private/tmp/mazda-dashboard-asesor`, rama `feature/dashboard-asesor`; primer padre del merge `e9e27047cf7a9e6fbd7ab1125bfb282e77eaa01a`, segundo `35df34abdb7a3f26cd16fbe588459bd7d79ecf72` (Claude). Obtener el HEAD exacto con `git rev-parse HEAD`. PR #9 con base `feature/e2e-infra-automation`; PR #8 mantiene el checkpoint hacia main.
-- Usuario autorizó incluir tablero, multiagencia y bitácoras. Relevo de Claude en `docs/handoff/RELEVO_2026-11-30_claude_dashboard-asesor.md`. Checkout original y su espacio preexistente en `requirements.txt` preservados.
+- Usuario autorizó incluir tablero, multiagencia y bitácoras. Relevo de Claude en `docs/relevos/2026-11-30-claude-dashboard-asesor.md`. Checkout original y su espacio preexistente en `requirements.txt` preservados.
 - Implementado: Panel HOTL, contacto en detalle, Modalidad combinable en bandeja y cola, migraciones 025/026 con reversas, API y workflows de telemetría. Adapter conserva consulta de replay antes de Gemini y agrega telemetría en paralelo a la respuesta normal/de error, sin credenciales.
 - Probado en este checkout: unittest 107/107, pytest focalizado 52/52, Node 25/25; pgTAP DEV 20/20 multiagencia y 22/22 bitácoras dentro de transacciones revertidas.
 - Chrome DEV `:4175` con Auth/Supabase real: indicadores, solo SYN-064/065, detalle del folio sintético confirmado en SYN-065 con teléfono/correo, partición de bandeja por modalidad y limpieza al cerrar sesión. Se comprobó worker activo y HTTP 200 en Supabase, n8n, API :8000/:8001 y web :4173/:4174.

@@ -23,6 +23,19 @@ class AdapterReplayResilienceTests(unittest.TestCase):
         cls.workflow = json.loads(ADAPTER.read_text(encoding="utf-8"))
         cls.nodes = {n["name"]: n for n in cls.workflow["nodes"]}
 
+    def test_lookup_envia_la_clave_solo_en_el_cuerpo_json(self):
+        params = self.nodes[LOOKUP]["parameters"]
+        self.assertEqual(params["method"], "POST")
+        self.assertNotIn("idempotency_key", params["url"])
+        self.assertNotIn("queryParameters", params)
+        self.assertNotIn("sendQuery", params)
+        self.assertTrue(params["sendBody"])
+        self.assertEqual(params["specifyBody"], "json")
+        self.assertIn("$('Normalizar Contrato Multicanal').first().json.normalized.idempotency_key", params["jsonBody"])
+        self.assertEqual(params["authentication"], "genericCredentialType")
+        self.assertEqual(params["genericAuthType"], "httpHeaderAuth")
+        self.assertEqual(params["options"]["timeout"], 8000)
+
     def test_lookup_tiene_salida_de_error(self):
         self.assertEqual(self.nodes[LOOKUP].get("onError"), "continueErrorOutput")
 

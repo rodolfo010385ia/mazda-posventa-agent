@@ -496,19 +496,13 @@
         900
       ],
       "parameters": {
-        "method": "GET",
+        "method": "POST",
         "url": "http://host.docker.internal:8000/api/v1/requests/replay",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "idempotency_key",
-              "value": "={{ $('Normalizar Contrato Multicanal').first().json.normalized.idempotency_key }}"
-            }
-          ]
-        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ idempotency_key: $('Normalizar Contrato Multicanal').first().json.normalized.idempotency_key }) }}",
         "options": {
           "timeout": 8000
         }
@@ -560,7 +554,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const saved = $input.first().json;\nconst norm = $('Normalizar Contrato Multicanal').first().json.normalized;\nconst labels = { confirmed: 'Cita confirmada', rejected: 'Solicitud rechazada', cancelled: 'Solicitud cancelada', expired: 'Solicitud vencida', completed: 'Servicio completado', pending_parts_verification: 'Pendiente de verificar refacciones', pending_approval: 'Pendiente de aprobación', draft: 'Solicitud en captura' };\nconst label = labels[saved.status] || 'Solicitud registrada';\nreturn [{json:{http_status:200,body:{ok:true,channel:norm.channel,session_id:norm.session_id,chat_id:norm.chat_id,message_id:norm.message_id,correlation_id:norm.correlation_id,idempotency_key:norm.idempotency_key,request_id:saved.request_id,request_number:saved.request_number,internal_status:saved.status,visible_status_es:label,outcome:saved.status,appointment_confirmed:saved.appointment_confirmed===true,idempotent_replay:true,requires_human_approval:['pending_parts_verification','pending_approval'].includes(saved.status),safety_alert:false,message_es:'Tu mensaje ya fue procesado con folio '+saved.request_number+'. Estado actual: '+label+'. No se creó otro apartado ni se envió otro correo.'}}}];\n"
+        "jsCode": "const saved = $input.first().json;\nconst norm = $('Normalizar Contrato Multicanal').first().json.normalized;\nconst labels = { confirmed: 'Cita confirmada', rejected: 'Solicitud rechazada', cancelled: 'Solicitud cancelada', expired: 'Solicitud vencida', completed: 'Servicio completado', pending_parts_verification: 'Pendiente de verificar refacciones', pending_approval: 'Pendiente de aprobación', draft: 'Solicitud en captura' };\nconst label = labels[saved.status] || 'Solicitud registrada';\nconst safetyAlert = saved.safety_alert === true;\nconst statusMessage = 'Tu mensaje ya fue procesado con folio ' + saved.request_number + '. Estado actual: ' + label + '.';\nconst safetyMessage = ' Por seguridad, solicita atención humana antes de continuar.';\nreturn [{\n  json: {\n    http_status: 200,\n    telemetry_flags: { replay_short_circuit: true },\n    body: {\n      ok: true,\n      channel: norm.channel,\n      session_id: norm.session_id,\n      chat_id: norm.chat_id,\n      message_id: norm.message_id,\n      correlation_id: norm.correlation_id,\n      idempotency_key: norm.idempotency_key,\n      request_id: saved.request_id,\n      request_number: saved.request_number,\n      internal_status: saved.status,\n      visible_status_es: label,\n      outcome: saved.status,\n      appointment_confirmed: saved.appointment_confirmed === true,\n      idempotent_replay: true,\n      requires_human_approval: safetyAlert || ['pending_parts_verification', 'pending_approval'].includes(saved.status),\n      safety_alert: safetyAlert,\n      message_es: statusMessage + (safetyAlert ? safetyMessage : '') + ' No se creó otro apartado ni se envió otro correo.',\n    },\n  },\n}];\n"
       }
     },
     {
@@ -574,7 +568,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Telemetría del turno para conversation_turn_logs (migración 026).\n// Sin PII: nunca envía el texto del cliente, nombres, contacto, VIN ni placas.\n// session_ref se convierte en HMAC-SHA256 en FastAPI antes de guardarse.\nconst out = $input.first().json || {};\nconst body = out.body || {};\nconst pick = (name) => { try { return $(name).first().json; } catch (e) { return null; } };\nconst normItem = pick('Normalizar Contrato Multicanal') || {};\nconst norm = normItem.normalized || {};\nconst evalData = pick('Evaluar Persistencia');\nconst orch = (evalData && evalData.orch) || {};\nconst code = (v) => { const s = String(v === undefined || v === null ? '' : v).trim(); return /^[A-Za-z0-9_.:-]{1,64}$/.test(s) ? s : null; };\nconst uuid = (v) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || '')) ? String(v) : null);\n\nconst rawSource = String(orch.source || '');\nlet source = null;\nif (orch.fallback_used === true || orch.orchestrator_path === 'backup_orchestrator') source = 'backup_orchestrator';\nelse if (rawSource === 'ia_agent_tools' || rawSource === 'gemini_llm') source = 'ia_agent_tools';\nelse if (/respaldo|backup|fallback|deterministic_orchestrator/i.test(rawSource)) source = 'backup_orchestrator';\nelse if (rawSource) source = 'deterministic_guard';\n\nconst receivedMs = Date.parse(norm.received_at || '');\nconst latency = evalData && Number.isFinite(receivedMs) && Number.isFinite(evalData.evaluated_at_ms)\n  ? Math.max(0, Math.min(600000, Math.round(evalData.evaluated_at_ms - receivedMs)))\n  : null;\nconst channel = ['web', 'telegram', 'api'].includes(norm.channel) ? norm.channel : 'web';\nconst flags = out.telemetry_flags || {};\nconst execId = (typeof $execution !== 'undefined' && $execution) ? $execution.id : null;\n\nreturn [{\n  json: {\n    correlation_id: code(norm.correlation_id),\n    channel,\n    session_ref: code(norm.session_id || norm.chat_id),\n    n8n_execution_id: code(execId),\n    request_id: uuid(body.request_id),\n    intent: code(body.intent),\n    outcome: code(body.outcome),\n    source,\n    fallback_used: source === 'backup_orchestrator',\n    safety_alert: Boolean(body.safety_alert),\n    llm_model: code(orch.model || orch.llm_model),\n    llm_latency_ms: latency,\n    llm_error_code: evalData ? null : code('ORCH_HTTP_' + (out.http_status || 'ERR')),\n    guard_fields_discarded: evalData ? Math.max(0, Math.min(50, Number(evalData.guard_fields_discarded) || 0)) : 0,\n    guard_false_confirmation_rewritten: Boolean(flags.false_confirmation_rewritten),\n    missing_fields_count: evalData && Array.isArray(evalData.missing_fields_es) ? Math.min(50, evalData.missing_fields_es.length) : 0,\n    should_persist: evalData ? Boolean(evalData.should_persist) : null,\n  },\n}];\n"
+        "jsCode": "// Telemetría del turno para conversation_turn_logs (migración 026).\n// Sin PII: nunca envía el texto del cliente, nombres, contacto, VIN ni placas.\n// session_ref se convierte en HMAC-SHA256 en FastAPI antes de guardarse.\nconst out = $input.first().json || {};\nconst body = out.body || {};\nconst pick = (name) => { try { return $(name).first().json; } catch (e) { return null; } };\nconst normItem = pick('Normalizar Contrato Multicanal') || {};\nconst norm = normItem.normalized || {};\nconst evalData = pick('Evaluar Persistencia');\nconst orch = (evalData && evalData.orch) || {};\nconst code = (v) => { const s = String(v === undefined || v === null ? '' : v).trim(); return /^[A-Za-z0-9_.:-]{1,64}$/.test(s) ? s : null; };\nconst uuid = (v) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || '')) ? String(v) : null);\n\nconst rawSource = String(orch.source || '');\nlet source = null;\nif (orch.fallback_used === true || orch.orchestrator_path === 'backup_orchestrator') source = 'backup_orchestrator';\nelse if (rawSource === 'ia_agent_tools' || rawSource === 'gemini_llm') source = 'ia_agent_tools';\nelse if (/respaldo|backup|fallback|deterministic_orchestrator/i.test(rawSource)) source = 'backup_orchestrator';\nelse if (rawSource) source = 'deterministic_guard';\n\nconst receivedMs = Date.parse(norm.received_at || '');\nconst latency = evalData && Number.isFinite(receivedMs) && Number.isFinite(evalData.evaluated_at_ms)\n  ? Math.max(0, Math.min(600000, Math.round(evalData.evaluated_at_ms - receivedMs)))\n  : null;\nconst channel = ['web', 'telegram', 'api'].includes(norm.channel) ? norm.channel : 'web';\nconst flags = out.telemetry_flags || {};\nconst replay = flags.replay_short_circuit === true;\nconst execId = (typeof $execution !== 'undefined' && $execution) ? $execution.id : null;\n\nreturn [{\n  json: {\n    // En replay, la API genera su correlación y el request_id permite vincular el turno sin IDs de Telegram.\n    correlation_id: replay ? null : code(norm.correlation_id),\n    channel,\n    session_ref: replay ? null : code(norm.session_id || norm.chat_id),\n    n8n_execution_id: code(execId),\n    request_id: uuid(body.request_id),\n    intent: code(body.intent),\n    outcome: replay ? 'replay_short_circuit' : code(body.outcome),\n    source,\n    fallback_used: source === 'backup_orchestrator',\n    safety_alert: Boolean(body.safety_alert),\n    llm_model: code(orch.model || orch.llm_model),\n    llm_latency_ms: latency,\n    llm_error_code: replay || evalData ? null : code('ORCH_HTTP_' + (out.http_status || 'ERR')),\n    guard_fields_discarded: evalData ? Math.max(0, Math.min(50, Number(evalData.guard_fields_discarded) || 0)) : 0,\n    guard_false_confirmation_rewritten: Boolean(flags.false_confirmation_rewritten),\n    missing_fields_count: evalData && Array.isArray(evalData.missing_fields_es) ? Math.min(50, evalData.missing_fields_es.length) : 0,\n    should_persist: evalData ? Boolean(evalData.should_persist) : null,\n  },\n}];\n"
       },
       "notes": "Telemetría sin PII (migración 026). Rama paralela: no altera la respuesta al cliente."
     },
@@ -959,6 +953,11 @@
         [
           {
             "node": "If Origen Telegram Bot",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Preparar Telemetria Turno",
             "type": "main",
             "index": 0
           }

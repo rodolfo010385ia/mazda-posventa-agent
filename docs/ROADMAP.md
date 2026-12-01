@@ -88,7 +88,7 @@
 ### Fase 6 — Pruebas, mejora y evidencias
 
 Checkpoint 2026-11-30: 103/103 unittest y 29/29 pytest focalizadas; expiración SQL reversible y negativos vivos documentados. E2E integral sigue abierto por pendientes explícitos del relevo. Nuevo objetivo autorizado: dashboard del asesor en `feature/dashboard-asesor` desde el SHA del checkpoint de `feature/e2e-infra-automation`, con contacto del cliente y filtro Modalidad; ver `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`.
-- [x] Comprobar en DEV el dashboard del asesor con contacto, filtro Modalidad y lectura multiagencia. La publicación en el stack compartido y el E2E integral siguen abiertos.
+- [x] Comprobar en DEV el dashboard del asesor con contacto, filtro Modalidad y lectura multiagencia mediante el Panel temporal `:4175` y la API paralela `:8001`. Ese SHA no se verificó con la API compartida `:8000` ni se repitió la decisión multiagencia. La publicación en el stack compartido y el E2E integral siguen abiertos.
 - [ ] Conservar versión V1.
 - [ ] Ejecutar casos normal, ambiguo, fuera de alcance, prompt injection, error API y entrada malformada.
 - [ ] Aplicar mejoras controladas para V2.

@@ -104,12 +104,13 @@
           <p class="muted hotl-note">Orden: quemadas, casos críticos y después por tiempo restante al horario apartado. Escalar y rechazar exigen observaciones; validar y reagendar se hacen en el detalle.</p>
           <div class="field">
             <label for="dash-modality">Modalidad</label>
-            <select id="dash-modality">
+            <select id="dash-modality" aria-describedby="dash-modality-note">
               <option value="">Todas</option>
               <option value="preventive">Preventivo</option>
               <option value="corrective">Correctivo</option>
             </select>
           </div>
+          <p id="dash-modality-note" class="muted hotl-note">Filtra la cola; los indicadores muestran todas las modalidades.</p>
           <div id="dash-filters" class="hotl-filters" role="toolbar" aria-label="Filtros de la cola"></div>
           <p id="dash-queue-empty" class="state-box hidden"></p>
           <ul id="dash-queue" class="hotl-queue" aria-label="Solicitudes por validar"></ul>

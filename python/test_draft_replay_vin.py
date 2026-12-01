@@ -4,10 +4,12 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from fastapi import Response
+from fastapi import FastAPI, Response
+from fastapi.testclient import TestClient
 
-from api.auth import ActorContext
-from api.routers.requests import create_draft_request, lookup_request_replay
+from api.auth import ActorContext, get_gateway
+from api.config import get_settings
+from api.routers.requests import create_draft_request, router
 from api.schemas import CreateDraftRequestPayload
 from api.supabase_client import SupabaseAPIError
 
@@ -15,26 +17,63 @@ RID = "aaaaaaaa-1111-4111-8111-111111111064"
 DID = "bbbbbbbb-1111-4111-8111-111111111064"
 
 
+class ReplayLookupTests(unittest.TestCase):
+    path = "/api/v1/requests/replay"
+    service_headers = {"X-API-Key": "synthetic-replay-token"}
+
+    def setUp(self):
+        self.gateway = SimpleNamespace(rest_get=AsyncMock(), verify_auth_user=AsyncMock())
+        app = FastAPI()
+        app.include_router(router, prefix="/api/v1")
+        app.dependency_overrides[get_gateway] = lambda: self.gateway
+        app.dependency_overrides[get_settings] = lambda: SimpleNamespace(
+            api_internal_token=self.service_headers["X-API-Key"],
+        )
+        self.client = self.enterContext(TestClient(app))
+
+    def test_consulta_replay_verifica_cita_y_no_devuelve_datos_privados(self):
+        self.gateway.rest_get.side_effect = [
+            [{
+                "id": RID, "request_number": "REQ-SYN", "status": "confirmed", "is_safety_critical": True,
+                "customer": "sintético", "vin": "SYNDEV20261130008", "hold_token": "sintético",
+            }],
+            [{"id": RID}],
+        ]
+        response = self.client.post(self.path, json={"idempotency_key": "  synthetic-replay  "}, headers=self.service_headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "found": True, "request_id": RID, "request_number": "REQ-SYN", "status": "confirmed",
+            "appointment_confirmed": True, "safety_alert": True,
+        })
+        self.assertEqual(self.gateway.rest_get.await_args_list[0].kwargs["params"]["idempotency_key"], "eq.synthetic-replay")
+
+    def test_consulta_replay_service_sin_resultado(self):
+        self.gateway.rest_get.return_value = []
+        response = self.client.post(self.path, json={"idempotency_key": "synthetic-replay"}, headers=self.service_headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"found": False})
+        self.gateway.rest_get.assert_awaited_once()
+
+    def test_consulta_replay_rechaza_asesor_antes_de_autenticar_con_supabase(self):
+        response = self.client.post(
+            self.path, json={"idempotency_key": "synthetic-replay"},
+            headers={"Authorization": "Bearer synthetic-advisor"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["detail"]["error_code"], "REPLAY_LOOKUP_FORBIDDEN")
+        self.gateway.verify_auth_user.assert_not_called()
+        self.gateway.rest_get.assert_not_called()
+
+    def test_replay_rechaza_get_y_valida_longitud_despues_de_recortar(self):
+        self.assertEqual(self.client.get(self.path, headers=self.service_headers).status_code, 405)
+        for key in ("    ", " abc ", "a" * 129):
+            with self.subTest(key=key):
+                response = self.client.post(self.path, json={"idempotency_key": key}, headers=self.service_headers)
+                self.assertEqual(response.status_code, 422)
+        self.gateway.rest_get.assert_not_called()
+
+
 class DraftReplayVinTests(unittest.IsolatedAsyncioTestCase):
-    async def test_consulta_replay_verifica_cita_y_no_devuelve_contacto(self):
-        gateway = SimpleNamespace(rest_get=AsyncMock(side_effect=[
-            [{"id": RID, "request_number": "REQ-SYN", "dealer_id": DID, "status": "confirmed"}], [{"id": RID}],
-        ]))
-        result = await lookup_request_replay("synthetic-replay", ActorContext("service"), gateway)
-        self.assertTrue(result["appointment_confirmed"])
-        self.assertNotIn("customer", result)
-        self.assertNotIn("hold_token", result)
-
-    async def test_consulta_replay_respeta_aislamiento_y_ausencia(self):
-        from uuid import UUID
-        gateway = SimpleNamespace(rest_get=AsyncMock(return_value=[]))
-        self.assertEqual(await lookup_request_replay("synthetic-replay", ActorContext("service"), gateway), {"found": False})
-        gateway.rest_get.return_value = [{"id": RID, "request_number": "REQ-SYN", "dealer_id": DID, "status": "rejected"}]
-        actor = ActorContext("advisor", UUID(RID), UUID("cccccccc-1111-4111-8111-111111111064"), "advisor")
-        with self.assertRaises(SupabaseAPIError) as ctx:
-            await lookup_request_replay("synthetic-replay", actor, gateway)
-        self.assertEqual(ctx.exception.status_code, 403)
-
     async def test_replay_excluye_solo_su_folio_y_devuelve_estado_persistido(self):
         await self._run(True)
 

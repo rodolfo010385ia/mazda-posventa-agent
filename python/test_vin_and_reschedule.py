@@ -712,6 +712,12 @@ console.log('NODE_VERIFICATION_OK');
         self.assertIn("renderWorkflowStepper", ui_js)
         self.assertIn("Horario apartado por el cliente", index_html)
         self.assertIn("await triggerBookingOutboxWorker(config, accessToken);", main_js)
+        self.assertIn('<select id="dash-modality" aria-describedby="dash-modality-note">', index_html)
+        self.assertIn(
+            '<p id="dash-modality-note" class="muted hotl-note">'
+            'Filtra la cola; los indicadores muestran todas las modalidades.</p>',
+            index_html,
+        )
 
     def test_anti_hallucination_vin_slot_and_email_rfc_headers(self) -> None:
         import subprocess

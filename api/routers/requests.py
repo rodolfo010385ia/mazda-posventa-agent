@@ -6,11 +6,12 @@ import re
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Response, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
+from api.config import Settings, get_settings
 from api.routers.branches import resolve_branch
-from api.schemas import CreateDraftRequestPayload, DraftRequestResponse, VinCheckResponse
+from api.schemas import CreateDraftRequestPayload, DraftRequestResponse, RequestReplayPayload, VinCheckResponse
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 router = APIRouter(prefix="/requests", tags=["Solicitudes"])
@@ -19,27 +20,55 @@ _VIN_PATTERN = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
 _VIN_ALNUM_PATTERN = re.compile(r"^[A-Z0-9]{17}$")
 
 
-@router.get("/replay", summary="Consultar estado de una solicitud por su clave idempotente")
+async def require_replay_service(
+    x_api_key: str | None = Header(default=None),
+    settings: Settings = Depends(get_settings),
+    gateway: SupabaseGateway = Depends(get_gateway),
+) -> None:
+    actor = None
+    if x_api_key:
+        actor = await require_authenticated_actor(
+            authorization=None, x_api_key=x_api_key, settings=settings, gateway=gateway,
+        )
+    if actor is None or actor.actor_type != "service":
+        raise SupabaseAPIError(
+            status.HTTP_403_FORBIDDEN,
+            "REPLAY_LOOKUP_FORBIDDEN",
+            "La consulta de replay solo está disponible para servicios internos.",
+        )
+
+
+@router.post(
+    "/replay",
+    summary="Consultar estado de una solicitud por su clave idempotente",
+    dependencies=[Depends(require_replay_service)],
+)
 async def lookup_request_replay(
-    idempotency_key: str = Query(..., min_length=4, max_length=128),
-    actor: ActorContext = Depends(require_authenticated_actor),
+    body: RequestReplayPayload,
     gateway: SupabaseGateway = Depends(get_gateway),
 ) -> dict[str, Any]:
     rows = await gateway.rest_get("service_requests", params={
-        "select": "id,request_number,dealer_id,status", "idempotency_key": f"eq.{idempotency_key.strip()}", "limit": "1",
+        "select": "id,request_number,status,is_safety_critical",
+        "idempotency_key": f"eq.{body.idempotency_key}",
+        "limit": "1",
     })
     if not rows:
         return {"found": False}
     row = rows[0]
-    enforce_dealer_isolation(actor, UUID(str(row["dealer_id"])))
     confirmed = False
     if row["status"] == "confirmed":
         appointments = await gateway.rest_get("appointments", params={
             "select": "id", "request_id": f"eq.{row['id']}", "status": "eq.confirmed", "limit": "1",
         })
         confirmed = bool(appointments)
-    return {"found": True, "request_id": row["id"], "request_number": row["request_number"],
-            "status": row["status"], "appointment_confirmed": confirmed}
+    return {
+        "found": True,
+        "request_id": row["id"],
+        "request_number": row["request_number"],
+        "status": row["status"],
+        "appointment_confirmed": confirmed,
+        "safety_alert": row.get("is_safety_critical") is True,
+    }
 
 
 def _normalize_and_validate_vin(raw_vin: str) -> str:

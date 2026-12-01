@@ -54,7 +54,19 @@ const fmtOut = runNode(nodes.fmt, {}, store, { 'Normalizar Contrato Multicanal':
 const telemetry = runNode(nodes.prep, fmtOut, store, { 'Normalizar Contrato Multicanal': normOut, 'Evaluar Persistencia': evalOut });
 const errOut = runNode(nodes.err, { error: { httpCode: 503 } }, store, { 'Normalizar Contrato Multicanal': normOut });
 const errTelemetry = runNode(nodes.prep, errOut, store, { 'Normalizar Contrato Multicanal': normOut });
-process.stdout.write(JSON.stringify({ telemetry, errTelemetry, fmtBody: fmtOut.body }));
+const telegramNorm = {normalized: {
+  channel: 'telegram', session_id: 'tg_111000_222000', chat_id: '111000',
+  correlation_id: 'corr_tg_111000_222000_333000', idempotency_key: 'telegram:tg_111000_222000:333000',
+}};
+const replayRefs = { 'Normalizar Contrato Multicanal': telegramNorm };
+const saved = {
+  request_id: 'aaaaaaaa-1111-4111-8111-111111111064', request_number: 'REQ-SYN',
+  status: 'draft', appointment_confirmed: false,
+};
+const replayCritical = runNode(nodes.replay, { ...saved, safety_alert: true }, store, replayRefs);
+const replayNormal = runNode(nodes.replay, { ...saved, safety_alert: false }, store, replayRefs);
+const replayTelemetry = runNode(nodes.prep, replayCritical, store, replayRefs);
+process.stdout.write(JSON.stringify({ telemetry, errTelemetry, fmtBody: fmtOut.body, replayCritical, replayNormal, replayTelemetry }));
 """
 
 
@@ -71,6 +83,7 @@ class ConversationTelemetryN8nTests(unittest.TestCase):
             "fmt": code["Formatear Respuesta Canal"],
             "err": code["Formatear Error Orquestador"],
             "prep": code["Preparar Telemetria Turno"],
+            "replay": code["Formatear Replay Persistido"],
         }
         out = subprocess.run(["node", "-e", DRIVER, json.dumps(nodes)], capture_output=True, text=True, timeout=30)
         if out.returncode != 0:
@@ -103,9 +116,34 @@ class ConversationTelemetryN8nTests(unittest.TestCase):
                 self.assertNotIn(leaked, dumped)
             ConversationTurnTelemetry(**t)
 
+    def test_replay_conserva_alerta_y_orienta_a_atencion_humana(self) -> None:
+        critical = self.result["replayCritical"]["body"]
+        normal = self.result["replayNormal"]["body"]
+        self.assertTrue(critical["safety_alert"])
+        self.assertTrue(critical["requires_human_approval"])
+        self.assertIn("atención humana", critical["message_es"])
+        self.assertFalse(normal["safety_alert"])
+        self.assertFalse(normal["requires_human_approval"])
+        self.assertNotIn("atención humana", normal["message_es"])
+
+    def test_replay_registra_marca_sin_llm_ni_pii(self) -> None:
+        from api.routers.telemetry import ConversationTurnTelemetry
+
+        self.assertIs(self.result["replayCritical"]["telemetry_flags"]["replay_short_circuit"], True)
+        turn = self.result["replayTelemetry"]
+        self.assertEqual(turn["outcome"], "replay_short_circuit")
+        self.assertEqual(turn["channel"], "telegram")
+        self.assertTrue(turn["safety_alert"])
+        self.assertIsNone(turn["llm_error_code"])
+        self.assertIsNone(turn["llm_latency_ms"])
+        self.assertIsNone(turn["should_persist"])
+        for identifier in ("111000", "222000", "333000", "idempotency_key"):
+            self.assertNotIn(identifier, json.dumps(turn))
+        ConversationTurnTelemetry(**turn)
+
     def test_rama_paralela_no_altera_respuesta(self) -> None:
         conn = self.workflow["connections"]
-        for src in ("Formatear Respuesta Canal", "Formatear Error Orquestador"):
+        for src in ("Formatear Respuesta Canal", "Formatear Error Orquestador", "Formatear Replay Persistido"):
             targets = [c["node"] for c in conn[src]["main"][0]]
             self.assertEqual(targets[0], "If Origen Telegram Bot", "la respuesta al cliente debe seguir primero")
             self.assertIn("Preparar Telemetria Turno", targets)

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
 class ErrorResponse(BaseModel):
@@ -188,6 +188,10 @@ class DraftVehicleInput(BaseModel):
     vin_demo: str | None = Field(default=None, max_length=32)
     plate: str | None = Field(default=None, max_length=24)
     plate_demo: str | None = Field(default=None, max_length=24)
+
+
+class RequestReplayPayload(BaseModel):
+    idempotency_key: Annotated[str, StringConstraints(strip_whitespace=True, min_length=4, max_length=128)]
 
 
 class CreateDraftRequestPayload(BaseModel):
