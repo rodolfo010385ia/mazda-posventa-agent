@@ -375,7 +375,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const resp = $input.first().json || {};\nif (resp.error && !resp.message_es) {\n  throw new Error('Backup orchestrator error');\n}\nreturn [{ json: { http_status: 200, response: resp } }];"
+        "jsCode": "const resp = $input.first().json || {};\nif (resp.error && !resp.message_es) {\n  throw new Error('Backup orchestrator error');\n}\n// Marca auditable (telemetría 026): el agente principal falló y respondió el orquestador de respaldo.\nreturn [{ json: { http_status: 200, response: { ...resp, fallback_used: true, orchestrator_path: 'backup_orchestrator' } } }];"
       }
     },
     {

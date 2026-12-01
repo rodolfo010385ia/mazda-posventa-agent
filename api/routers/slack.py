@@ -16,6 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, stat
 from api.config import Settings, get_settings
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 from api.auth import get_gateway
+from api.observability import log_error_event
 from api.slack_notifications import close_approval_message
 
 router = APIRouter(prefix="/slack", tags=["Aprobación Slack"])
@@ -142,6 +143,14 @@ async def _process_decision(
     except SupabaseAPIError as exc:
         if exc.status_code >= 500:
             raise
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        # Slack recibe HTTP 200 con mensaje efímero; sin este registro el rechazo no quedaría en BD.
+        await log_error_event(
+            gateway, component="slack", stage=f"decision:{action}", severity="warning",
+            http_status=exc.status_code, error_code=str(detail.get("error_code") or "DECISION_REJECTED"),
+            message=str(detail.get("message") or "Decisión rechazada por la base de datos."),
+            request_id=request_id, correlation_id=payload.get("correlation_id"),
+        )
         return _decision_error_result(exc)
     if not isinstance(result, dict):
         raise SupabaseAPIError(502, "APPROVAL_BAD_RESPONSE", "La autorización devolvió una respuesta no válida.")
@@ -223,7 +232,7 @@ async def slack_interactions(
                 slack_user_id=slack_user_id, message_ts=message_ts, action="approve",
             )
             if result.get("ok"):
-                background_tasks.add_task(close_approval_message, settings, message_ts, request_id, "authorize", result)
+                background_tasks.add_task(close_approval_message, settings, message_ts, request_id, "authorize", result, gateway)
             return Response(content=json.dumps({"text": _decision_message(result), "response_type": "ephemeral"}), media_type="application/json")
         if action_id == "mazda_reject":
             trigger_id = str(payload.get("trigger_id") or "")
@@ -254,7 +263,7 @@ async def slack_interactions(
             action="reject", observations=observations,
         )
         if result.get("ok"):
-            background_tasks.add_task(close_approval_message, settings, str(metadata.get("message_ts") or ""), request_id, "reject", result)
+            background_tasks.add_task(close_approval_message, settings, str(metadata.get("message_ts") or ""), request_id, "reject", result, gateway)
         return Response(content=json.dumps({"response_action": "update", "view": _modal_result_view(_decision_message(result))}), media_type="application/json")
 
     raise SupabaseAPIError(status.HTTP_400_BAD_REQUEST, "SLACK_CALLBACK_UNSUPPORTED", "Tipo de interacción Slack no soportado.")

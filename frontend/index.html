@@ -17,6 +17,10 @@
       </div>
     </div>
     <div id="session-bar" class="topbar-session hidden">
+      <nav class="view-tabs" aria-label="Vistas del panel">
+        <a id="nav-dashboard" class="view-tab" href="#/tablero">Tablero HOTL</a>
+        <a id="nav-inbox" class="view-tab" href="#/bandeja">Bandeja</a>
+      </nav>
       <div class="session-meta">
         <span id="advisor-name" class="session-name"></span>
         <span id="advisor-role-dealer" class="session-badge"></span>
@@ -67,6 +71,64 @@
       </form>
     </section>
 
+    <!-- Vista del Tablero Operativo HOTL -->
+    <section id="dashboard-view" class="hotl-dashboard hidden" aria-labelledby="dash-title">
+      <div class="hotl-toolbar card">
+        <div>
+          <h2 id="dash-title">Tablero operativo HOTL</h2>
+          <p class="muted"><span id="dash-dealer-label"></span> · <span id="dash-timezone"></span></p>
+        </div>
+        <div class="hotl-toolbar-fields">
+          <div id="dash-dealer-wrap" class="field hidden">
+            <label for="dash-dealer">Agencia (dealer_code)</label>
+            <select id="dash-dealer"></select>
+          </div>
+          <div class="field">
+            <label for="dash-date">Día operativo</label>
+            <input id="dash-date" type="date" />
+          </div>
+        </div>
+      </div>
+
+      <div id="dash-toast" class="alert hidden" role="status" aria-live="polite"></div>
+      <div id="dash-warnings" class="alert alert-warning hidden" role="status"></div>
+
+      <p class="muted hotl-note">Indicadores calculados con los registros cargados. La consulta incluye hasta 100 solicitudes recientes.</p>
+      <div id="dash-kpis" class="hotl-kpis" aria-label="Indicadores del día"></div>
+
+      <div class="hotl-columns">
+        <section class="card" aria-labelledby="dash-queue-title">
+          <div class="pane-header">
+            <h2 id="dash-queue-title">Cola de validación HOTL</h2>
+          </div>
+          <p class="muted hotl-note">Orden: quemadas, casos críticos y después por tiempo restante al horario apartado. Escalar y rechazar exigen observaciones; validar y reagendar se hacen en el detalle.</p>
+          <div class="field">
+            <label for="dash-modality">Modalidad</label>
+            <select id="dash-modality">
+              <option value="">Todas</option>
+              <option value="preventive">Preventivo</option>
+              <option value="corrective">Correctivo</option>
+            </select>
+          </div>
+          <div id="dash-filters" class="hotl-filters" role="toolbar" aria-label="Filtros de la cola"></div>
+          <p id="dash-queue-empty" class="state-box hidden"></p>
+          <ul id="dash-queue" class="hotl-queue" aria-label="Solicitudes por validar"></ul>
+        </section>
+
+        <div class="hotl-side">
+          <section class="card" aria-labelledby="dash-burned-title">
+            <h2 id="dash-burned-title">Respuestas quemadas</h2>
+            <p class="muted hotl-note">Citas que el asesor no atendió antes del horario apartado: requieren contactar al cliente para buscar otra fecha.</p>
+            <div id="dash-burned"></div>
+          </section>
+          <section class="card" aria-labelledby="dash-avail-title">
+            <h2 id="dash-avail-title">Espacios disponibles por tipo de servicio</h2>
+            <div id="dash-availability"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <!-- Vista Principal del Panel -->
     <section id="panel-view" class="panel-layout hidden" aria-label="Bandeja y detalle de solicitudes">
       <!-- Columna izquierda: Filtros y Bandeja -->
@@ -108,6 +170,15 @@
           </div>
 
           <div class="field">
+            <label for="filter-modality">Modalidad</label>
+            <select id="filter-modality">
+              <option value="">Todas</option>
+              <option value="preventive">Preventivo</option>
+              <option value="corrective">Correctivo</option>
+            </select>
+          </div>
+
+          <div class="field">
             <label for="filter-date">Fecha</label>
             <input id="filter-date" type="date" />
           </div>
@@ -132,6 +203,7 @@
         </div>
 
         <div id="detail-content" class="hidden">
+          <a id="detail-back" class="back-link" href="#/tablero">← Volver al tablero</a>
           <div class="detail-header">
             <div>
               <span id="detail-folio" class="folio-code"></span>

@@ -18,6 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
+from api.observability import log_delivery, log_error_event, sanitize_text
 from api.config import get_settings
 from api.email_service import (
     build_advisor_resolution_email,
@@ -465,9 +466,20 @@ async def _notify_customer_appointment_confirmed_by_advisor(
             vehicle_plate=veh_plate,
             google_maps_url=maps_url,
         )
-        await run_in_threadpool(send_smtp_email_sync, settings, msg)
+        sent_status, sent_error = await run_in_threadpool(send_smtp_email_sync, settings, msg)
+        await log_delivery(
+            gateway, channel="email", kind="advisor_confirmed", status=sent_status,
+            request_id=appt_row.get("request_id"), dealer_id=sr.get("dealer_id"), recipient=email_to,
+            provider_ref=str(msg.get("Message-ID") or "") or None,
+            error_code="SMTP_FAILED" if sent_status == "failed" else None, error_message=sent_error,
+        )
     except Exception as exc:
         logger.warning("Fallo controlado enviando correo de cita confirmada por asesor: %s", type(exc).__name__)
+        await log_error_event(
+            gateway, component="email", stage="advisor_confirmed", error_code="EMAIL_PIPELINE_ERROR",
+            message=f"{type(exc).__name__} al preparar o enviar el correo de cita confirmada.",
+            request_id=appt_row.get("request_id"),
+        )
 
 
 @router.post(
@@ -498,6 +510,14 @@ async def trigger_booking_outbox_processing(
         msg = f"Cola procesada: {processed} cita(s) confirmada(s) correctamente."
     else:
         msg = f"Cola procesada: {processed} confirmada(s), {failed} con reintento o fallo."
+    # Lote global (trabajo de sistema idempotente): se deja constancia de quién lo disparó.
+    await log_error_event(
+        gateway, component="outbox_manual_trigger", stage="POST /api/v1/appointments/outbox/process",
+        severity="info", error_code="OUTBOX_MANUAL_TRIGGER", message=msg,
+        metadata={"actor_type": actor.actor_type, "actor_role": actor.role,
+                  "actor_user_id": str(actor.user_id) if actor.user_id else None,
+                  "claimed": claimed, "processed": processed, "failed": failed},
+    )
     return {
         "ok": True,
         "triggered_by": actor.role,
@@ -817,13 +837,19 @@ async def lookup_or_reschedule_appointment(
 
     delivery_status, delivery_err = await run_in_threadpool(send_smtp_email_sync, settings, msg)
     if delivery_status == "failed":
-        logger.warning("Fallo envío SMTP de reagendamiento (%s): %s", sr["request_number"], delivery_err)
+        logger.warning("Fallo envío SMTP de reagendamiento (%s): %s", sr["request_number"], sanitize_text(delivery_err, 160))
+    await log_delivery(
+        gateway, channel="email", kind="reschedule", status=delivery_status,
+        request_id=sr.get("id"), dealer_id=new_dealer.get("id") or cur_dealer_id, recipient=cust_email,
+        provider_ref=str(msg.get("Message-ID") or "") or None,
+        error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=delivery_err,
+    )
 
     if conf_id:
         await gateway.rest_patch(
             "customer_email_confirmations",
             params={"id": f"eq.{conf_id}"},
-            payload={"delivery_status": delivery_status, "delivery_error": delivery_err},
+            payload={"delivery_status": delivery_status, "delivery_error": sanitize_text(delivery_err, 180) if delivery_err else None},
         )
 
     tail_note = (

@@ -1,14 +1,15 @@
 # Memory.md — Relevo compartido
 
-## Checkpoint autorizado: 2026-11-30
-- Usuario solicitó detener el cierre E2E en un checkpoint, hacer commit/push y preparar relevo para dashboard del asesor.
-- Rama actual: `feature/e2e-infra-automation`; base anterior al checkpoint `1b715547da5bababa46aeab8ef48e83e327a8f0d`.
-- El commit que incorpora este relevo es el checkpoint; obtener SHA con `git rev-parse HEAD` al entregarlo. PR #8 abierto en borrador hacia main.
-- Relevo detallado y alcance: `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`; estado operativo más reciente al inicio de `docs/PROJECT_STATUS.md`.
-- Próximo agente: clonar en directorio independiente y crear `feature/dashboard-asesor` DESDE EL SHA DEL CHECKPOINT, por instrucción expresa del usuario; no partir de main ni editar la rama de infraestructura.
-- No se creó la rama dashboard ni se modificó main. TEST/PROD sin promoción; E2E integral aún abierto.
+## Integración del dashboard autorizada: 2026-11-30
+- Checkout separado `/private/tmp/mazda-dashboard-asesor`, rama `feature/dashboard-asesor`; primer padre del merge `e9e27047cf7a9e6fbd7ab1125bfb282e77eaa01a`, segundo `35df34abdb7a3f26cd16fbe588459bd7d79ecf72` (Claude). Obtener el HEAD exacto con `git rev-parse HEAD`. PR #9 con base `feature/e2e-infra-automation`; PR #8 mantiene el checkpoint hacia main.
+- Usuario autorizó incluir tablero, multiagencia y bitácoras. Relevo de Claude en `docs/handoff/RELEVO_2026-11-30_claude_dashboard-asesor.md`. Checkout original y su espacio preexistente en `requirements.txt` preservados.
+- Implementado: Panel HOTL, contacto en detalle, Modalidad combinable en bandeja y cola, migraciones 025/026 con reversas, API y workflows de telemetría. Adapter conserva consulta de replay antes de Gemini y agrega telemetría en paralelo a la respuesta normal/de error, sin credenciales.
+- Probado en este checkout: unittest 107/107, pytest focalizado 52/52, Node 25/25; pgTAP DEV 20/20 multiagencia y 22/22 bitácoras dentro de transacciones revertidas.
+- Chrome DEV `:4175` con Auth/Supabase real: indicadores, solo SYN-064/065, detalle del folio sintético confirmado en SYN-065 con teléfono/correo, partición de bandeja por modalidad y limpieza al cerrar sesión. Se comprobó worker activo y HTTP 200 en Supabase, n8n, API :8000/:8001 y web :4173/:4174.
+- Pendiente: publicación coordinada de API/worker y Adapter con telemetría en DEV compartido; comprobar replay y telemetría vivos después de publicar. Panel :4173/8000 aún tiene API anterior para decisiones multiagencia según relevo; no promover TEST/PROD ni integrar main. E2E integral sigue abierto.
+- Indicadores sobre filas RLS cargadas (hasta 100 solicitudes); reservas pendientes separadas de citas confirmadas. Umbrales de 24 h y 16:00 siguen siendo criterios provisionales. Queda la revisión de servicio no habilitado que Gemini ofreció en SYN-065.
 
-## Estado DEV comprobado
+## Estado DEV del checkpoint previo
 - Supabase local REST :54321, Studio :54323; API :8000; n8n DEV :5678; portal/proxy :4173; worker/outbox running.
 - Último `scripts/e2e_infra.py status`: cuatro HTTP 200 y worker activo.
 - Migraciones 001–024 ya estaban aplicadas localmente; este checkpoint no añade migraciones ni resetea datos.

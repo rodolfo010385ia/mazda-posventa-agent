@@ -83,3 +83,31 @@
 - **Alcance y candados de seguridad:**
   - Sin `--reset-data`, `deploy_env.sh` conserva intactos todos los datos existentes y solo aplica migraciones nuevas + seed idempotente de catálogo.
   - Con `--reset-data`, trunca exclusivamente tablas transaccionales y regenera 14 días de `availability_slots` (en zona `America/Mexico_City`) además de recrear el contenedor `n8n` para limpiar sesiones en RAM; en `prod` exige escribir interactivamente `RESET-PROD`.
+
+### 2026-11-30 — Tablero HOTL como vista del mismo Panel del Asesor
+- **Decisión:** el tablero vive dentro de `frontend/index.html` como segunda vista con rutas hash (`#/tablero`, `#/solicitud/<folio>`), no como página HTML separada.
+- **Motivo:** la sesión del asesor solo existe en memoria (mitigación B-03); una página aparte obligaría a iniciar sesión en cada salto entre tablero y detalle o a debilitar esa medida.
+- **Alternativas:** (1) página separada con sesión persistida: descartada por seguridad; (2) RPC de solo lectura que devuelva KPI y cola en un JSON: aplazada; el primer incremento calcula en el navegador con las lecturas RLS existentes, sin migraciones; conviene retomarla si crece el volumen (hoy la bandeja lee 100 solicitudes).
+- **Decisiones desde el tablero:** solo Escalar y Rechazar con observaciones obligatorias, reutilizando la misma ruta de envío, idempotencia y modal del Panel; Validar y Reagendar quedan en el detalle para no duplicar lógica.
+- **Limitaciones:** «quemada» se infiere del horario apartado (o preferido) vencido en `pending_parts_verification`/`pending_approval`; el estado en vivo se infiere, mientras que la tasa semanal usa eventos persistidos por la migración 026. Requiere confirmar umbral de 24 h y corte de 16:00 por agencia.
+
+### 2026-11-30 — Asesor vinculado a varias concesionarias (migración 025)
+- **Decisión:** tabla `advisor_dealer_assignments` + `current_advisor_dealer_ids()`; las políticas RLS y `process_advisor_decision` validan pertenencia al conjunto (principal ∪ asignaciones activas). `advisor_profiles.dealer_id` se conserva como agencia principal.
+- **Motivo:** el usuario confirmó que un asesor puede atender más de una agencia; el modelo previo (una columna) obligaba a duplicar usuarios.
+- **Alternativas:** (1) arreglo `dealer_ids uuid[]` en `advisor_profiles`: descartado, no permite desactivar una asignación ni auditar fechas y complica índices/FK; (2) dar visibilidad total al rol `admin`: descartado, amplía acceso sin control por agencia.
+- **Seguridad:** asignaciones solo escribibles por `service_role`/administración de BD; la función interna no es ejecutable por `authenticated`; perfil inactivo pierde todo el alcance; la API falla en modo cerrado si la tabla no existe.
+- **Impacto:** migración aditiva y reversible (`supabase/maintenance/rollback_025_advisor_multi_dealer.sql`). Aplicada solo en DEV local; requiere promoción explícita a TEST/PROD y reconstruir API/worker.
+
+### 2026-11-30 — Bitácoras persistentes sin PII (migración 026) y API paralela temporal
+- **Decisión:** cuatro bitácoras en Supabase: `error_logs` ampliada, `service_request_events` (por disparadores y `detect_burned_requests()`), `conversation_turn_logs` (telemetría n8n sin texto del cliente) y `delivery_logs` (correo/Slack). Escritura *best-effort* desde FastAPI y jobs; nunca bloquea al cliente.
+- **Motivo:** errores, rechazos, quemadas, fallbacks de Gemini y entregas solo existían en stdout o en el historial de n8n; S4 «Registro de errores» estaba Parcial y la tasa de quemadas solo era inferida.
+- **Alternativas:** (1) ampliar `notification_events`: descartado, tiene ciclo de vida propio usado por workflows n8n; (2) registrar eventos dentro de los RPC grandes: descartado, se usan disparadores para no reescribir funciones auditadas; (3) logging solo a stdout/Cloud Logging: insuficiente para evidencia y tablero.
+- **Privacidad:** sanitización de correos, teléfonos, VIN y tokens; destinatarios enmascarados; `session_hash` = HMAC-SHA256 con llave del servidor; 422 registra campos y tipos, no valores. Asesores solo leen `service_request_events` de sus agencias.
+- **API paralela `:8001`:** temporal para no reemplazar contenedores construidos desde otra carpeta; misma BD. Se elimina al integrar la rama y reconstruir `api-dev`/`worker-dev`.
+- **Limitaciones:** `llm_latency_ms` mide desde la recepción del mensaje hasta la evaluación de la respuesta del orquestador (incluye herramientas), no solo Gemini; las tasas son mediciones operativas del prototipo, no métricas calibradas.
+
+### 2026-11-30 — Contacto y modalidad en el Panel conciliado
+- **Decisión:** consultar teléfono y correo del cliente asociado con el mismo JWT y RLS que la solicitud. Se visualizan en el detalle como texto y se retiran del DOM al cerrar sesión. Modalidad usa `service_type` y se combina con los filtros de cada vista.
+- **Alternativa:** una consulta independiente por detalle agregaría una llamada y otro estado de carga. La proyección usa columnas existentes en `customers` y el enlace ya autorizado por la política de solicitudes.
+- **Indicadores:** los conteos se calculan sobre las filas cargadas, incluidas hasta 100 solicitudes recientes. El conteo preventivo cruza citas confirmadas con solicitudes preventivas sin alerta crítica. Se evita atribuir ausencia de intervención humana sin evidencia suficiente. Los umbrales de 24 h y 16:00 quedan provisionales.
+- **Compatibilidad:** el Adapter de la rama aplica telemetría sobre la versión del checkpoint que consulta replay antes de Gemini. La telemetría conserva tiempo de espera acotado y usa la credencial configurada en DEV al publicar.
