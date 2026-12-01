@@ -16,7 +16,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from dev_panel_server import create_handler_class  # noqa: E402
+from dev_panel_server import create_handler_class, summarize_csp_reports  # noqa: E402
 
 
 class MockUpstreamState:
@@ -366,6 +366,67 @@ class DevPanelServerTests(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+    def test_14_csp_declares_report_uri_and_no_inline_styles(self) -> None:
+        url = f"http://127.0.0.1:{self.proxy_port}/chat.html"
+        with urllib.request.urlopen(url, timeout=2.0) as resp:
+            csp = resp.headers.get("Content-Security-Policy", "")
+            html = resp.read().decode("utf-8")
+        self.assertIn("style-src 'self'", csp)
+        self.assertIn("report-uri /api/v1/csp-report", csp)
+        self.assertNotIn("style=", html, "chat.html no debe usar atributos style en línea (CSP style-src 'self')")
+
+    def test_15_csp_report_endpoint_accepts_and_never_forwards(self) -> None:
+        report = {
+            "csp-report": {
+                "document-uri": "http://127.0.0.1:4173/chat.html?vin=SECRETO",
+                "effective-directive": "style-src-attr",
+                "blocked-uri": "inline",
+                "line-number": 117,
+                "script-sample": "dato-sensible",
+            }
+        }
+        st, body = self._req(
+            "/api/v1/csp-report",
+            method="POST",
+            body=json.dumps(report).encode("utf-8"),
+            headers={"Content-Type": "application/csp-report"},
+        )
+        self.assertEqual(st, 204)
+        self.assertEqual(body, b"")
+        st, _ = self._req("/api/v1/csp-report", method="POST", body=b"{}", headers={"Content-Type": "text/plain"})
+        self.assertEqual(st, 415)
+        st, _ = self._req("/api/v1/csp-report", method="GET")
+        self.assertEqual(st, 405)
+        self.assertEqual(len(self.state.calls), 0)
+
+    def test_16_csp_report_summary_drops_query_and_samples(self) -> None:
+        legacy = json.dumps(
+            {
+                "csp-report": {
+                    "document-uri": "http://127.0.0.1:4173/chat.html?vin=SECRETO#x",
+                    "effective-directive": "style-src-attr",
+                    "blocked-uri": "inline",
+                    "line-number": 117,
+                    "column-number": 9,
+                    "script-sample": "dato-sensible",
+                }
+            }
+        ).encode("utf-8")
+        lines = summarize_csp_reports(legacy)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("directiva=style-src-attr", lines[0])
+        self.assertIn("documento=http://127.0.0.1:4173/chat.html ", lines[0])
+        self.assertNotIn("SECRETO", lines[0])
+        self.assertNotIn("dato-sensible", lines[0])
+        modern = json.dumps(
+            [{"type": "csp-violation", "body": {"documentURL": "http://127.0.0.1:4173/chat.html", "effectiveDirective": "img-src", "blockedURL": "https://tiles.example.com/1.png?k=1"}}]
+        ).encode("utf-8")
+        lines = summarize_csp_reports(modern)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("bloqueado=https://tiles.example.com/1.png ", lines[0])
+        self.assertEqual(summarize_csp_reports(b"no-json"), [])
 
 
 if __name__ == "__main__":

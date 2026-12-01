@@ -114,7 +114,7 @@
         <div class="grid-2">
           <div class="field">
             <label for="veh-vin">VIN (Número de serie) <span class="req-star" aria-hidden="true">*</span></label>
-            <input id="veh-vin" type="text" maxlength="17" autocomplete="off" style="text-transform: uppercase;" placeholder="17 alfanuméricos (ej. 3MZBPAML8MM200001)">
+            <input id="veh-vin" type="text" maxlength="17" autocomplete="off" class="input-uppercase" placeholder="17 alfanuméricos (ej. 3MZBPAML8MM200001)">
             <p id="vin-status-hint" class="field-hint-quiet">Obligatorio (17 caracteres alfanuméricos); verifica que tu auto no tenga otra cita activa.</p>
             <button type="button" id="btn-vin-reschedule" class="btn-vin-reschedule hidden">
               Consultar o reagendar esta cita con el asistente →
@@ -122,7 +122,7 @@
           </div>
           <div class="field">
             <label for="veh-plate">Placa <span class="label-optional">(opcional)</span></label>
-            <input id="veh-plate" type="text" maxlength="12" autocomplete="off" style="text-transform: uppercase;" placeholder="Opcional (ej. ABC-123-D)">
+            <input id="veh-plate" type="text" maxlength="12" autocomplete="off" class="input-uppercase" placeholder="Opcional (ej. ABC-123-D)">
           </div>
         </div>
 
@@ -337,11 +337,11 @@
   </main>
 
   <footer class="legal-footer">
-    <p style="margin: 0 0 6px; font-weight: 600; color: #334155;">
+    <p class="legal-footer-contact">
       Contacto Soporte Servicio Mazda: Teléfono 55 1234 5678 · WhatsApp 55 8765 4321 ·
-      <a href="mailto:soportePostventa@mazda.com.mx" style="color: #9e1b32;">soportePostventa@mazda.com.mx</a>
+      <a href="mailto:soportePostventa@mazda.com.mx" class="legal-footer-link">soportePostventa@mazda.com.mx</a>
     </p>
-    <p style="margin: 0;">
+    <p class="legal-footer-note">
       Prototipo académico de posventa Mazda · Datos referenciales y sintéticos · Los montos mostrados son estimaciones informativas en MXN y no sustituyen el presupuesto ni la revisión presencial en distribuidor autorizado.
     </p>
   </footer>

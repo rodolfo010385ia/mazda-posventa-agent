@@ -1,10 +1,9 @@
 # Memory.md — Relevo compartido
 
-## Servicio no habilitado y escalado sin folio: 2026-12-01
-- Rama `fix/servicio-habilitado-sin-escalamiento` (base `ca251b5`). API valida `dealer_services` antes del borrador → 409 `SERVICE_NOT_ENABLED` con alternativas; P0001 del borrador mapeado igual; disponibilidad con `service_code` devuelve `service_enabled`/`service_notice_es`/`service_alternatives`.
-- Orquestador: herramienta de horarios exige `service_code` y regla 12 del prompt. Adapter: sin folio ni alerta, nunca `escalated_to_human` (`service_not_enabled`/`draft_rejected` + `error_code`, o `clarification_required`/`ok`).
-- Probado: test_service_enablement 19 (14 fallan sin el cambio), unittest 149/149, pytest 52/52, Node 25/25. DEV vía API de la rama en :8002 (detenida): ALIN/SYN-065 → 409 con SYN-064/066/001, 0 filas.
-- Pendiente con autorización: reconstruir api-dev, importar Orquestador y Adapter en n8n DEV (con respaldo) y repetir por Telegram. Abierto: «situación crítica» con safety_alert=false (2026-11-30).
+## PR #13 y #12 integrados en main: 2026-12-01
+- PR #13 (merge bf958cc): API valida `dealer_services` antes del borrador → 409 `SERVICE_NOT_ENABLED` con alternativas; Orquestador exige `service_code`; Adapter ya no responde `escalated_to_human` sin folio ni alerta. test_service_enablement 19.
+- PR #12: 5 `style=` de `chat.html` → clases en `chat.css`; CSP local con `report-uri /api/v1/csp-report` (log `CSP_VIOLATION`); evidencias en `docs/evidencias/csp-chat/`. Pendiente: `dealer-map.js` aún crea `style=` en el ícono del mapa.
+- Pendiente DEV con autorización: reconstruir api-dev con el PR #13, importar Orquestador y Adapter en n8n DEV (respaldo) y probar por Telegram. Abierto: «situación crítica» con safety_alert=false.
 
 ## Consola de auditoría integrada en main: 2026-12-01
 - Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV, PR #12 (CSP chat.html) y #13 (servicio por agencia), promoción a TEST.
@@ -28,9 +27,6 @@
 - Comprobado en vivo: replay POST (#348/#349) sin orquestador ni escrituras, telemetría `replay_short_circuit` sin IDs de Telegram, fallback con API caída (#350→#351), GET 405, asesor 403.
 - Panel de esta rama en `:4174` contra `:8000`; `:8001` detenida; `:4173` sigue sirviendo el frontend anterior desde la carpeta original.
 - Pendiente: decisión multiagencia SYN-065 con sesión del usuario, Telegram real y replay crítico (no hay solicitudes críticas en DEV). No reconstruir desde la carpeta original sin coordinar.
-
-## Observación A del PR #9: 2026-12-01
-- Replay crítico cerrado conserva `safety_alert` sin pedir intervención; abierto informa escalamiento prioritario. Pruebas: unittest 119/119, pytest 52/52, Node 25/25. Falta publicar en DEV.
 
 ## Menores del PR #9: 2026-12-01
 - Rama `feature/dashboard-asesor`, checkout `/private/tmp/mazda-dashboard-asesor` sincronizado por avance rápido desde `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` como base de la corrección. Obtener el SHA nuevo con `git rev-parse HEAD`. El espacio preexistente de `requirements.txt` sigue en el checkout de infraestructura.
