@@ -3,17 +3,48 @@
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.
 - Correo personal fuera de pruebas y docs (sigue en el historial). notification_events_rpc #17 depende de los datos de DEV.
-- Siguiente: llevarlo a `feature/dashboard-asesor`, quitar borrador del PR #8 y merge a main con autorización. TEST/PROD sin tocar.
+- PR #8 fusionado en main (`2920502`, autorizado por el usuario); PR #9 ahora apunta a main (`CLEAN`). Pendiente: `git pull` en Documents, merge del PR #9 con autorización y promoción a TEST/PROD aparte.
 
-## Checkpoint autorizado: 2026-11-30
-- Usuario solicitó detener el cierre E2E en un checkpoint, hacer commit/push y preparar relevo para dashboard del asesor.
-- Rama actual: `feature/e2e-infra-automation`; base anterior al checkpoint `1b715547da5bababa46aeab8ef48e83e327a8f0d`.
-- El commit que incorpora este relevo es el checkpoint; obtener SHA con `git rev-parse HEAD` al entregarlo. PR #8 abierto en borrador hacia main.
-- Relevo detallado y alcance: `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`; estado operativo más reciente al inicio de `docs/PROJECT_STATUS.md`.
-- Próximo agente: clonar en directorio independiente y crear `feature/dashboard-asesor` DESDE EL SHA DEL CHECKPOINT, por instrucción expresa del usuario; no partir de main ni editar la rama de infraestructura.
-- No se creó la rama dashboard ni se modificó main. TEST/PROD sin promoción; E2E integral aún abierto.
+## Sesión Telegram 149cd2a: 2026-12-01
+- Adapter en DEV reinicia la sesión con /start, /nueva, «nueva consulta» o 12 h sin actividad; un nombre nuevo no hereda el apellido; reconoce «Soy Ana Prueba». Respaldo `/tmp/mazda-before-149cd2a-*.json`. unittest 130/130. Telegram real: REQ-DRF-C4A9F435 como Ana Prueba, VIN ...066, apartado de las 11:00 (pending_parts_verification).
+- SMTP real envía correos: en pruebas usar solo el buzón controlado del usuario, nunca dominios públicos inventados (ocurrió con un yahoo.com.mx sintético).
 
-## Estado DEV comprobado
+## Multiagencia viva y Adapter 2635ffc: 2026-12-01
+- Comprobado: el asesor de SYN-064 con asignación a SYN-065 decidió REQ-DRF-E7E36BA4 vía `:4174`→`:8000`; Slack sent → autorización humana → CONF-SYN065-64FF80F8.
+- Adapter `2635ffc` en n8n DEV (respaldo `/tmp/mazda-before-2635ffc-*.json`): VIN en sesión Telegram y bloqueo de registros falsos. Turno 2 vivo persistió con el VIN de la sesión y recibió 409 VIN_ACTIVE_BOOKING correcto.
+- Abierto: replay crítico vivo sin ejecutar (la identidad heredada se corrigió en 149cd2a).
+
+## DEV publicado con 9af7da7: 2026-12-01
+- api-dev y worker-dev se construyen desde un worktree de 9af7da7 (respaldo `infra-*-dev:pre-9af7da7`). El Adapter y el IA_agentTools vivos son iguales a 9af7da7. Exportes previos en n8n en `/tmp/mazda-before-9af7da7-*.json`.
+- Comprobado en vivo: replay POST (#348/#349) sin orquestador ni escrituras, telemetría `replay_short_circuit` sin IDs de Telegram, fallback con API caída (#350→#351), GET 405, asesor 403.
+- Panel de esta rama en `:4174` contra `:8000`; `:8001` detenida; `:4173` sigue sirviendo el frontend anterior desde la carpeta original.
+- Pendiente: decisión multiagencia SYN-065 con sesión del usuario, Telegram real y replay crítico (no hay solicitudes críticas en DEV). No reconstruir desde la carpeta original sin coordinar.
+
+## Observación A del PR #9: 2026-12-01
+- Replay crítico cerrado conserva `safety_alert` sin pedir intervención; abierto informa escalamiento prioritario. Pruebas: unittest 119/119, pytest 52/52, Node 25/25. Falta publicar en DEV.
+
+## Menores del PR #9: 2026-12-01
+- Rama `feature/dashboard-asesor`, checkout `/private/tmp/mazda-dashboard-asesor` sincronizado por avance rápido desde `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` como base de la corrección. Obtener el SHA nuevo con `git rev-parse HEAD`. El espacio preexistente de `requirements.txt` sigue en el checkout de infraestructura.
+- Replay por POST JSON solo para servicio interno; un asesor recibe 403 antes de consultar Supabase. Se conserva la alerta crítica y la orientación humana. Adapter mantiene timeout y ruta de error; registra `outcome=replay_short_circuit` en la telemetría existente, sin IDs de Telegram ni migración.
+- Se precisó el alcance multiagencia de la validación en ROADMAP, se unificó el relevo en `docs/relevos/2026-11-30-claude-dashboard-asesor.md` y la interfaz aclara que Modalidad filtra la cola.
+- Probado localmente: 117/117 unittest, 52/52 pytest focalizadas, 25/25 Node, JSON válido y workflows sin credenciales exportadas.
+- No se tocó DEV compartido, TEST, PROD ni main. Pendiente publicación coordinada de API y Adapter en DEV y prueba viva del POST, telemetría, fallback y decisión multiagencia.
+
+## Integración del dashboard autorizada: 2026-11-30
+- Checkout separado `/private/tmp/mazda-dashboard-asesor`, rama `feature/dashboard-asesor`; primer padre del merge `e9e27047cf7a9e6fbd7ab1125bfb282e77eaa01a`, segundo `35df34abdb7a3f26cd16fbe588459bd7d79ecf72` (Claude). Obtener el HEAD exacto con `git rev-parse HEAD`. PR #9 con base `feature/e2e-infra-automation`; PR #8 mantiene el checkpoint hacia main.
+- Usuario autorizó incluir tablero, multiagencia y bitácoras. Relevo de Claude en `docs/relevos/2026-11-30-claude-dashboard-asesor.md`. Checkout original y su espacio preexistente en `requirements.txt` preservados.
+- Implementado: Panel HOTL, contacto en detalle, Modalidad combinable en bandeja y cola, migraciones 025/026 con reversas, API y workflows de telemetría. Adapter conserva consulta de replay antes de Gemini y agrega telemetría en paralelo a la respuesta normal/de error, sin credenciales.
+- Probado en este checkout: unittest 107/107, pytest focalizado 52/52, Node 25/25; pgTAP DEV 20/20 multiagencia y 22/22 bitácoras dentro de transacciones revertidas.
+- Chrome DEV `:4175` con Auth/Supabase real: indicadores, solo SYN-064/065, detalle del folio sintético confirmado en SYN-065 con teléfono/correo, partición de bandeja por modalidad y limpieza al cerrar sesión. Se comprobó worker activo y HTTP 200 en Supabase, n8n, API :8000/:8001 y web :4173/:4174.
+- Pendiente: publicación coordinada de API/worker y Adapter con telemetría en DEV compartido; comprobar replay y telemetría vivos después de publicar. Panel :4173/8000 aún tiene API anterior para decisiones multiagencia según relevo; no promover TEST/PROD ni integrar main. E2E integral sigue abierto.
+- Indicadores sobre filas RLS cargadas (hasta 100 solicitudes); reservas pendientes separadas de citas confirmadas. Umbrales de 24 h y 16:00 siguen siendo criterios provisionales. Queda la revisión de servicio no habilitado que Gemini ofreció en SYN-065.
+
+## Correcciones de revisión PR #9: 2026-11-30
+- Adapter: `Consultar Replay Persistido` con `onError: continueErrorOutput`; error → `Llamar Orquestador Central`; IF usa `$json.found === true`. Solo JSON, falta importar a n8n DEV y probar con API detenida.
+- PROJECT_STATUS: restaurada la entrada «Tablero Operativo HOTL» (aplicación manual 025, suites, asignación DEV).
+- Probado: unittest 112/112 (incluye `test_adapter_replay_resilience.py`), pytest 52/52, Node 25/25. Menores de la revisión siguen abiertos (ver PR #9).
+
+## Estado DEV del checkpoint previo
 - Supabase local REST :54321, Studio :54323; API :8000; n8n DEV :5678; portal/proxy :4173; worker/outbox running.
 - Último `scripts/e2e_infra.py status`: cuatro HTTP 200 y worker activo.
 - Migraciones 001–024 ya estaban aplicadas localmente; este checkpoint no añade migraciones ni resetea datos.

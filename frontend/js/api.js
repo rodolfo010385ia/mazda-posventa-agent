@@ -51,19 +51,46 @@ async function supabaseRestGet(config, accessToken, pathAndQuery) {
   return res.json();
 }
 
+// Lecturas complementarias del tablero: si RLS o la red las rechazan, el Panel sigue
+// funcionando y el tablero lo indica; un 401 sí termina la sesión.
+async function optionalRestGet(config, accessToken, pathAndQuery) {
+  try {
+    return await supabaseRestGet(config, accessToken, pathAndQuery);
+  } catch (err) {
+    if (err instanceof ApiError) return null;
+    throw err;
+  }
+}
+
+export const DASHBOARD_EVENTS_LOOKBACK_DAYS = 8;
+
+export function buildDashboardEventsQuery(now = new Date()) {
+  const since = new Date(now.getTime() - DASHBOARD_EVENTS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  return `approval_events?select=id,request_id,actor_type,action,created_at&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=1000`;
+}
+
+// Eventos de ciclo de vida medidos en BD (migración 026): quemadas y cambios de estado.
+export function buildRequestEventsQuery(now = new Date()) {
+  const since = new Date(now.getTime() - DASHBOARD_EVENTS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  return `service_request_events?select=request_id,dealer_id,event_type,metadata_sanitized,occurred_at&event_type=in.(burned_detected,status_changed)&occurred_at=gte.${encodeURIComponent(since)}&order=occurred_at.desc&limit=2000`;
+}
+
 export async function fetchAdvisorWorkspaceData(config, accessToken) {
-  const [profiles, dealers, services, requests, slots, appointments, holds] = await Promise.all([
+  const [profiles, dealers, services, requests, slots, appointments, holds, dealerServices, events, requestEvents] = await Promise.all([
     supabaseRestGet(config, accessToken, 'advisor_profiles?select=user_id,dealer_id,role,display_name,is_active&limit=1'),
-    supabaseRestGet(config, accessToken, 'dealers?select=id,code,name,city,state,is_active'),
-    supabaseRestGet(config, accessToken, 'services?select=id,code,name,service_category&is_active=eq.true'),
+    supabaseRestGet(config, accessToken, 'dealers?select=id,code,name,city,state,timezone,is_active'),
+    supabaseRestGet(config, accessToken, 'services?select=id,code,name,service_category,default_duration_minutes&is_active=eq.true'),
     supabaseRestGet(
       config,
       accessToken,
-      'service_requests?select=id,request_number,customer_id,vehicle_id,dealer_id,service_id,service_type,status,channel,customer_description,symptom_data,ai_triage,is_safety_critical,preferred_slot_start,preferred_slot_end,created_at,updated_at,customers!service_requests_customer_id_fkey(id,first_name,last_name,preferred_contact_channel),vehicles(id,make,model,model_year,odometer_km,vin_demo,plate_demo)&order=created_at.desc&limit=100'
+      'service_requests?select=id,request_number,customer_id,vehicle_id,dealer_id,service_id,service_type,status,channel,customer_description,symptom_data,ai_triage,is_safety_critical,preferred_slot_start,preferred_slot_end,created_at,updated_at,customers!service_requests_customer_id_fkey(id,first_name,last_name,preferred_contact_channel,phone,email),vehicles(id,make,model,model_year,odometer_km,vin_demo,plate_demo)&order=created_at.desc&limit=100'
     ),
     supabaseRestGet(config, accessToken, 'availability_slots?select=id,dealer_id,service_type,starts_at,ends_at,capacity,reserved_count,held_count,is_active&is_active=eq.true&order=starts_at.asc'),
     supabaseRestGet(config, accessToken, 'appointments?select=id,request_id,slot_id,status,confirmation_code,confirmed_at'),
-    supabaseRestGet(config, accessToken, 'slot_holds?select=id,request_id,slot_id,status,hold_token,expires_at&status=eq.active')
+    supabaseRestGet(config, accessToken, 'slot_holds?select=id,request_id,slot_id,status,hold_token,expires_at&status=eq.active'),
+    optionalRestGet(config, accessToken, 'dealer_services?select=dealer_id,service_id,duration_minutes_override&is_active=eq.true'),
+    optionalRestGet(config, accessToken, buildDashboardEventsQuery()),
+    optionalRestGet(config, accessToken, buildRequestEventsQuery())
   ]);
 
   const advisorProfile = Array.isArray(profiles) && profiles.length > 0 ? profiles[0] : null;
@@ -81,7 +108,14 @@ export async function fetchAdvisorWorkspaceData(config, accessToken) {
     requests: Array.isArray(requests) ? requests : [],
     slots: Array.isArray(slots) ? slots : [],
     appointments: Array.isArray(appointments) ? appointments : [],
-    holds: Array.isArray(holds) ? holds : []
+    holds: Array.isArray(holds) ? holds : [],
+    dealerServices: Array.isArray(dealerServices) ? dealerServices : [],
+    events: Array.isArray(events) ? events : [],
+    requestEvents: Array.isArray(requestEvents) ? requestEvents : null,
+    dashboardWarnings: [
+      ...(dealerServices === null ? ['No se pudo leer la duración por agencia; se usa la duración base del servicio.'] : []),
+      ...(events === null ? ['No se pudieron leer los eventos recientes; «Rechazos post-4 PM» y «Resueltas hoy» pueden quedar en cero.'] : [])
+    ]
   };
 }
 

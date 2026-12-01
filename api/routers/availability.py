@@ -21,6 +21,7 @@ from api.email_service import (
     generate_confirmation_token,
     send_smtp_email_sync,
 )
+from api.observability import log_delivery, sanitize_text
 from api.routers.branches import resolve_branch
 from api.schemas import (
     AvailabilitySlotItem,
@@ -168,8 +169,14 @@ async def _dispatch_preventive_email_confirmation(
                 await gateway.rest_patch(
                     "customer_email_confirmations",
                     params={"id": f"eq.{conf_id}"},
-                    payload={"delivery_status": delivery_status, "delivery_error": delivery_error},
+                    payload={"delivery_status": delivery_status, "delivery_error": sanitize_text(delivery_error, 180) if delivery_error else None},
                 )
+            await log_delivery(
+                gateway, channel="email", kind="preventive_confirmation", status=delivery_status,
+                request_id=req_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
+                provider_ref=str(email_msg.get("Message-ID") or "") or None,
+                error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=delivery_error,
+            )
             return True, ttl_minutes, delivery_status
 
         corr_email_msg = build_corrective_received_email(
@@ -188,7 +195,13 @@ async def _dispatch_preventive_email_confirmation(
             vehicle_plate=veh_plate,
             google_maps_url=maps_url,
         )
-        delivery_status, _ = await asyncio.to_thread(send_smtp_email_sync, gateway.settings, corr_email_msg)
+        delivery_status, corr_error = await asyncio.to_thread(send_smtp_email_sync, gateway.settings, corr_email_msg)
+        await log_delivery(
+            gateway, channel="email", kind="corrective_received", status=delivery_status,
+            request_id=req_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
+            provider_ref=str(corr_email_msg.get("Message-ID") or "") or None,
+            error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=corr_error,
+        )
         return False, None, delivery_status
     except Exception as exc:
         logger.warning("No se pudo registrar/enviar correo de apartado: %s", type(exc).__name__)

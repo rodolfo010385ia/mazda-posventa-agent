@@ -72,7 +72,7 @@
 - [ ] Validar y normalizar entradas.
 - [ ] Incorporar Gemini para clasificación y orientación inicial.
 - [ ] Implementar límites, escalamiento y manejo de errores.
-- [ ] **TO DO transversal — Observabilidad, bitácora estructurada y trazabilidad E2E contra errores silenciosos:** propagación unificada de `X-Correlation-ID` (Web/Telegram/Asesor → n8n → FastAPI → Supabase → SMTP/Workers), logs JSON estructurados en Cloud Run, activación real de `public.error_logs` (incluyendo auditoría de fallbacks en n8n con `$execution.id`), eliminación de bloques `catch` mudos en frontend y CLI `scripts/trace_lookup.py` sin exposición de PII ni secretos (detalle de 5 pasos en `docs/PROJECT_STATUS.md`).
+- [ ] **TO DO transversal — Observabilidad, bitácora estructurada y trazabilidad E2E contra errores silenciosos** (avance 2026-11-30 en `feature/dashboard-asesor`, solo DEV: `X-Correlation-ID` en FastAPI, `error_logs` activa, eventos de ciclo de vida, telemetría y entregas persistidas — migración 026; pendiente n8n DEV, frontend `Ref:` y `trace_lookup`): propagación unificada de `X-Correlation-ID` (Web/Telegram/Asesor → n8n → FastAPI → Supabase → SMTP/Workers), logs JSON estructurados en Cloud Run, activación real de `public.error_logs` (incluyendo auditoría de fallbacks en n8n con `$execution.id`), eliminación de bloques `catch` mudos en frontend y CLI `scripts/trace_lookup.py` sin exposición de PII ni secretos (detalle de 5 pasos en `docs/PROJECT_STATUS.md`).
 
 **Estado:** infraestructura y conectividad básica comprobadas. Ver `docs/ESTADO_ACTUAL.md` para evidencia de la integración de solo lectura.
 
@@ -88,6 +88,7 @@
 ### Fase 6 — Pruebas, mejora y evidencias
 
 Checkpoint 2026-11-30: 103/103 unittest y 29/29 pytest focalizadas; expiración SQL reversible y negativos vivos documentados. E2E integral sigue abierto por pendientes explícitos del relevo. Nuevo objetivo autorizado: dashboard del asesor en `feature/dashboard-asesor` desde el SHA del checkpoint de `feature/e2e-infra-automation`, con contacto del cliente y filtro Modalidad; ver `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`.
+- [x] Comprobar en DEV el dashboard del asesor con contacto, filtro Modalidad y lectura multiagencia mediante el Panel temporal `:4175` y la API paralela `:8001`. Ese SHA no se verificó con la API compartida `:8000` ni se repitió la decisión multiagencia. La publicación en el stack compartido y el E2E integral siguen abiertos.
 - [ ] Conservar versión V1.
 - [ ] Ejecutar casos normal, ambiguo, fuera de alcance, prompt injection, error API y entrada malformada.
 - [ ] Aplicar mejoras controladas para V2.

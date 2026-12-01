@@ -2,6 +2,7 @@ export function filterRequests(requests, filters) {
   const list = Array.isArray(requests) ? requests : [];
   const folio = String(filters.folio || '').trim().toLowerCase();
   const status = String(filters.status || '').trim();
+  const modality = String(filters.modality || '').trim();
   const priority = String(filters.priority || '').trim();
   const date = String(filters.date || '').trim();
   const dealerId = String(filters.dealerId || '').trim();
@@ -11,6 +12,9 @@ export function filterRequests(requests, filters) {
       return false;
     }
     if (status && req.status !== status) {
+      return false;
+    }
+    if (modality && req.service_type !== modality) {
       return false;
     }
     if (priority === 'critical' && !req.is_safety_critical) {
@@ -40,6 +44,10 @@ export function createRequestsStore() {
     slots: [],
     appointments: [],
     holds: [],
+    dealerServices: [],
+    events: [],
+    requestEvents: null,
+    dashboardWarnings: [],
     selectedRequestId: null,
     selectedEvents: [],
     historyStatus: 'idle',
@@ -51,6 +59,7 @@ export function createRequestsStore() {
       folio: '',
       status: '',
       priority: '',
+      modality: '',
       date: '',
       dealerId: ''
     }
@@ -79,6 +88,10 @@ export function createRequestsStore() {
       state.slots = data.slots;
       state.appointments = data.appointments;
       state.holds = Array.isArray(data.holds) ? data.holds : [];
+      state.dealerServices = Array.isArray(data.dealerServices) ? data.dealerServices : [];
+      state.events = Array.isArray(data.events) ? data.events : [];
+      state.requestEvents = Array.isArray(data.requestEvents) ? data.requestEvents : null;
+      state.dashboardWarnings = Array.isArray(data.dashboardWarnings) ? data.dashboardWarnings : [];
       if (state.selectedRequestId && !state.requests.some((r) => r.id === state.selectedRequestId)) {
         state.selectedRequestId = null;
         resetHistory('idle');
@@ -92,10 +105,15 @@ export function createRequestsStore() {
       state.slots = [];
       state.appointments = [];
       state.holds = [];
+      state.dealerServices = [];
+      state.events = [];
+      state.requestEvents = null;
+      state.dashboardWarnings = [];
       state.selectedRequestId = null;
       state.filters.folio = '';
       state.filters.status = '';
       state.filters.priority = '';
+      state.filters.modality = '';
       state.filters.date = '';
       state.filters.dealerId = '';
       resetHistory('idle');
@@ -162,6 +180,11 @@ export function createRequestsStore() {
         hasMore: state.historyHasMore,
         nextOffset: state.historyNextOffset
       };
+    },
+    getRequestByFolio(folio) {
+      const key = String(folio || '').trim().toLowerCase();
+      if (!key) return null;
+      return state.requests.find((r) => String(r.request_number || '').toLowerCase() === key) || null;
     },
     getSelectedRequest() {
       return state.requests.find((r) => r.id === state.selectedRequestId) || null;

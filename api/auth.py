@@ -21,10 +21,43 @@ class ActorContext:
     user_id: UUID | None = None
     dealer_id: UUID | None = None
     role: str = "service"
+    # Agencias adicionales activas (migración 025). `dealer_id` sigue siendo la principal.
+    extra_dealer_ids: frozenset[UUID] = frozenset()
+
+    @property
+    def allowed_dealer_ids(self) -> frozenset[UUID]:
+        base = {self.dealer_id} if self.dealer_id else set()
+        return frozenset(base) | self.extra_dealer_ids
 
 
 def get_gateway(settings: Settings = Depends(get_settings)) -> SupabaseGateway:
     return SupabaseGateway(settings)
+
+
+async def load_advisor_dealer_assignments(gateway: SupabaseGateway, user_id: str) -> frozenset[UUID]:
+    """Agencias adicionales activas del asesor.
+
+    Falla en modo cerrado: si la tabla aún no existe en el ambiente (sin migración 025)
+    o la consulta falla, el asesor conserva solo su agencia principal.
+    """
+    try:
+        rows = await gateway.rest_get(
+            "advisor_dealer_assignments",
+            params={
+                "select": "dealer_id",
+                "user_id": f"eq.{user_id}",
+                "is_active": "eq.true",
+            },
+        )
+    except SupabaseAPIError:
+        return frozenset()
+    dealer_ids: set[UUID] = set()
+    for row in rows or []:
+        try:
+            dealer_ids.add(UUID(str(row.get("dealer_id"))))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return frozenset(dealer_ids)
 
 
 async def require_authenticated_actor(
@@ -88,11 +121,13 @@ async def require_authenticated_actor(
                 "El perfil no tiene permisos operativos sobre una sucursal.",
             )
 
+        extra_dealer_ids = await load_advisor_dealer_assignments(gateway, str(profile["user_id"]))
         return ActorContext(
             actor_type="advisor",
             user_id=UUID(str(profile["user_id"])),
             dealer_id=UUID(str(profile["dealer_id"])),
             role=str(profile["role"]),
+            extra_dealer_ids=extra_dealer_ids,
         )
 
     raise SupabaseAPIError(
@@ -104,7 +139,7 @@ async def require_authenticated_actor(
 
 def enforce_dealer_isolation(actor: ActorContext, target_dealer_id: UUID) -> None:
     """Impide que un asesor acceda o modifique recursos de otra sucursal."""
-    if actor.actor_type == "advisor" and actor.dealer_id != target_dealer_id:
+    if actor.actor_type == "advisor" and target_dealer_id not in actor.allowed_dealer_ids:
         raise SupabaseAPIError(
             status.HTTP_403_FORBIDDEN,
             "DEALER_ISOLATION_VIOLATION",

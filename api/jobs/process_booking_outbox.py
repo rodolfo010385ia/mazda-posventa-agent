@@ -11,6 +11,7 @@ from uuid import UUID
 import httpx
 
 from api.config import Settings, get_settings
+from api.observability import log_error_event, run_burned_detection
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 logger = logging.getLogger("api.jobs.booking_outbox")
@@ -118,6 +119,14 @@ async def process_booking_outbox_batch(
             counts["processed"] += 1
         except Exception as exc:  # el mensaje crudo no se registra ni persiste
             counts["retry_or_failed"] += 1
+            await log_error_event(
+                gateway, component="outbox_worker", stage="booking_continuation",
+                error_code=_result_error_code(exc), message="Fallo controlado durante la continuación de reserva.",
+                severity="warning", retryable=True,
+                request_id=row.get("request_id") if isinstance(row, dict) else None,
+                dealer_id=row.get("dealer_id") if isinstance(row, dict) else None,
+                correlation_id=str(row.get("correlation_id") or "") or None if isinstance(row, dict) else None,
+            )
             if not outbox_id or not claim_token:
                 counts["claim_errors"] += 1
                 logger.error("Se omitió una fila reclamada malformada; revisar datos de outbox.")
@@ -137,18 +146,42 @@ async def process_booking_outbox_batch(
             except Exception:
                 counts["claim_errors"] += 1
                 logger.error("No se pudo registrar el resultado del worker; el lease permitirá recuperación.")
+                await log_error_event(
+                    gateway, component="outbox_worker", stage="record_result", error_code="OUTBOX_RESULT_NOT_RECORDED",
+                    message="No se pudo registrar el resultado del worker; el lease permitirá recuperación.",
+                    severity="error", retryable=True, request_id=row.get("request_id") if isinstance(row, dict) else None,
+                )
     return counts
 
 
+BURNED_DETECTION_EVERY_SECONDS = 60
+
+
 async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: int = 10) -> None:
-    """Proceso de polling opcional; puede operarse como servicio interno independiente."""
+    """Proceso de polling opcional; puede operarse como servicio interno independiente.
+
+    Además, cada minuto registra citas quemadas (migración 026) para que el tablero use datos medidos.
+    """
+    last_burned_check = 0.0
+    loop = asyncio.get_running_loop()
     while True:
+        gateway = None
         try:
-            counts = await process_booking_outbox_batch(limit=batch_size)
+            gateway = SupabaseGateway(get_settings())
+            counts = await process_booking_outbox_batch(gateway=gateway, limit=batch_size)
             if counts["claimed"]:
                 logger.info("Lote outbox completado: claimed=%d processed=%d retry_or_failed=%d", counts["claimed"], counts["processed"], counts["retry_or_failed"])
-        except Exception:
+        except Exception as exc:
             logger.exception("No se pudo reclamar el lote outbox; se reintentará en el siguiente ciclo.")
+            await log_error_event(
+                gateway, component="outbox_worker", stage="claim_batch", error_code=type(exc).__name__,
+                message="No se pudo reclamar el lote outbox; se reintentará en el siguiente ciclo.", retryable=True,
+            )
+        if gateway is not None and loop.time() - last_burned_check >= BURNED_DETECTION_EVERY_SECONDS:
+            last_burned_check = loop.time()
+            burned = await run_burned_detection(gateway)
+            if burned:
+                logger.info("Citas quemadas registradas: %d", burned)
         await asyncio.sleep(max(1, interval_seconds))
 
 

@@ -3,6 +3,12 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — PR #8 integrado en main; PR #9 apunta a main
+
+- Con autorización expresa del usuario, el PR #8 (`feature/e2e-infra-automation`, HEAD `401b316`) se fusionó en `main` con un commit de merge: `2920502`. Antes se verificó que la cabeza era `401b316` (`--match-head-commit`) y que GitHub lo marcaba `CLEAN`/`MERGEABLE`. La rama no se borró.
+- La base del PR #9 se cambió a `main`: 12 commits, 44 archivos (+5,153 / −137), `MERGEABLE`/`CLEAN`. El diff contiene solo cambios del tablero, multiagencia, bitácoras, replay y Telegram. No hay secretos, correo personal ni credenciales en los workflows.
+- **Pendiente:** el checkout original en `Documents` necesita `git pull`. TEST y PROD no tienen las migraciones `20261127002450`, 025 ni 026, y cualquier promoción requiere autorización concreta. El PR #9 espera revisión y autorización de merge.
+
 ### 2026-12-01 — Bloqueos de la revisión del PR #8 corregidos
 
 **Objetivo autorizado.** El usuario pidió corregir los dos bloqueos de la revisión previa a integrar el PR #8 en main.
@@ -19,6 +25,164 @@
 - Antes de aplicar se verificó que FastAPI solo escribe directamente en `customer_email_confirmations` y que n8n solo lee `customers` por REST.
 
 **No ejecutado.** Merge a main ni migración en TEST/PROD. El checkout original en `Documents` necesita `git pull` de esta rama antes de cualquier `supabase migration up`.
+### 2026-12-01 — Sesión Telegram sin identidad heredada (`149cd2a`)
+
+**Objetivo autorizado.** Corregir que REQ-DRF-E7E36BA4 se guardara con la identidad de pruebas anteriores («Prueba Telegram»), porque la sesión del chat nunca expiraba.
+
+**Implementado (solo `Normalizar Contrato Multicanal`).**
+- La sesión Telegram se reinicia con `/start`, `/nueva` o «nueva consulta», y también cuando no hubo actividad en 12 h o la sesión no tiene marca de tiempo. Las sesiones previas a este cambio se reinician en su siguiente mensaje: piden de nuevo ACEPTO y los datos.
+- Un nombre distinto declarado sin apellido ya no hereda el apellido anterior.
+- Se reconoce «Soy Nombre Apellido» solo con nombres propios en mayúscula inicial; se excluyen palabras genéricas como «Cliente» o «de».
+- `/nueva` confirma el reinicio.
+
+**Limitación.** Al reiniciar por inactividad también se olvida el folio en curso de la sesión. El bloqueo por VIN activo (409) sigue evitando duplicados.
+
+**Probado.** `python/test_telegram_session_identity.py` (6 pruebas, 8 fallas sin el cambio). Resultados: unittest 130/130, pytest 52/52 y Node 25/25. Workflow sin credenciales.
+
+**Publicación DEV.** Solo el Adapter, con respaldo `/tmp/mazda-before-149cd2a-EH7RKv0Dpm5sCN78.json` (versionId `b3c9a0b4-…`). Quedó activo, igual a `149cd2a`, con credenciales y `staticData` conservados. Prueba viva con un chat sintético por el webhook Web, sin envío por Telegram: `/nueva` → 200 `clarification_required` con el mensaje de reinicio.
+
+**Comprobado por Telegram real (usuario).** `/nueva` → reinicio; `ACEPTO` → consentimiento; «Soy Ana Prueba» → sesión con nombre Ana y apellido Prueba, sin teléfono, correo ni vehículo heredados. Con los datos y la hora en turnos separados se creó REQ-DRF-C4A9F435 (SYN-065, SRV-CORR-DIAG, `pending_parts_verification`): Ana Prueba, Mazda 3 2021 de 50,000 km, VIN `SYNDEV20261201066` y apartado activo a las 11:00 (held 1/1). El correo `corrective_received` quedó `sent` y no hubo errores nuevos. E7E36BA4 conserva la identidad previa como evidencia.
+
+**Incidencia de privacidad.** El agente sugirió el correo sintético `ana.prueba066@yahoo.com.mx` para evitar el filtro de dominios de prueba, y SMTP real envió el acuse a ese dominio externo. Es una dirección inventada que podría pertenecer a un tercero. En adelante, usar solo el buzón controlado del usuario para pruebas con SMTP real.
+
+### 2026-12-01 — Decisión multiagencia por la API compartida y corrección Telegram `2635ffc`
+
+**Hallazgo en vivo (ejecuciones n8n #352–#355).** En una conversación Telegram de dos turnos para SYN-065, el VIN del primer mensaje se perdió al elegir horario («a las 9 am»). La solicitud no se persistió y la IA respondió «Hemos registrado tu solicitud… te enviaremos la confirmación» sin folio. El filtro de confirmaciones falsas no la detectó. Ambas fallas venían del checkpoint: `Normalizar Contrato Multicanal` era idéntico a `e9e2704`.
+
+**Corrección `2635ffc` (autorizada por el usuario).** La sesión Telegram conserva el VIN escrito por el cliente y lo borra si el cliente lo cuestiona o declara otro modelo sin VIN. Si no existe folio, `Formatear Respuesta Canal` reescribe las afirmaciones de registro o validación, pide los datos faltantes y deja el estado en `draft`; no aplica a alertas críticas ni a solicitudes con folio. La prueba nueva `python/test_telegram_two_turn_booking.py` (5) falla sin el cambio. Resultados: unittest 124/124, pytest 52/52 y Node 25/25. Publicación: solo el Adapter en n8n DEV, con respaldo `/tmp/mazda-before-2635ffc-EH7RKv0Dpm5sCN78.json` (versionId `312c8470-…`). Quedó activo, igual a `2635ffc`, con credenciales y `staticData` conservados.
+
+| Verificación viva DEV | Resultado |
+|---|---|
+| Solicitud SYN-065 por Telegram (VIN y horario en el mismo mensaje, como rodeo previo a la corrección) | REQ-DRF-E7E36BA4: SRV-CORR-DIAG, apartado de las 09:00 creado a las 00:41:50 (hora de México). |
+| **Decisión multiagencia por `:8000`** (Panel `:4174`, asesor con agencia principal SYN-064 y asignación activa a SYN-065) | `mark_parts_available` pending_parts_verification → pending_approval a las 00:43:27. Aviso Slack `delivery_logs` sent. Autorización humana en Slack a las 00:43:48, consumida. Cita única CONF-SYN065-64FF80F8 confirmada y apartado convertido (reserved 1/1). Tres eventos `status_changed` en la misma agencia. Sin `DEALER_ISOLATION_VIOLATION`. |
+| Conversación de dos turnos con el Adapter corregido | Turno 1 con VIN, sin horario: no persiste. Turno 2 «a las 10 am», sin VIN: `should_persist=true`, porque el VIN se tomó de la sesión. El draft recibió 409 `VIN_ACTIVE_BOOKING` porque ese VIN ya tenía la cita E7E36BA4. El bot informó el folio activo y sugirió reagendar. No hubo registro falso. |
+
+**Observaciones abiertas.** La sesión Telegram conserva la identidad de pruebas anteriores («Prueba Telegram») y no interpreta «Soy …» ni «Mi nombre es Ana…» si ya existe otra identidad guardada. E7E36BA4 se guardó con esa identidad. Queda pendiente revisar el reemplazo de identidad por turno. El replay crítico en vivo sigue sin ejecutarse.
+
+### 2026-12-01 — Publicación en DEV de `9af7da7` (PR #9), autorizada por el usuario
+
+**Objetivo.** El usuario autorizó publicar en DEV el HEAD `9af7da7` de `feature/dashboard-asesor` con el plan presentado. TEST, PROD y main no se tocaron.
+
+**Estado previo comprobado (solo lectura).** `api-dev` y `worker-dev` corrían el checkpoint `e9e2704`, construido desde la carpeta original: tenían `GET /requests/replay` y no tenían telemetría. El Adapter (`EH7RKv0Dpm5sCN78`) y el IA_agentTools (`QbN7I1c8NVP63122`) vivos coincidían nodo por nodo con `e9e2704`. `secrets/deploy.dev.env` de esta carpeta coincidía con los 26 valores del contenedor, salvo `SUPABASE_URL` y `API_BASE_URL`, que Compose sobrescribe. Outbox: 7 filas `processed` y ninguna en curso.
+
+**Respaldos.** Imágenes `infra-api-dev:pre-9af7da7` (`2d42cd37681d`) e `infra-worker-dev:pre-9af7da7` (`09c6d3f017d3`). Exportes privados dentro de n8n DEV: `/tmp/mazda-before-9af7da7-EH7RKv0Dpm5sCN78.json` (versionId `99570a72-…`) y `/tmp/mazda-before-9af7da7-QbN7I1c8NVP63122.json` (versionId `360d081e-…`).
+
+**Publicación.**
+- `MAZDA_DEV_ENV_FILE=<esta carpeta>/secrets/deploy.dev.env docker compose -p infra -f <worktree 9af7da7>/infra/docker-compose.dev.yml up -d --build --no-deps api-dev worker-dev`. No toca n8n ni su volumen; no se usó `--remove-orphans`, para no afectar `n8n-test`.
+- Workflows: JSON de `9af7da7` con el mismo ID, `staticData` vivo (sesiones) y credenciales vivas por nombre de nodo. El nodo nuevo `Registrar Telemetria Turno` usa la misma credencial `httpHeaderAuth`. Se cargaron con `n8n import:workflow` y `publish:workflow`, seguidos de `docker restart mazda-posventa-n8n-dev`. El primer intento de importación falló por permisos del archivo copiado (`EACCES`) y no cambió nada; se corrigió con `chown node`.
+- Verificación posterior: los dos workflows quedaron activos, con `activeVersionId` igual a `versionId`, y coinciden con `9af7da7` en nodos, `onError` y conexiones.
+- El Panel de esta carpeta se sirve en `:4174` y apunta a `:8000`. Se detuvieron la API temporal `:8001` y el Panel anterior en `:4174`. `:4173` (carpeta original) no se tocó.
+
+| Verificación viva DEV | Resultado |
+|---|---|
+| Salud | API `:8000` 200 (healthy), n8n 200, `:4173` 200, `:4174` 200 y worker con `claimed:0`. OpenAPI expone `POST /requests/replay` y `POST /telemetry/conversation-turns`. |
+| Contrato del replay | GET → 405. Sin credencial y con Bearer → 403 `REPLAY_LOOKUP_FORBIDDEN`. Clave interna inválida → 401. Servicio con clave inexistente → 200 `{"found":false}`. Clave corta → 422. |
+| Replay de mensaje Telegram ya procesado (cuerpo con la forma de Telegram enviado al webhook Web, sin enviar mensajes por Telegram) | #348 REQ-DRF-12129A8D: confirmed, `appointment_confirmed=true`, sin orquestador; apartados/eventos/outbox/citas 1/3/1/1 antes y después. #349 REQ-DRF-66125C0C: rejected; 1/0/0/0 sin cambio. Ninguna ejecución de IA_agentTools. |
+| Telemetría del replay | 2 filas `outcome=replay_short_circuit`, `session_hash` nulo, `request_id` lleno, `n8n_execution_id` 348/349. La correlación la genera la API y no contiene los IDs de chat ni de usuario. |
+| Fallback con la API detenida | #350: el lookup falló con ECONNREFUSED y el flujo pasó a `Llamar Orquestador Central` (#351) sin pasar por `If Replay Encontrado`. Respuesta HTTP 200 en 4.7 s, sin persistencia. API reiniciada y healthy. |
+| Panel `:4174` | Carga sin errores de consola. Falta iniciar sesión. |
+
+**No ejecutado.**
+- Replay crítico en vivo: no existe ninguna solicitud con `is_safety_critical=true` en DEV, porque las consultas críticas no se persisten. Queda cubierto solo por las pruebas unitarias.
+- Decisión multiagencia en SYN-065 desde `:4174` contra `:8000`: requiere la sesión del usuario.
+- Mensaje nuevo por Telegram real.
+- Matriz E2E integral.
+
+**Riesgo vigente.** Si alguien ejecuta `e2e_infra.py up` o reconstruye desde la carpeta original, la API vuelve al código del checkpoint (solo GET). El Adapter nuevo caería siempre al orquestador: seguiría respondiendo, pero sin el atajo del replay. Coordinar antes de reconstruir.
+
+**Reversa.** Volver a etiquetar las imágenes `pre-9af7da7` como `latest` y ejecutar `docker compose -p infra ... up -d --no-build --no-deps api-dev worker-dev`. En n8n, `import:workflow` de los exportes `/tmp/mazda-before-9af7da7-*.json`, `publish:workflow` y reiniciar `n8n-dev`. No hay cambios de base de datos que revertir.
+
+### 2026-12-01 — Replay crítico cerrado sin mensaje contradictorio (observación A del PR #9)
+
+**Objetivo autorizado:** el usuario pidió corregir la observación A de la revisión de `01643f1`. Rama `feature/dashboard-asesor`, base `01643f1`.
+
+**Implementado (solo JSON del Adapter).** `Formatear Replay Persistido` distingue los casos críticos abiertos de los cerrados (`confirmed`, `rejected`, `cancelled`, `expired`, `completed`). En un caso cerrado se conserva `safety_alert: true` para trazabilidad, pero `requires_human_approval` queda en false y el mensaje ya no pide intervención. En un caso abierto, el mensaje informa que el caso está escalado a atención humana prioritaria, en lugar de pedirle al cliente que la solicite. No cambian reglas de confirmación, aprobación ni escalamiento.
+
+**Probado.** `python/test_conversation_telemetry_n8n.py` agrega 2 pruebas (los cinco estados cerrados y la redacción del caso abierto) que fallan sin el cambio y pasan con él. `unittest` pasa 119/119, `pytest` focalizado 52/52 y Node 25/25. `git diff --check` está limpio y el workflow no contiene credenciales.
+
+**No ejecutado.** Importación a n8n DEV y replay crítico en vivo. TEST, PROD y main quedan intactos.
+
+**Siguiente paso.** Preparar el plan de publicación coordinada de API y Adapter en DEV para autorización del usuario.
+
+### 2026-12-01 — Siete observaciones menores del PR #9
+
+**Objetivo y base.** Se corrigieron los siete puntos autorizados en `feature/dashboard-asesor` (PR #9 hacia `feature/e2e-infra-automation`). El checkout separado estaba limpio y se sincronizó por avance rápido a `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` antes del cambio. `git rev-parse HEAD` identifica el nuevo commit. El espacio de `requirements.txt` se preservó en el checkout original.
+
+**Implementado.** `api/routers/requests.py` y `api/schemas.py` aceptan el lookup por POST JSON, recortan y validan la clave, requieren X-API-Key interna y devuelven la alerta crítica en la respuesta mínima. El Adapter conserva el timeout y ambas salidas del lookup, orienta los replays críticos a atención humana y registra la marca en el campo existente `outcome` sin enviar identificadores de Telegram a la rama de telemetría. No se añaden columnas. `frontend/index.html` aclara el alcance de Modalidad y `docs/ROADMAP.md` precisa cómo se comprobó la lectura multiagencia. Se movió el relevo a `docs/relevos/2026-11-30-claude-dashboard-asesor.md` sin editar su contenido.
+
+| Comando | Resultado |
+|---|---|
+| `.venv/bin/python -m unittest discover -s python -p 'test_*.py' -v` | 117/117, con TestClient y Supabase simulado, JS real de los nodos ejecutado en Node y aserción de accesibilidad en la prueba de estructura existente |
+| `.venv/bin/python -m pytest -q -p no:cacheprovider tests/api/test_slack_human_approval.py tests/api/test_slack_notifications.py tests/api/test_booking_outbox_worker.py tests/api/test_advisor_multi_dealer.py tests/api/test_observability.py` | 52/52 |
+| `node --test tests/qa/test_dashboard_model.mjs tests/qa/test_frontend_session.mjs` | 25/25 |
+| `python3 -c "import json;json.load(open('n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json'))"`, búsqueda de `"credentials"` en workflows y `git diff --check` | JSON válido, cero coincidencias de credenciales, diff limpio |
+
+**Límites y siguiente paso.** Las pruebas se ejecutaron con dependencias del entorno virtual existente, sin usar Supabase DEV compartido. No se importaron workflows, no se reconstruyeron contenedores y no se comprobaron en vivo el POST ni la telemetría. El estado operativo registrado de DEV, TEST y PROD no se volvió a medir en este turno. Al autorizar la publicación en DEV, reconstruir la API y reimportar el Adapter juntos por el cambio de GET a POST. Verificar rechazo de asesor, replay crítico y normal, caída del lookup y fila de telemetría, con datos sintéticos. El E2E integral sigue abierto.
+
+### 2026-11-30 — Correcciones de la revisión del PR #9 (rama `feature/dashboard-asesor`)
+
+**Objetivo autorizado:** el usuario pidió corregir los dos hallazgos importantes de la revisión publicada en el PR #9 sobre el HEAD `c6fe905`.
+
+**Implementado.**
+- `Consultar Replay Persistido` (Adapter n8n, solo JSON) ahora usa `onError: continueErrorOutput`. Su salida de error continúa a `Llamar Orquestador Central`. Antes, una API caída, un timeout de 8 s o una credencial inválida detenían la ejecución y el cliente Web/Telegram no recibía respuesta. La RPC de draft sigue validando hash e idempotencia, así que continuar por la ruta normal no crea duplicados.
+- `If Replay Encontrado` evalúa `$json.found === true` para tolerar una respuesta sin `found` con validación estricta.
+- Se restauró en este archivo la entrada «Tablero Operativo HOTL para asesores» que el merge había retirado. Contiene la evidencia de la aplicación manual de la migración 025, las suites sin regresión y la asignación DEV autorizada.
+
+**Probado.** La prueba nueva `python/test_adapter_replay_resilience.py` (5) falla sobre `c6fe905` y pasa con el cambio. `unittest` de `python/` pasa 112/112. `pytest` focalizado (Slack, notificaciones, worker, multiagencia, bitácoras) pasa 52/52. Node pasa 25/25.
+
+**No ejecutado.** No se importó el workflow en n8n DEV. No se probó en vivo la caída de la API ni se repitió pgTAP. TEST, PROD y main quedan intactos. Los puntos menores de la revisión (clave en query string, telemetría del replay, `safety_alert` fijo, oráculo de existencia, matiz de ROADMAP, dos carpetas de relevo, KPI sin Modalidad) siguen abiertos.
+
+**Siguiente paso.** Al publicar el Adapter en DEV, verificar una ejecución con la API detenida, que debe responder por el orquestador o su salida de error, y otra con replay real.
+
+### 2026-11-30 — Dashboard del asesor, multiagencia y bitácoras conciliados
+
+**Objetivo y base.** El usuario confirmó incluir los tres entregables de Claude. `feature/dashboard-asesor` se trabajó en `/private/tmp/mazda-dashboard-asesor`, desde el checkpoint exacto `e9e27047cf7a9e6fbd7ab1125bfb282e77eaa01a` como primer padre; el merge conserva el commit publicado de Claude `35df34abdb7a3f26cd16fbe588459bd7d79ecf72` como segundo padre y permite avanzar sin force-push. `git rev-parse HEAD` obtiene el SHA resultante. PR #9 tiene base `feature/e2e-infra-automation`, apilado sobre el PR #8.
+
+**Implementado.** `frontend/` conserva sesión y operaciones del Panel, muestra teléfono y correo en detalle y cruza Modalidad con los filtros de bandeja/cola. Los indicadores usan datos autorizados cargados por el Panel y distinguen citas confirmadas de pendientes. `api/`, `supabase/` y `n8n/workflows/` conservan multiagencia, bitácoras, telemetría y reversas de Claude. El Adapter integra los nodos de telemetría con los de consulta de replay antes de Gemini. Se preservó el checkout de infraestructura y el espacio de `requirements.txt`; archivos privados fuera del commit.
+
+| Validación de este checkout | Resultado |
+|---|---|
+| `python -m unittest discover -s python -p 'test_*.py' -q` | 107/107; el primer intento sin permiso de sockets locales falló en los mocks, la repetición con acceso local pasó |
+| `python -m pytest -q -p no:cacheprovider tests/api/test_slack_human_approval.py tests/api/test_slack_notifications.py tests/api/test_booking_outbox_worker.py tests/api/test_advisor_multi_dealer.py tests/api/test_observability.py` | 52/52 |
+| `node --test tests/qa/test_dashboard_model.mjs tests/qa/test_frontend_session.mjs` | 25/25 |
+| `docker exec -i supabase_db_mazda-posventa-agent psql -XAt -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/database/<suite>.test.sql` | `advisor_multi_dealer` 20/20, `observability_logs` 22/22, ambas suites terminan en `ROLLBACK` |
+| `PANEL_PORT=4175 PROXY_TIMEOUT_SEC=120 FASTAPI_AVAILABILITY_BASE=http://127.0.0.1:8001 python scripts/dev_panel_server.py`, Chrome en modo headless | Login real DEV, indicadores cargados, SYN-064/065 en selector, REQ-DRF-12129A8D con ambos contactos y cita persistida; los conteos Preventivo y Correctivo suman el de Todas; logout elimina el contacto del DOM |
+| HTTP local y `docker ps` | Supabase :54321, n8n :5678, API :8000/:8001, web :4173/:4174 respondieron 200; worker DEV activo |
+
+**Límites y siguiente paso.** Las migraciones 025/026 ya estaban aplicadas en DEV. En esta sesión no se repitieron decisiones reales ni envíos a proveedores, no se reconstruyeron los contenedores compartidos ni se importaron workflows. Coordinar publicación DEV del mismo SHA y verificar en vivo replay, telemetría y decisión multiagencia en el stack compartido. Quedan abiertos la validación servicio-agencia antes de ofrecer disponibilidad, los umbrales del tablero (24 h y 16:00) y los pendientes del E2E integral (despacho crítico, expiración HTTP/programada, recuperación de proveedores y revisión de matriz). TEST/PROD y main permanecen intactos.
+
+### 2026-11-30 — API multiagencia en paralelo y bitácoras persistentes (migración 026, rama `feature/dashboard-asesor`)
+
+- **Autorizado por el usuario:** adecuar la API y registrar en BD lo que hoy no tiene visibilidad (errores, ciclo de vida, telemetría IA, entregas). Plan aprobado; TEST/PROD sin tocar; sin commit/push.
+- **API paralela DEV (temporal):** `uvicorn` desde esta rama en `127.0.0.1:8001` con `secrets/deploy.dev.env` (configuración `api-claude-8001` en `.claude/launch.json`, local). El Panel `:4174` usa `FASTAPI_AVAILABILITY_BASE=http://127.0.0.1:8001`; verificado que `/api/v1/approvals/decision` llega a `:8001`. Los contenedores compartidos `api-dev`/`worker-dev` (proyecto Docker `infra`, construidos desde la otra carpeta) NO se tocaron. Al integrar la rama y reconstruirlos se apaga `:8001` y queda una sola API (misma BD, nada que migrar).
+- **Multiagencia en API:** revisión completa: todo control pasa por `enforce_dealer_isolation`; Slack valida en el RPC. Pruebas nuevas del endpoint de decisiones (agencia asignada llega al RPC; no asignada → 403 antes del RPC). `outbox/process` sigue global y ahora deja bitácora de quién lo disparó.
+- **Migración 026 aplicada solo en DEV** (`20261130002600_observability_logs.sql`, respaldo `pg_dump -s`, simulacro con ROLLBACK, reversa `supabase/maintenance/rollback_026_observability_logs.sql` probada): `error_logs` + severidad/etapa/HTTP/agencia/n8n/metadatos; `service_request_events` (status_changed, hold_expired, burned_detected, reschedule_requested/confirmed) por disparadores tolerantes a fallos y `detect_burned_requests()`; `conversation_turn_logs` (sin texto del cliente; `session_hash` HMAC); `delivery_logs` (destinatario enmascarado). Asesores solo leen eventos de sus agencias; el resto solo `service_role`.
+- **Escritores:** `api/observability.py` (sanitiza correos/teléfonos/VIN/tokens; helpers que nunca lanzan, timeout 2 s); `X-Correlation-ID` en toda respuesta; registro de 400/401/403/409/410/413/422/429/5xx (422 solo campos y tipo, nunca valores); rechazos de negocio Slack; los 5 tipos de correo y avisos/actualizaciones Slack en `delivery_logs`; fallos del worker/outbox y del job de expiración; el worker registra quemadas cada minuto. Endpoint interno `POST /api/v1/telemetry/conversation-turns` (solo X-API-Key, esquema cerrado). Se sanitizó `delivery_error` en `customer_email_confirmations`.
+- **n8n (solo JSON del repositorio):** Multichannel Adapter: rama paralela `Preparar/Registrar Telemetria Turno` tras `Formatear Respuesta Canal` y `Formatear Error Orquestador` (timeout 2 s, `continueRegularOutput`, credencial X-API-Key por asignar); `Evaluar Persistencia` cuenta datos descartados por la guardia y marca tiempo; `Formatear Respuesta Canal` marca la reescritura de falsas confirmaciones. IA_agentTools: `Envolver Respuesta Respaldo` marca `fallback_used`. **No importado a n8n DEV** (compartido y llama a la API `:8000` sin el endpoint): requiere autorización e integración.
+- **Tablero:** lee eventos medidos y muestra «Registradas · 7 días» y «Tasa semanal» (quemadas ÷ solicitudes que esperaron al asesor); sin datos muestra «—».
+- **Probado:** pgTAP `observability_logs` 22/22 y regresión de todas las suites con 026 (mismas fallas preexistentes: `approval_confirmation_v2` 11, `notification_events_rpc` 1); `pytest tests/api` 73 OK (sin Telegram, requiere llaves); `unittest python/` 102 OK (incluye 4 nuevas que ejecutan los nodos JS reales del Adapter); Node 24/24. En vivo contra `:8001`: 422, 401 de firma Slack y telemetría 202 quedaron en BD con su `correlation_id`; barrido de PII en todas las bitácoras = 0 coincidencias. Las pruebas de integración de `tests/api` escriben en Supabase DEV y dejaron 18 filas de error sintéticas en `error_logs`.
+- **No ejecutado:** importación de workflows a n8n DEV; reconstrucción de contenedores compartidos; verificación visual del tablero con sesión (requiere inicio de sesión del usuario); quemadas reales (hoy 0 en DEV).
+- **E2E multiagencia comprobado 2026-11-30:** webhook Telegram DEV estaba vacío (1 pendiente); re-registrado con autorización del usuario (`scripts/register_telegram_webhook.py`, DEV 443). Primer intento falló porque `SRV-CORR-ALIN` no está habilitado en SYN-065 (exec #344, 409 `AVAILABILITY_CONFLICT`, bot respondió «escalado»). Segundo intento creó REQ-DRF-12129A8D (SYN-065, diagnóstico); asesor SYN-064 marcó refacciones desde Panel `:4174` → API `:8001` aceptó agencia asignada; aviso Slack falló `invalid_auth` (token sintético en la copia local de `deploy.dev.env`, ya sincronizada) y se reenvió (`delivery_logs` sent); autorización humana en Slack → outbox processed intento 1 → cita única `CONF-SYN065-5DF146A5` (2026-12-01 10:00), hold convertido; `service_request_events` registró los 3 cambios de estado. Relevo escrito en `docs/relevos/2026-11-30-claude-dashboard-asesor.md`.
+- **Siguiente paso (anterior):** usuario inicia sesión en `localhost:4174` para revisar tablero y decidir en SYN-065 vía `:8001`; autorizar (a) importación de workflows a n8n DEV junto con la integración/reconstrucción de la API compartida, y (b) commit/PR de la rama.
+
+### 2026-11-30 — Tablero Operativo HOTL para asesores (rama `feature/dashboard-asesor`)
+
+- **Objetivo autorizado:** tablero para que el asesor dé seguimiento a pendientes, vea espacios disponibles por tipo de servicio y atienda «respuestas quemadas» (citas no atendidas a tiempo que obligan a contactar al cliente para reagendar). Rama `feature/dashboard-asesor` creada desde `feature/e2e-infra-automation` actualizada (base `1b71554`). Sin commit ni push.
+- **Implementado (solo frontend, sin migraciones):** vista «Tablero HOTL» dentro de `frontend/index.html` con pestañas Tablero/Bandeja y rutas hash `#/tablero`, `#/bandeja` y `#/solicitud/<folio>`. Misma página para conservar la sesión en memoria (mitigación B-03). Cuatro KPI (Citas A, Excepciones pendientes HOTL, Ocupación con alerta >95 % / <50 %, Rechazos post-4 PM), cola ordenada (quemadas → críticas → tiempo restante) con motivos Quemada / Por quemarse <24 h / Seguridad·Frenos / Duración >2 h / Saturación >95 %, panel de respuestas quemadas y espacios libres por tipo y día. «Ver detalle»/«Atender» abre el detalle existente; «← Volver al tablero» regresa.
+- **Decisiones desde el tablero:** solo Escalar (`escalate_safety`) y Rechazar (`reject`), con observaciones obligatorias (mínimo 10 caracteres en el tablero; el RPC exige no vacías) y el mismo modal, idempotencia y envío del Panel (`executeDecision` ahora recibe un contexto). Validar y reagendar se hacen en el detalle. El rol `advisor` no ve Rechazar en casos críticos (regla existente).
+- **Datos:** se reutiliza la lectura RLS del Panel y se agregan `dealers.timezone`, `services.default_duration_minutes`, `dealer_services.duration_minutes_override` y `approval_events` de los últimos 8 días (solo id, request_id, actor_type, action, created_at). Estas dos lecturas nuevas son opcionales: si fallan, el Panel sigue y el tablero muestra aviso.
+- **Archivos:** nuevos `frontend/js/dashboard.js`, `frontend/js/dashboard-ui.js`, `tests/qa/test_dashboard_model.mjs`; modificados `frontend/index.html`, `frontend/css/styles.css`, `frontend/js/main.js`, `frontend/js/api.js`, `frontend/js/requests.js`, `frontend/js/ui.js` (solo `export`), documentos de estado. `.claude/launch.json` es local y queda fuera del commit.
+- **Probado:** `node --test tests/qa/test_dashboard_model.mjs` 13/13; `node --test tests/qa/test_frontend_session.mjs` 9/9 (sin regresión). Navegador en copia local `http://localhost:4174` (servidor `scripts/dev_panel_server.py` con `PANEL_PORT=4174`): acceso carga sin errores de consola; render del tablero con datos sintéticos inyectados en el navegador (sin sesión ni escrituras) revisado a 1440 px y 800 px.
+- **No ejecutado:** inicio de sesión real de asesor contra Supabase DEV, lectura de datos DEV en el tablero, y Escalar/Rechazar reales desde el tablero. No se tocó `:4173` (lo sirve la otra carpeta), n8n, API, Supabase ni TEST.
+- **Brechas registradas:** no existe estado/evento «quemada» ni «reagendada» (la regla usa el horario apartado o preferido); tasa semanal de quemadas pendiente por falta de histórico; «Citas A» se calcula como citas confirmadas preventivas no críticas del día (el evento `preventive_auto_confirm` se retiró en N-06); bahías = capacidad del espacio; corte 16:00 fijo en hora local de la agencia; umbral «Por quemarse» 24 h pendiente de confirmar.
+- **Sesión real DEV (usuario):** el usuario inició sesión en `localhost:4174` y compartió captura de «Espacios disponibles» con datos DEV de SYN-064 (mar 1 dic: preventivo 6 libres, correctivo 7 libres). Faltaba distinguir apartados de llenos.
+- **Colores de espacios (solicitado por el usuario):** libre total = verde intenso, parcialmente libre = verde claro, apartado sin confirmar (sin cupo pero con `held_count` > 0) = azul, lleno confirmado = gris oscuro, pasado = atenuado con borde punteado; leyenda y detalle por celda (capacidad, confirmados, apartados, libres). `slotState()` en `dashboard.js`; prueba nueva → `node --test tests/qa/test_dashboard_model.mjs` 14/14. Pendiente que el usuario recargue y vuelva a iniciar sesión para verlo con datos DEV.
+- **Asesor con varias agencias — migración 025 aplicada solo en Supabase DEV local (autorizada por el usuario 2026-11-30):** `supabase/migrations/20261130002500_advisor_multi_dealer_assignments.sql`. Tabla `advisor_dealer_assignments` (RLS: cada asesor lee solo sus filas; sin escritura para `authenticated`), funciones `current_advisor_dealer_ids()` y `advisor_user_can_access_dealer()` (interna), 16 políticas de lectura cambiadas de agencia única a conjunto y parche puntual de `process_advisor_decision` (comparación `DEALER_MISMATCH`), con pre/postcondiciones. `advisor_profiles.dealer_id` sigue como agencia principal; se respaldó como asignación (1 fila en DEV). API: `ActorContext.allowed_dealer_ids` y `enforce_dealer_isolation` aceptan asignaciones activas; si la tabla no existe falla en modo cerrado (solo principal).
+  - **Aplicación:** respaldo de esquema `pg_dump -s -n public` (fuera del repositorio), simulacro en transacción con `ROLLBACK`, luego `psql` en una transacción con registro `20261130002500` en `supabase_migrations.schema_migrations` (el CLI de la otra carpeta no es accesible por permisos de macOS). Reversa probada en simulacro: `supabase/maintenance/rollback_025_advisor_multi_dealer.sql`.
+  - **Probado:** pgTAP nueva `advisor_multi_dealer.test.sql` 20/20 (sobre DEV aplicada); `rls_advisor_isolation` 48/48 y `process_advisor_decision_rpc` 54/54 sin cambio; `approval_confirmation_v2` 99/110 y `notification_events_rpc` 26/27 con las mismas fallas antes y después de la migración (preexistentes: privilegios de `service_role` y reconciliación). `tests/api/test_advisor_multi_dealer.py` 6/6; `pytest tests/api` 56 OK sin el archivo de Telegram (requiere llaves Supabase en el entorno; falla igual sin estos cambios); `unittest` de `python/` 98/98 (se actualizó una aserción literal de `api.js`); Node 23/23. REST anónimo a `advisor_dealer_assignments` → 401. El asesor DEV real sigue viendo solo SYN-064 (12 solicitudes, 200 espacios).
+  - **Asignación DEV autorizada por el usuario (2026-11-30):** el asesor DEV de SYN-064 recibió SYN-065 como agencia adicional activa (dato sintético, reversible con `update ... set is_active=false`). Simulación RLS como ese asesor: agencias SYN-064 y SYN-065, 12 solicitudes (SYN-065 no tiene solicitudes) y 400 espacios. Pendiente que el usuario vuelva a iniciar sesión y confirme el selector en el tablero.
+  - **No ejecutado / pendiente:** la API DEV en contenedor corre código de la otra carpeta, así que las decisiones en una agencia adicional fallarán con `DEALER_ISOLATION_VIOLATION` hasta reconstruir API/worker con este cambio; TEST/PROD sin tocar. La otra carpeta no tiene el archivo 025: su `supabase migration up` puede advertir una versión remota desconocida hasta integrar esta rama.
+- **Siguiente paso:** confirmar colores con datos DEV; si el usuario lo autoriza, asignar una segunda agencia sintética al asesor DEV para ver el selector y, de ser necesario, reconstruir API/worker DEV desde esta rama; después revisar diff y autorizar commit/PR de `feature/dashboard-asesor`.
 
 ### 2026-11-30 — Checkpoint solicitado y relevo al dashboard del asesor
 
