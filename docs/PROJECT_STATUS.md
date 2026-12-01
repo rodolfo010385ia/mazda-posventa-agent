@@ -3,6 +3,29 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — DEV actualizado con `main` `4f27055` (PR #13), autorizado por el usuario
+
+**Objetivo.** El usuario autorizó llevar a DEV la validación servicio ↔ agencia del PR #13. TEST y PROD no se tocaron; no hubo migraciones.
+
+**Estado previo comprobado.** El Adapter (`EH7RKv0Dpm5sCN78`) y el IA_agentTools (`QbN7I1c8NVP63122`) vivos coincidían nodo por nodo (parámetros, `onError` y conexiones) con el JSON previo al PR #13. Outbox `booking_continuation_outbox`: 8 filas `processed`, ninguna en curso.
+
+**Respaldos.** Imágenes `infra-api-dev:pre-4f27055` (`fda620560c81`) e `infra-worker-dev:pre-4f27055` (`d5c25c668184`). Exportes privados dentro de n8n DEV: `/tmp/mazda-before-pr13-EH7RKv0Dpm5sCN78.json` y `/tmp/mazda-before-pr13-QbN7I1c8NVP63122.json`.
+
+**Publicación.**
+- `MAZDA_DEV_ENV_FILE=<carpeta>/secrets/deploy.dev.env docker compose -p infra --env-file secrets/deploy.dev.env -f infra/docker-compose.dev.yml up -d --build --no-deps api-dev worker-dev` desde `main` `4f27055`, sin `--remove-orphans`. API healthy y worker en `--loop`.
+- Workflows: sobre el exporte vivo se reemplazaron solo `type`, `typeVersion`, `parameters` y `onError` de los nodos que cambió el PR #13 (IA_agentTools: `Consultar Horarios Disponibles`, `Consultar Servicios de Sucursal`, `Mazda Posventa AI Agent`; Adapter: `Formatear Disponibilidad Canal`, `Formatear Respuesta Canal`). Mismo ID, credenciales y `staticData` vivos. `n8n import:workflow`, `publish:workflow` y `docker restart mazda-posventa-n8n-dev`.
+
+| Verificación viva DEV | Resultado |
+|---|---|
+| Workflows | Ambos activos con `activeVersionId` = `versionId`; nodos y conexiones iguales a `main`; credenciales y `staticData` iguales al respaldo. |
+| API | `GET /api/v1/branches/SYN-065/availability?service_code=SRV-CORR-ALIN` → `service_enabled=false`, `total_slots=0`, aviso en español con agencias alternativas (SYN-064, SYN-066, SYN-001) y servicios de la misma agencia. |
+| Canal web (webhook del Adapter, sesión sintética nueva) | «Quiero agendar alineación y balanceo…» en SYN-065 → `outcome=clarification_required`, sin folio, sin `escalated_to_human`; el agente consultó los servicios de la sucursal, no ofreció horarios y propuso servicios disponibles. Ejecuciones #374–#379. |
+| Consola de auditoría | El colector del worker registró la conversación `corr_verif_pr13_2` (mensaje, flujos, Gemini, herramienta, agente y respuesta); punto de control 379. Un ciclo falló con 404 mientras n8n reiniciaba y se recuperó solo en el siguiente. |
+
+**No ejecutado.** Prueba por Telegram real; el agente no ofreció otras agencias en la respuesta (solo servicios de la misma agencia), aunque la API sí las entrega. Sigue abierto «situación crítica» con `safety_alert=false`.
+
+**Reversa.** Etiquetar `infra-*-dev:pre-4f27055` como `latest` y `docker compose ... up -d --no-build --no-deps api-dev worker-dev`. En n8n, `import:workflow` de `/tmp/mazda-before-pr13-*.json`, `publish:workflow` y reiniciar `n8n-dev`.
+
 ### 2026-12-01 — Portal del cliente sin violaciones CSP de estilos en línea
 
 **Objetivo autorizado.** Al probar la Consola de auditoría (PR #11) se detectó que `frontend/chat.html` tenía 5 atributos `style="..."` bloqueados por la CSP `style-src 'self'` de `scripts/dev_panel_server.py`. Rama `fix/csp-estilos-chat`, creada desde `main` (`ca251b5`).
