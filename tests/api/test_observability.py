@@ -144,7 +144,7 @@ class ApiIntegrationTests(unittest.TestCase):
         resp = self.client.post("/api/v1/telemetry/conversation-turns", json=self._turn(), headers={"X-API-Key": INTERNAL})
         self.assertEqual(resp.status_code, 202, resp.text)
         self.assertTrue(resp.json()["logged"])
-        table, payload = self.gateway.inserts[-1]
+        table, payload = [i for i in self.gateway.inserts if i[0] == "conversation_turn_logs"][-1]
         self.assertEqual(table, "conversation_turn_logs")
         self.assertEqual(payload["guard_fields_discarded"], 1)
         self.assertTrue(payload["correlation_id"].startswith("corr_"))
@@ -154,7 +154,7 @@ class ApiIntegrationTests(unittest.TestCase):
                                 json=self._turn(session_hash=None, session_ref="tg:5512345678"),
                                 headers={"X-API-Key": INTERNAL})
         self.assertEqual(resp.status_code, 202, resp.text)
-        payload = self.gateway.inserts[-1][1]
+        payload = [p for t, p in self.gateway.inserts if t == "conversation_turn_logs"][-1]
         self.assertNotIn("session_ref", payload)
         self.assertRegex(payload["session_hash"], r"^[0-9a-f]{64}$")
         self.assertNotIn("5512345678", json.dumps(payload))

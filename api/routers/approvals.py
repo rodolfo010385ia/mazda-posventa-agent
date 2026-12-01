@@ -18,7 +18,7 @@ from api.email_service import (
     format_vehicle_summary,
     send_smtp_email_sync,
 )
-from api.observability import log_delivery, log_error_event
+from api.observability import email_audit_payload, log_delivery, log_error_event
 from api.schemas import AdvisorDecisionRequest, AdvisorDecisionResponse
 from api.slack_notifications import notify_pending_approval
 from api.supabase_client import SupabaseAPIError, SupabaseGateway, map_rpc_error_payload
@@ -190,6 +190,7 @@ async def _notify_customer_advisor_status_update(
             request_id=request_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
             provider_ref=str(msg.get("Message-ID") or "") or None,
             error_code="SMTP_FAILED" if sent_status == "failed" else None, error_message=sent_error,
+            audit_in=email_audit_payload(msg), audit_out={"status": sent_status, "error": sent_error},
         )
     except Exception as exc:
         logger.warning("Fallo controlado enviando correo de actualización de asesor: %s", type(exc).__name__)

@@ -8,7 +8,7 @@ import logging
 import sys
 
 from api.config import get_settings
-from api.observability import log_error_event, run_burned_detection
+from api.observability import log_error_event, purge_expired_audit, run_burned_detection
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
 
 logger = logging.getLogger("api.jobs.expire_holds")
@@ -27,6 +27,8 @@ async def run_expire_holds() -> int:
         raise
     # Tras expirar apartados se registran las citas quemadas (idempotente).
     await run_burned_detection(gateway)
+    # Retención de 30 días de la Consola de auditoría (migración 027).
+    await purge_expired_audit(gateway)
     return int(expired_count or 0)
 
 

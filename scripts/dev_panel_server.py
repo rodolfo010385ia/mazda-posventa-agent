@@ -37,6 +37,7 @@ ALLOWED_APPOINTMENT_PATH = "/api/v1/appointments"
 CSP_REPORT_PATH = "/api/v1/csp-report"
 CSP_REPORT_MAX_BYTES = 16 * 1024
 CSP_REPORT_CONTENT_TYPES = ("application/csp-report", "application/json", "application/reports+json")
+ALLOWED_CLIENT_ERROR_PATH = "/api/v1/client-errors"
 DEFAULT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/approval"
 DEFAULT_CHAT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/chat"
 DEFAULT_DRAFT_TARGET_URL = "http://127.0.0.1:5678/webhook/v1/mazda-posventa/request-draft"
@@ -227,6 +228,7 @@ def create_handler_class(
                 ALLOWED_HOLD_PATH,
                 ALLOWED_APPOINTMENT_PATH,
                 CSP_REPORT_PATH,
+                ALLOWED_CLIENT_ERROR_PATH,
             ):
                 self._send_json(
                     405,
@@ -383,6 +385,8 @@ def create_handler_class(
                 ALLOWED_DRAFT_PATH: validated_draft_target,
                 ALLOWED_HOLD_PATH: validated_hold_target,
                 ALLOWED_APPOINTMENT_PATH: validated_appointment_target,
+                # Errores de JavaScript del navegador hacia la Consola de auditoría (sin JWT).
+                ALLOWED_CLIENT_ERROR_PATH: f"{validated_api_base}{ALLOWED_CLIENT_ERROR_PATH}",
             }
             if parsed.path not in post_targets:
                 self._send_json(

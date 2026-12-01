@@ -82,3 +82,65 @@ def test_worker_records_sanitized_failure_without_leaking_exception(monkeypatch)
     assert record[0][1]["p_success"] is False
     assert record[0][1]["p_error_code"] == "INTERNAL_ERROR"
     assert "sensitive-token" not in record[0][1]["p_error_message"]
+
+
+def test_main_sin_argumentos_hace_una_pasada(monkeypatch):
+    calls = {}
+
+    async def fake_batch(**kwargs):
+        calls["batch"] = True
+        return {"claimed": 0, "processed": 0, "retry_or_failed": 0, "claim_errors": 0}
+
+    monkeypatch.setattr(worker, "process_booking_outbox_batch", fake_batch)
+    assert worker.main([]) == 0
+    assert calls == {"batch": True}
+
+
+def test_main_loop_usa_el_proceso_continuo(monkeypatch):
+    calls = {}
+
+    async def fake_loop(*, interval_seconds=5, batch_size=10):
+        calls["interval"] = interval_seconds
+
+    monkeypatch.setattr(worker, "run_booking_outbox_worker", fake_loop)
+    assert worker.main(["--loop", "--interval", "7"]) == 0
+    assert calls == {"interval": 7}
+
+
+def test_ciclo_continuo_ejecuta_tareas_de_auditoria(monkeypatch):
+    import asyncio
+
+    ran = {"burned": 0, "findings": 0, "collect": 0, "purge": 0, "batch": 0}
+
+    async def fake_batch(**kwargs):
+        ran["batch"] += 1
+        return {"claimed": 0, "processed": 0, "retry_or_failed": 0, "claim_errors": 0}
+
+    async def fake_burned(gw):
+        ran["burned"] += 1
+
+    async def fake_findings(gw):
+        ran["findings"] += 1
+        return 3
+
+    async def fake_collect(gw):
+        ran["collect"] += 1
+        return {"leidas": 0}
+
+    async def fake_purge(gw):
+        ran["purge"] += 1
+
+    async def stop_sleep(_seconds):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(worker, "SupabaseGateway", lambda settings: object())
+    monkeypatch.setattr(worker, "process_booking_outbox_batch", fake_batch)
+    monkeypatch.setattr(worker, "run_burned_detection", fake_burned)
+    monkeypatch.setattr(worker, "run_findings_detection", fake_findings)
+    monkeypatch.setattr(worker, "collect_once", fake_collect)
+    monkeypatch.setattr(worker, "purge_expired_audit", fake_purge)
+    monkeypatch.setattr(worker, "n8n_settings", lambda: ("http://n8n-dev:5678", "llave-lectura"))
+    monkeypatch.setattr(worker.asyncio, "sleep", stop_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(worker.run_booking_outbox_worker(interval_seconds=5))
+    assert ran == {"burned": 1, "findings": 1, "collect": 1, "purge": 1, "batch": 1}

@@ -21,13 +21,15 @@ from api.email_service import (
     generate_confirmation_token,
     send_smtp_email_sync,
 )
-from api.observability import log_delivery, sanitize_text
+from api.observability import email_audit_payload, log_delivery, sanitize_text
 from api.routers.branches import resolve_branch
+from api.service_enablement import build_service_not_enabled_message, find_service_alternatives
 from api.schemas import (
     AvailabilitySlotItem,
     BranchAvailabilityResponse,
     BranchSummary,
     CreateHoldRequest,
+    ServiceAlternatives,
     HoldResponse,
     ReleaseHoldResponse,
 )
@@ -176,6 +178,7 @@ async def _dispatch_preventive_email_confirmation(
                 request_id=req_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
                 provider_ref=str(email_msg.get("Message-ID") or "") or None,
                 error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=delivery_error,
+                audit_in=email_audit_payload(email_msg), audit_out={"status": delivery_status, "error": delivery_error},
             )
             return True, ttl_minutes, delivery_status
 
@@ -201,6 +204,7 @@ async def _dispatch_preventive_email_confirmation(
             request_id=req_id, dealer_id=sr.get("dealer_id"), recipient=email_to,
             provider_ref=str(corr_email_msg.get("Message-ID") or "") or None,
             error_code="SMTP_FAILED" if delivery_status == "failed" else None, error_message=corr_error,
+            audit_in=email_audit_payload(corr_email_msg), audit_out={"status": delivery_status, "error": corr_error},
         )
         return False, None, delivery_status
     except Exception as exc:
@@ -279,6 +283,15 @@ async def get_branch_availability(
             },
         )
         branch_service_enabled = bool(ds_rows and ds_rows[0].get("is_active") and resolved_service.get("is_active"))
+
+    # Un servicio deshabilitado en la agencia no debe ofrecerse: se informa explícitamente
+    # (service_enabled=false) con la causa y alternativas reales, en vez de una lista vacía muda.
+    service_notice_es: str | None = None
+    service_alternatives: ServiceAlternatives | None = None
+    if resolved_service is not None and not branch_service_enabled:
+        alternatives = await find_service_alternatives(gateway, branch, resolved_service)
+        service_notice_es = build_service_not_enabled_message(branch, resolved_service, alternatives)
+        service_alternatives = ServiceAlternatives(**alternatives)
 
     params: list[tuple[str, str]] = [
         (
@@ -366,6 +379,9 @@ async def get_branch_availability(
         branch=BranchSummary(**branch),
         total_slots=len(slots),
         slots=slots,
+        service_enabled=branch_service_enabled if resolved_service is not None else None,
+        service_notice_es=service_notice_es,
+        service_alternatives=service_alternatives,
     )
 
 
