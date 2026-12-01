@@ -3,6 +3,12 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — PR #8 integrado en main; PR #9 apunta a main
+
+- Con autorización expresa del usuario, el PR #8 (`feature/e2e-infra-automation`, HEAD `401b316`) se fusionó en `main` con un commit de merge: `2920502`. Antes se verificó que la cabeza era `401b316` (`--match-head-commit`) y que GitHub lo marcaba `CLEAN`/`MERGEABLE`. La rama no se borró.
+- La base del PR #9 se cambió a `main`: 12 commits, 44 archivos (+5,153 / −137), `MERGEABLE`/`CLEAN`. El diff contiene solo cambios del tablero, multiagencia, bitácoras, replay y Telegram. No hay secretos, correo personal ni credenciales en los workflows.
+- **Pendiente:** el checkout original en `Documents` necesita `git pull`. TEST y PROD no tienen las migraciones `20261127002450`, 025 ni 026, y cualquier promoción requiere autorización concreta. El PR #9 espera revisión y autorización de merge.
+
 ### 2026-12-01 — Bloqueos de la revisión del PR #8 corregidos
 
 **Objetivo autorizado.** El usuario pidió corregir los dos bloqueos de la revisión previa a integrar el PR #8 en main.
