@@ -54,6 +54,8 @@ Estado base en `feature/e2e-infra-automation`, HEAD `b203c36`. Supabase local ti
 
 | Escenario | Evidencia | Resultado |
 |---|---|---|
+| Decisión multiagencia por API compartida | REQ-DRF-E7E36BA4 (SYN-065) con un asesor de SYN-064 asignado; Panel `:4174` → `:8000` | mark_parts_available → Slack sent → autorización humana → cita única CONF-SYN065-64FF80F8. Sin violación de aislamiento. |
+| Telegram dos turnos con Adapter `2635ffc` | Turno 1 con VIN y turno 2 solo con la hora | El VIN se conserva en la sesión (`should_persist=true`); el draft responde 409 VIN_ACTIVE_BOOKING por la cita existente. Sin registro falso. |
 | Publicación DEV `9af7da7` (PR #9) | API/worker reconstruidos (respaldo `pre-9af7da7`); Adapter e IA_agentTools importados con credenciales y sesiones vivas; ejecuciones #348–#351 | Replay POST: confirmed/rejected sin orquestador ni escrituras; telemetría `replay_short_circuit` sin IDs de Telegram; fallback con API detenida → orquestador. GET 405, asesor 403. Pendiente: decisión multiagencia por `:8000` y Telegram real. |
 | Replay Telegram determinista | #336 sobre update original de B18CFD19 | confirmed, sin Gemini/Draft/Hold; conserva 1 hold/2 eventos/1 outbox/1 cita. Consulta nueva #337 mantiene orquestador sin persistir. |
 | Seguridad viva DEV | Firmas Slack inválida/vencida, workspace/miembro/canal ajenos, asesor SYN064 sobre SYN043, consentimiento/apellido ausentes | 401/403/422 según caso, cero nuevas solicitudes negativas. Draft original200; payload distinto409; clave nueva con VIN reservado409. |

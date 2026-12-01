@@ -1,5 +1,10 @@
 # Memory.md — Relevo compartido
 
+## Multiagencia viva y Adapter 2635ffc: 2026-12-01
+- Comprobado: el asesor de SYN-064 con asignación a SYN-065 decidió REQ-DRF-E7E36BA4 vía `:4174`→`:8000`; Slack sent → autorización humana → CONF-SYN065-64FF80F8.
+- Adapter `2635ffc` en n8n DEV (respaldo `/tmp/mazda-before-2635ffc-*.json`): VIN en sesión Telegram y bloqueo de registros falsos. Turno 2 vivo persistió con el VIN de la sesión y recibió 409 VIN_ACTIVE_BOOKING correcto.
+- Abierto: identidad Telegram de pruebas anteriores persiste en sesión; replay crítico vivo sin ejecutar.
+
 ## DEV publicado con 9af7da7: 2026-12-01
 - api-dev y worker-dev se construyen desde un worktree de 9af7da7 (respaldo `infra-*-dev:pre-9af7da7`). El Adapter y el IA_agentTools vivos son iguales a 9af7da7. Exportes previos en n8n en `/tmp/mazda-before-9af7da7-*.json`.
 - Comprobado en vivo: replay POST (#348/#349) sin orquestador ni escrituras, telemetría `replay_short_circuit` sin IDs de Telegram, fallback con API caída (#350→#351), GET 405, asesor 403.

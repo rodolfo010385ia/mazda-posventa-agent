@@ -3,6 +3,20 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Decisión multiagencia por la API compartida y corrección Telegram `2635ffc`
+
+**Hallazgo en vivo (ejecuciones n8n #352–#355).** En una conversación Telegram de dos turnos para SYN-065, el VIN del primer mensaje se perdió al elegir horario («a las 9 am»). La solicitud no se persistió y la IA respondió «Hemos registrado tu solicitud… te enviaremos la confirmación» sin folio. El filtro de confirmaciones falsas no la detectó. Ambas fallas venían del checkpoint: `Normalizar Contrato Multicanal` era idéntico a `e9e2704`.
+
+**Corrección `2635ffc` (autorizada por el usuario).** La sesión Telegram conserva el VIN escrito por el cliente y lo borra si el cliente lo cuestiona o declara otro modelo sin VIN. Si no existe folio, `Formatear Respuesta Canal` reescribe las afirmaciones de registro o validación, pide los datos faltantes y deja el estado en `draft`; no aplica a alertas críticas ni a solicitudes con folio. La prueba nueva `python/test_telegram_two_turn_booking.py` (5) falla sin el cambio. Resultados: unittest 124/124, pytest 52/52 y Node 25/25. Publicación: solo el Adapter en n8n DEV, con respaldo `/tmp/mazda-before-2635ffc-EH7RKv0Dpm5sCN78.json` (versionId `312c8470-…`). Quedó activo, igual a `2635ffc`, con credenciales y `staticData` conservados.
+
+| Verificación viva DEV | Resultado |
+|---|---|
+| Solicitud SYN-065 por Telegram (VIN y horario en el mismo mensaje, como rodeo previo a la corrección) | REQ-DRF-E7E36BA4: SRV-CORR-DIAG, apartado de las 09:00 creado a las 00:41:50 (hora de México). |
+| **Decisión multiagencia por `:8000`** (Panel `:4174`, asesor con agencia principal SYN-064 y asignación activa a SYN-065) | `mark_parts_available` pending_parts_verification → pending_approval a las 00:43:27. Aviso Slack `delivery_logs` sent. Autorización humana en Slack a las 00:43:48, consumida. Cita única CONF-SYN065-64FF80F8 confirmada y apartado convertido (reserved 1/1). Tres eventos `status_changed` en la misma agencia. Sin `DEALER_ISOLATION_VIOLATION`. |
+| Conversación de dos turnos con el Adapter corregido | Turno 1 con VIN, sin horario: no persiste. Turno 2 «a las 10 am», sin VIN: `should_persist=true`, porque el VIN se tomó de la sesión. El draft recibió 409 `VIN_ACTIVE_BOOKING` porque ese VIN ya tenía la cita E7E36BA4. El bot informó el folio activo y sugirió reagendar. No hubo registro falso. |
+
+**Observaciones abiertas.** La sesión Telegram conserva la identidad de pruebas anteriores («Prueba Telegram») y no interpreta «Soy …» ni «Mi nombre es Ana…» si ya existe otra identidad guardada. E7E36BA4 se guardó con esa identidad. Queda pendiente revisar el reemplazo de identidad por turno. El replay crítico en vivo sigue sin ejecutarse.
+
 ### 2026-12-01 — Publicación en DEV de `9af7da7` (PR #9), autorizada por el usuario
 
 **Objetivo.** El usuario autorizó publicar en DEV el HEAD `9af7da7` de `feature/dashboard-asesor` con el plan presentado. TEST, PROD y main no se tocaron.
