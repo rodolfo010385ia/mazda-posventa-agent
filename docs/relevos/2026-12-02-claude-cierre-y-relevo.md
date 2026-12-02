@@ -34,7 +34,7 @@ Para: Codex, Antigravity y cualquier colaborador. Lee primero la sección 1: hay
 | PR | Cambio | Impacto para otros agentes |
 |---|---|---|
 | #11, #14 | Consola de auditoría (`auditoria.html`, solo admin): entradas y salidas de API, correo, Slack, n8n y Gemini; errores del navegador; hallazgos por reglas. Worker en `--loop` (colector n8n cada 60 s, reglas cada 5 min, purga diaria). | La consola en `:4175` apunta a `:8000`. El colector requiere `N8N_API_KEY` de solo lectura en `secrets/deploy.dev.env`. |
-| #12 | CSP sin estilos en línea en `chat.html` y `report-uri`. | Ver el hallazgo de Leaflet en la sección 6. |
+| #12 | CSP sin estilos en línea en `chat.html` y `report-uri`. | Con esa CSP, Leaflet ahora se sirve desde `frontend/vendor/leaflet/` (sección 6). |
 | #13 | Validación servicio ↔ agencia (`SERVICE_NOT_ENABLED` con alternativas); el Adapter ya no responde «escalado» sin folio. | — |
 | #15 | Registro de la publicación del PR #13 en DEV. | — |
 | #16 | Guardia de síntomas críticos con variantes de redacción («perdió los frenos», «pedal hasta el fondo», …). | — |
