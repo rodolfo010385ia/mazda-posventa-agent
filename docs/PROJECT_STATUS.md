@@ -3,6 +3,12 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-02 — El agente ya no omite sábados con horarios (rama `fix/agente-sabados`)
+
+**Causa.** La regla del PR #17 «consulta solo el siguiente día con atención» hacía que Gemini supusiera que el sábado estaba cerrado (matriz del 2026-12-02: viernes sin horarios → ofreció lunes aunque el sábado tenía 5).
+**Cambio.** Prompt: consultar el siguiente día del calendario y no suponer cierres; descripción de `Consultar Horarios Disponibles`: los días sin atención responden `total_slots=0`. Prueba en `python/test_prompt_agente_horarios.py`.
+**DEV.** Orquestador publicado (solo el agente y la herramienta; respaldo `/tmp/mazda-before-sabados-QbN7I1c8NVP63122.json`, credenciales y `staticData` intactos). «Servicio de 10,000 km para el viernes» en SYN-064 ×3: las tres ofrecen el sábado 5 de diciembre de 09:00 a 14:00.
+
 ### 2026-12-02 — Cierre de pendientes y relevo (rama `fix/cierre-pendientes-relevo`)
 
 **Objetivo autorizado.** Cerrar el grupo A de pendientes para poder hacer el relevo a los demás agentes.
