@@ -68,7 +68,9 @@ CONTENT_SECURITY_POLICY = (
     "script-src 'self'; "
     "style-src 'self'; "
     "connect-src 'self' http://127.0.0.1:54321; "
-    "img-src 'self'; "
+    # Teselas de OpenStreetMap para el mapa de distribuidores (Leaflet se sirve desde frontend/vendor);
+    # data: solo para la imagen transparente de 1×1 que Leaflet usa como relleno de teselas.
+    "img-src 'self' data: https://*.tile.openstreetmap.org; "
     "font-src 'self'; "
     "object-src 'none'; "
     "base-uri 'self'; "

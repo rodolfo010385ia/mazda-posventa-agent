@@ -376,6 +376,18 @@ class DevPanelServerTests(unittest.TestCase):
         self.assertIn("style-src 'self'", csp)
         self.assertIn("report-uri /api/v1/csp-report", csp)
         self.assertNotIn("style=", html, "chat.html no debe usar atributos style en línea (CSP style-src 'self')")
+        # Leaflet se sirve desde el portal: la CSP no abre scripts ni estilos a terceros y solo admite
+        # imágenes de OpenStreetMap (teselas) y data: (relleno de 1×1 de Leaflet).
+        self.assertIn("script-src 'self';", csp)
+        self.assertIn("img-src 'self' data: https://*.tile.openstreetmap.org;", csp)
+        root = Path(__file__).resolve().parents[1]
+        dealer_map = (root / "frontend" / "js" / "dealer-map.js").read_text(encoding="utf-8")
+        self.assertNotIn("unpkg.com", dealer_map)
+        self.assertIn("'vendor/leaflet/leaflet.js'", dealer_map)
+        for asset in ("leaflet.js", "leaflet.css", "LICENSE", "images/marker-icon.png", "images/layers.png"):
+            self.assertTrue((root / "frontend" / "vendor" / "leaflet" / asset).is_file(), asset)
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.proxy_port}/vendor/leaflet/leaflet.js", timeout=2.0) as resp:
+            self.assertIn(b"Leaflet 1.9.4", resp.read(400))
         # El HTML que genera JavaScript también pasa por la CSP (p. ej. el ícono de agrupación del mapa).
         js_dir = Path(__file__).resolve().parents[1] / "frontend" / "js"
         for js in sorted(js_dir.glob("*.js")):

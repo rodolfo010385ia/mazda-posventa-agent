@@ -170,8 +170,9 @@ const CP_PREFIX_STATE = [
 ];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+// Leaflet 1.9.4 alojado en el portal (frontend/vendor/leaflet): la CSP solo permite scripts y estilos propios.
+const LEAFLET_CSS_URL = 'vendor/leaflet/leaflet.css';
+const LEAFLET_JS_URL = 'vendor/leaflet/leaflet.js';
 
 const MEXICO_OUTLINE_POINTS = [
   [48, 36], [108, 46], [166, 62], [244, 70], [308, 66], [356, 118],

@@ -97,7 +97,7 @@ La garantía de homologación es `python/test_homologacion_datos_obligatorios.py
 |---|---|---|
 | Prueba en vivo: caso crítico completo por Telegram | Usuario | Crea apartado, aviso a Slack y correo. Cubierto solo por pruebas automáticas. |
 | Prueba en vivo: apellido y horario en mensajes separados | Usuario | Cubierto por pruebas; en vivo se hizo en un solo mensaje. |
-| Leaflet bloqueado por la CSP local | Agente | `scripts/dev_panel_server.py` (`script-src`/`style-src 'self'`) bloquea `unpkg.com/leaflet`. En DEV local el mapa interactivo no carga y se ve la imagen estática. Opciones: alojar Leaflet en `frontend/vendor/` (dependencia a justificar) o permitir `https://unpkg.com` y las teselas de OSM en la CSP. |
+| Mapa de distribuidores en local | Resuelto | Leaflet 1.9.4 ahora se sirve desde `frontend/vendor/leaflet/`; la CSP solo abre imágenes de OpenStreetMap y `data:`. El selector nunca fue de Google Maps. Reinicia tu servidor del portal para tomar la CSP nueva. |
 | El agente omitió un sábado con horarios | Agente | Ajuste de prompt (ver la evidencia de la matriz). |
 | Credenciales de mínimo privilegio en n8n | Agente | Revisión documentada pendiente (ROADMAP Fase 4). |
 | Proxy del Panel en `:4174` | Quien lo inició | No tiene las rutas `/api/v1/client-errors` ni `/api/v1/csp-report` hasta reiniciarse. |

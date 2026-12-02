@@ -15,7 +15,9 @@
 - ROADMAP actualizado solo con lo comprobado.
 - Relevo: `docs/relevos/2026-12-02-claude-cierre-y-relevo.md`.
 
-**Hallazgos nuevos.** (1) La CSP del servidor local bloquea Leaflet desde `unpkg.com`: en DEV el mapa interactivo no carga y se ve la imagen estática; por eso el ícono nuevo no se pudo ver en el navegador (lo cubre la prueba). (2) En la matriz, el agente omitió el sábado 5-dic, que tenía horarios.
+**Mapa de distribuidores.** La CSP del servidor local bloqueaba Leaflet desde `unpkg.com` (en local siempre se veía la «Vista esquemática offline»; el selector nunca fue de Google Maps). A pedido del usuario, Leaflet 1.9.4 se aloja en `frontend/vendor/leaflet/` (integridad npm verificada, licencia incluida) y la CSP solo admite además imágenes `data:` y de `*.tile.openstreetmap.org`. Verificado en el navegador contra `:4175`: Leaflet 1.9.4 cargado, 12/12 teselas, 32 íconos de agrupación con clase y 0 violaciones de CSP; al elegir una agencia el mapa se acerca y muestra la tarjeta.
+
+**Hallazgo abierto.** En la matriz, el agente omitió el sábado 5-dic, que tenía horarios.
 
 **Probado.** `unittest discover -s python`: OK. `pytest tests/api`: 102/102. Node 34/35 (falta `.env.qa.local`). pgTAP `audit_n8n_collector` 12/12.
 
