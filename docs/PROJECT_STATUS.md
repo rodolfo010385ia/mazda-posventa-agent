@@ -43,7 +43,11 @@
 
 **Datos sintéticos creados en esta verificación.** `REQ-DRF-AB02D410`, `REQ-DRF-4616B654`, `REQ-DRF-CE8311B7` y `REQ-DRF-78BAA87B` (correos `@example.invalid`; sus apartados vencen solos en 15 min). Siguen los borradores huérfanos de la prueba en vivo: `REQ-DRF-619DD888` y `REQ-DRF-155CD3B2`.
 
-**Pendiente.** Commit y PR. La sesión de Telegram del usuario conserva datos del caso anterior: conviene empezar con `/nueva`.
+**Prueba en vivo del caso crítico (usuario, Telegram real → Panel → Slack, 17:27–17:30).**
+- Después de `/nueva`, el cliente escribió el síntoma de frenos, sus datos, el VIN `JM1SYNH1PRUEBA002` y «el 3 de diciembre a las 13:00».
+- **Folio:** `REQ-DRF-4F354B71`, crítico, `SRV-CORR-DIAG`. Fue el único folio creado en la conversación. El mensaje nombró el horario apartado (2026-12-03 13:00–14:00).
+- **Panel:** «Marcar refacciones disponibles» pasó a `pending_approval` y avisó a Slack.
+- **Slack:** «Autorizar» → la continuación quedó `processed`, la cita `CONF-SYN065-6FA50290` quedó confirmada a las 13:00, el apartado `converted` y el correo `advisor_confirmed` salió al buzón del usuario.
 
 ### 2026-12-02 — H1 y H2: Funnel limitado y orquestador IA con llave propia (DEV)
 
