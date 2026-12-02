@@ -104,4 +104,4 @@ La garantía de homologación es `python/test_homologacion_datos_obligatorios.py
 | Sesión leída antes de guardarse | Conocido | n8n responde al canal antes de guardar la sesión. Dos mensajes sin pausa (pruebas automáticas) leen la sesión anterior. Un cliente real no lo provoca. |
 | Promoción a TEST | Usuario decide | Migraciones `2450`, `025`–`031`, `AUDIT_PAYLOAD_MODE` (`masked` recomendado fuera de DEV), clave n8n TEST, workflows y API. Solo con autorización explícita y plan de reversa. |
 | Agente de monitoreo (Fase 4), KPI y línea base, matriz E2E integral, reporte académico | Usuario decide | ROADMAP. |
-| Rutas locales absolutas en documentos | Opcional | Algunos documentos tienen enlaces `file:///Users/<usuario>/…` y la URL del Funnel. No son secretos, pero exponen el nombre de usuario local. |
+| Rutas locales absolutas en documentos | Resuelto (02-12) | Los enlaces locales absolutos pasaron a rutas relativas y el host del Funnel a `<funnel-host>` en `docs/` y `evidence/`. `infra/docker-compose.n8n-env.yml` conserva el host porque es configuración de TEST/PROD. |

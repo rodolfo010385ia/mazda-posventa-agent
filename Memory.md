@@ -8,7 +8,10 @@
 - Mapa: Leaflet 1.9.4 alojado en frontend/vendor/leaflet (CSP solo abre imágenes OSM y data:); el selector nunca fue Google Maps.
 - Monitoreo (feature/monitoreo-kpi, DEV): migración 032 KPI/series/agente, pestaña «Monitoreo y KPI», agente Python+Gemini cada MONITORING_AGENT_EVERY_HOURS h (DEV 5; GEMINI_API_KEY y MONITORING_AGENT_ENABLED en el archivo privado; une por métrica, no reabre descartados). Definiciones en docs/KPI_MONITOREO.md.
 - Sábados: corregido en fix/agente-sabados (DEV 3/3).
-- Pendientes: credenciales n8n mínimo privilegio, Telegram en vivo (crítico completo; apellido y horario separados), promoción a TEST.
+- Hallazgos del agente (02-12): los 2 abiertos (p95 web, tiempo a decisión) se revisaron y quedaron `revisado` con nota (casos atípicos de prueba). fix/agente-etiqueta-criticas: el agente ya no llama «críticas» a todas las correctivas (prompt + filtro determinista).
+- fix/cierre-pendientes-02-12 (sin commit; publicado en DEV el 02-12: 033 registrada, Adapter, api/worker; respaldos :pre-cierre-pendientes): `/horarios` por modalidad, migración 033 canal `api` (REQ-DRF-4CF44913 de prueba), suite QA omitida sin .env.qa.local, rutas relativas en docs y revisión de credenciales n8n (docs/arquitectura/credenciales-n8n-minimo-privilegio.md: el Funnel :443 publica toda la raíz de n8n DEV y el webhook del orquestador IA no tiene autenticación).
+- 13 hallazgos «Error de JavaScript en chat.html» (CSP del mapa, 02-12 05:47–05:57; 0 errores desde 06:00) marcados `revisado`. Abierto: FLOW_NODE_ERROR 404 en «Consultar Horarios Disponibles» (05:48).
+- Pendientes: commit/PR de la rama; con autorización, H1–H2 de credenciales; Telegram en vivo (crítico completo; apellido y horario separados); promoción a TEST.
 
 ## Consola de auditoría (detalle técnico): 2026-12-01
 - Consola en localhost:4175 contra :8000 (solo admin). Worker DEV en `--loop`: colector n8n, hallazgos, quemadas y purga corren solos. AUDIT_PAYLOAD_MODE recomendado `masked` fuera de DEV.
