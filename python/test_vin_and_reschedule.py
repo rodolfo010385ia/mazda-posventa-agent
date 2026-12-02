@@ -161,13 +161,22 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         app.dependency_overrides.clear()
 
     def test_draft_requires_nonblank_surname(self) -> None:
-        customer = {"first_name": "Cliente Sintético", "phone": "+12025550164"}
+        # Desde 2026-12-01 la obligatoriedad vive en api/booking_requirements.py (un solo 422 en español).
+        from api.booking_requirements import missing_booking_fields
+        from api.schemas import CreateDraftRequestPayload
+
+        base = {
+            "idempotency_key": "synthetic-surname", "dealer_code": "SYN-064", "service_code": "SRV-PREV-10K",
+            "privacy_notice_accepted": True,
+            "vehicle": {"model": "Mazda 3", "model_year": 2021, "odometer_km": 30000, "vin_demo": "SYNDEV20261201064"},
+        }
+        customer = {"first_name": "Cliente Sintético", "phone": "+12025550164", "email": "cliente.sintetico@example.invalid"}
         for value in (None, "", "   ", "\t\n"):
             with self.subTest(surname=value):
-                with self.assertRaises(ValidationError):
-                    DraftCustomerInput(**customer, last_name=value)
-        with self.assertRaises(ValidationError):
-            DraftCustomerInput(**customer)
+                body = CreateDraftRequestPayload(**base, customer={**customer, "last_name": value})
+                self.assertIn("customer.last_name", missing_booking_fields(body))
+        body = CreateDraftRequestPayload(**base, customer=customer)
+        self.assertIn("customer.last_name", missing_booking_fields(body))
         self.assertEqual(
             DraftCustomerInput(**customer, last_name=" Prueba ").last_name,
             "Prueba",

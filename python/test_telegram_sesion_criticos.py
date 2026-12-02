@@ -300,8 +300,9 @@ class BorradorCriticoApiTest(unittest.IsolatedAsyncioTestCase):
             idempotency_key="synthetic-critico-065", dealer_code="SYN-065", channel="telegram",
             privacy_notice_accepted=True, privacy_notice_version="v2.5-syn", service_code="SRV-CORR-ALIN",
             message="[Alerta crítica de seguridad] Se me fueron los frenos", is_safety_critical=critical,
-            customer={"first_name": "Ana", "last_name": "Prueba", "phone": "+12025550166"},
-            vehicle={"model": "Mazda 3", "model_year": 2021, "vin_demo": "SYNDEV20261201066"},
+            customer={"first_name": "Ana", "last_name": "Prueba", "phone": "+12025550166",
+                      "email": "ana.prueba@example.invalid"},
+            vehicle={"model": "Mazda 3", "model_year": 2021, "odometer_km": 30000, "vin_demo": "SYNDEV20261201066"},
         )
         with patch("api.routers.requests.resolve_branch", AsyncMock(return_value=D065)):
             await create_draft_request(body, Response(), ActorContext("service"), gateway)

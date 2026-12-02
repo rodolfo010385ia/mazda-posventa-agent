@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import re
 import uuid
 
 import httpx
@@ -185,8 +186,11 @@ def create_draft_via_api(
         "channel": channel,
         "privacy_notice_accepted": True,
         "privacy_notice_version": "v2.5-syn",
-        "customer": {"first_name": "Cliente", "last_name": f"Pytest{tag}", "phone": phone},
-        "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000},
+        # Datos completos y sintéticos: la API exige la misma lista que el formulario y el Adapter.
+        "customer": {"first_name": "Ana", "last_name": f"Pytest{tag}", "phone": phone,
+                     "email": f"pytest.{re.sub(r'[^a-z0-9]', '', tag.lower())}@example.invalid"},
+        "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000,
+                    "vin_demo": f"SYNPY{uuid.uuid4().hex[:12].upper()}"},
     }
     headers = {"X-API-Key": INTERNAL_TOKEN}
     if isinstance(client_or_base, str):

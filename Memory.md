@@ -19,7 +19,8 @@
 
 ## Telegram y casos críticos: 2026-12-01
 - Usuario: la app solo agenda mantenimiento; «escalar» crítico/correctivo = valoración de asesor como cita con datos mínimos. La compuerta de Telegram que pide ACEPTO/teléfono/modelo es correcta.
-- Rama fix/telegram-sesion-criticos publicada en DEV: migración 030 (is_safety_critical en el borrador), API, Adapter (servicio recordado, teléfono 10 dígitos, apellido/horario en sesión, crítico → SRV-CORR-DIAG crítico) y orquestador (service_code en contrato). Telegram real OK: alineación SYN-065 recordada → «no habilitado» con alternativas. Webhook DEV lo borra algo externo (no reinicios de n8n); re-registrado.
+- Rama fix/telegram-sesion-criticos publicada en DEV: migración 030 (is_safety_critical en el borrador), API, Adapter (servicio recordado, teléfono 10 dígitos, apellido/horario en sesión, crítico → SRV-CORR-DIAG crítico) y orquestador (service_code en contrato). Telegram real OK: alineación SYN-065 recordada → «no habilitado» con alternativas.
+- Datos obligatorios homologados: lista única en api/booking_requirements.py (422 MISSING_REQUIRED_FIELDS), migración 031 sin año 2024 inventado, test_homologacion_datos_obligatorios. Causa del webhook vacío: test_03 de tests/api llamaba setWebhook real; corregido.
 
 ## Consola de auditoría integrada en main: 2026-12-01
 - Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV y promoción a TEST.
@@ -82,7 +83,6 @@
 - Consulta crítica Web: escalated_to_human, safety_alert=true, requires_human_approval=true, cero request/cita; orientación humana. No acredita despacho prioritario real a un humano.
 - Fixture reversible `supabase/tests/manual/preventive_expiry_fixture.sql`: token vencido rechazado, job libera capacidad, cero citas/outbox, ROLLBACK. Primer intento con canal api falló en restricción de customers; se repitió con web. Contrato api sigue pendiente.
 - Recuperación real acotada: outbox B18CFD19 `ceb50a2b-3ff1-4434-b95d-3e3193fb9d2d` estaba processed/intento1; sin otras filas activas, worker pausado, lease vencido simulado y timeout local inducido → retry_pending/intento2.
-- Se respetó backoff real de 60 s; segundo proceso llamó API real con MISMA clave → processed/intento3, MISMA cita y conteo1. Worker reanudado, salud DEV aprobada. No hubo nueva aprobación humana simulada.
 - Suites: 103/103 unittest (`.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`); 29/29 pytest Slack/notificaciones/worker. Avisos de deprecación Starlette/httpx preexistentes.
 - API y Adapter publicados solo DEV; credenciales/sesiones preservadas. Últimos respaldos privados n8n `/tmp/mazda-before-replay-status-601b1d27a595.json` y `/tmp/mazda-before-replay-lookup-4b765d124f57.json`.
 

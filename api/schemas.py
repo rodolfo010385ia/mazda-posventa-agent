@@ -176,12 +176,16 @@ class ReleaseHoldResponse(BaseModel):
 
 
 class DraftCustomerInput(BaseModel):
-    """Datos mínimos del solicitante para crear borrador V2.7."""
+    """Datos del solicitante para crear borrador V2.7.
 
-    first_name: str = Field(..., min_length=1, max_length=120)
-    last_name: str = Field(..., min_length=1, max_length=120)
+    Los campos se declaran opcionales para que la falta de cualquiera se responda con un solo
+    422 MISSING_REQUIRED_FIELDS en español; la obligatoriedad vive en `api/booking_requirements.py`.
+    """
+
+    first_name: str | None = Field(default=None, max_length=120)
+    last_name: str | None = Field(default=None, max_length=120)
     email: str | None = Field(default=None, max_length=254)
-    phone: str = Field(..., min_length=8, max_length=32)
+    phone: str | None = Field(default=None, max_length=32)
 
     @field_validator("last_name", mode="before")
     @classmethod
@@ -190,10 +194,13 @@ class DraftCustomerInput(BaseModel):
 
 
 class DraftVehicleInput(BaseModel):
-    """Datos mínimos del vehículo para crear borrador V2.7."""
+    """Datos del vehículo para crear borrador V2.7 (obligatoriedad en `api/booking_requirements.py`).
 
-    model: str = Field(..., min_length=1, max_length=120)
-    model_year: int | None = Field(default=2024, ge=1990, le=2035)
+    Sin año por defecto: antes se registraba 2024 cuando faltaba, lo que inventaba un dato.
+    """
+
+    model: str | None = Field(default=None, max_length=120)
+    model_year: int | None = Field(default=None, ge=1990, le=2035)
     odometer_km: int | None = Field(default=None, ge=0, le=2000000)
     vin: str | None = Field(default=None, max_length=32)
     vin_demo: str | None = Field(default=None, max_length=32)
@@ -219,7 +226,7 @@ class CreateDraftRequestPayload(BaseModel):
     message: str | None = Field(default=None, max_length=2000)
     # Síntoma crítico: la solicitud se registra como correctiva marcada para valoración prioritaria (migración 030).
     is_safety_critical: bool = False
-    privacy_notice_accepted: bool
+    privacy_notice_accepted: bool = False
     privacy_notice_version: str = Field(default="v2.5-syn", min_length=2, max_length=64)
     customer: DraftCustomerInput
     vehicle: DraftVehicleInput

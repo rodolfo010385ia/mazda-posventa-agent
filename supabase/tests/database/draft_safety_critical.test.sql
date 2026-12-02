@@ -52,10 +52,10 @@ select throws_ok(
     'privacy_notice_accepted', true,
     'privacy_notice_version', 'v2.5-syn',
     'customer', jsonb_build_object('first_name', 'Ana', 'last_name', 'Prueba', 'phone', '+525500000902'),
-    'vehicle', jsonb_build_object('model', 'MAZDA 3')
+    'vehicle', jsonb_build_object('model', 'MAZDA 3', 'model_year', 2022)
   ))$$,
   '22023',
-  null,
+  'Una solicitud con alerta crítica debe ser correctiva (SAFETY_REQUIRES_CORRECTIVE)',
   'una alerta crítica con servicio preventivo se rechaza'
 );
 
@@ -67,7 +67,7 @@ select public.create_draft_service_request(jsonb_build_object(
   'privacy_notice_accepted', true,
   'privacy_notice_version', 'v2.5-syn',
   'customer', jsonb_build_object('first_name', 'Ana', 'last_name', 'Prueba', 'phone', '+525500000903'),
-  'vehicle', jsonb_build_object('model', 'MAZDA 3')
+  'vehicle', jsonb_build_object('model', 'MAZDA 3', 'model_year', 2022)
 ));
 
 select is(

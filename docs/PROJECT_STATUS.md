@@ -3,6 +3,20 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Datos obligatorios homologados y causa real del webhook vacío (misma rama `fix/telegram-sesion-criticos`)
+
+**Objetivo autorizado.** El usuario pidió homologar los datos obligatorios para que un canal nuevo no quede inconsistente, reescribir las pruebas necesarias y agregar pruebas que lo garanticen; autorizó publicar en DEV y volver a registrar el webhook.
+
+**Implementado.** `api/booking_requirements.py` (lista única) aplicada en `create_draft_request` (`422 MISSING_REQUIRED_FIELDS`); esquemas sin año por defecto; migración `20261201003100_draft_sin_anio_inventado.sql` + reversa; Adapter con teléfono de 10–15 dígitos como la API. Pruebas actualizadas con datos completos y sintéticos (correos `@example.invalid`, VIN `SYNPY…` únicos): `test_draft_replay_vin`, `test_service_enablement`, `test_telegram_sesion_criticos`, `test_vin_and_reschedule`, `test_v27_audit_fixes` y las de integración `tests/api` (disponibilidad, chatbot y Telegram).
+
+**Causa real del webhook vacío.** `tests/api/test_telegram_v27_integration.py::test_03…` quitaba `TELEGRAM_BOT_TOKEN` del entorno, pero `scripts/register_telegram_webhook.py` lo tomaba de `secrets/deploy.dev.env` y llamaba `setWebhook` del bot DEV real con `https://example.invalid` (400); cada corrida de `pytest tests/api` dejaba al bot sin webhook (comprobado: registrado a las 04:38 y vacío tras la suite). Corregido: la prueba fuerza el token vacío y un proxy inexistente; el script rechaza dominios reservados (`.invalid`, `.example`, `.test`, `localhost`) antes de llamar; prueba nueva `test_03b`. Tras el cambio, la suite completa corre y el webhook sigue registrado. La prueba ya no «falla por entorno»: fallaba por el 400 de Telegram.
+
+**Probado.** `python/test_homologacion_datos_obligatorios.py` (14) y mutaciones en API, Adapter y formulario (cada una detectada). `unittest discover -s python`: OK. `pytest tests/api`: 102/102. Node 34/35 (falta `.env.qa.local`). pgTAP con la 031 en ROLLBACK: `approval_confirmation_v2` 110/110, `draft_safety_critical` 7/7, `draft_required_fields` 3/3, `audit_events_console` 18/18, `audit_findings_rules` 12/12.
+
+**Publicación DEV.** Respaldo de esquema previo (privado); migración 031 aplicada y registrada, pgTAP 3/3 contra la base migrada; imágenes `infra-*-dev:pre-homologacion`; `api-dev`/`worker-dev` reconstruidos; Adapter (`Evaluar Persistencia`) publicado con respaldo `/tmp/mazda-before-homolog-EH7RKv0Dpm5sCN78.json`, credenciales y `staticData` intactos; webhook re-registrado. En vivo: borrador sin correo por la API → `422` «falta: un correo electrónico válido» y 0 solicitudes creadas.
+
+**Reversa.** `rollback_031_draft_sin_anio_inventado.sql`; imágenes `:pre-homologacion`; `import:workflow` del respaldo del Adapter.
+
 ### 2026-12-01 — Telegram: servicio, teléfono y sesión; casos críticos como solicitud correctiva (rama `fix/telegram-sesion-criticos`)
 
 **Objetivo autorizado.** Corregir las fallas 2, 3 y 4 encontradas en la prueba real por Telegram, descartar la 1 por aclaración del usuario y registrar los casos críticos como solicitud correctiva para valoración de un asesor. El usuario autorizó publicar en DEV.
@@ -26,7 +40,7 @@
 
 | Telegram real (usuario): `/nueva` → alineación en SYN-065 → `ACEPTO` → `5512345678 Mazda 3 2022` (#440–#444) | La compuerta pidió ACEPTO y guardó `SRV-CORR-ALIN`/SYN-065; el teléfono sin `+52` se reconoció; el orquestador recibió `service_code`, `Verificar Servicio Solicitado` respondió `no_habilitado` sin Gemini y el bot ofreció SYN-064, SYN-066 y SYN-001 y los servicios de SYN-065. |
 
-**Webhook de Telegram DEV.** Volvió a aparecer vacío antes de esta prueba (tercera vez registrada) y se re-registró. Se comprobó que reiniciar n8n DEV no lo borra y no hay en esta máquina procesos que usen el bot; el único Telegram Trigger está en un workflow inactivo sin credenciales. Algo externo llama a `deleteWebhook` con el token DEV: preguntar a los demás agentes antes de usar `getUpdates`.
+**Webhook de Telegram DEV.** Volvió a aparecer vacío antes de esta prueba y se re-registró. La causa se encontró después: la prueba `test_03` de `tests/api` (ver la entrada de homologación).
 
 **No ejecutado.** Registro completo por Telegram de una solicitud crítica (crearía apartado, aviso a Slack y correo) y la falla 4 con apellido y horario en mensajes separados (cubierta por pruebas; en vivo la reserva previa REQ-DRF-583E75CA se creó enviando ambos en un mensaje).
 

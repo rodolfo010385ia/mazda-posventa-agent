@@ -61,14 +61,15 @@ if (!valid.valid || valid.payload.customer.last_name !== 'Prueba') {
         with self.assertRaises(ValueError):
             build_webhook_params("http://inseguro.local", "/webhook/tg", "token_muy_largo_123456")
         with self.assertRaises(ValueError):
-            build_webhook_params("https://demo.example", "/webhook/tg", "corto")
+            build_webhook_params("https://n8n.posventa-demo.ts.net", "/webhook/tg", "corto")
         with self.assertRaises(ValueError):
-            build_webhook_params("https://demo.example", "/webhook/tg", "token con espacios no valido!")
+            build_webhook_params("https://n8n.posventa-demo.ts.net", "/webhook/tg", "token con espacios no valido!")
         with self.assertRaises(ValueError):
-            build_webhook_params("https://demo.example", "/webhook/tg", "a" * 257)
+            build_webhook_params("https://n8n.posventa-demo.ts.net", "/webhook/tg", "a" * 257)
 
-        params = build_webhook_params("https://demo.example/", "/webhook/v1/mazda-posventa/telegram-adapter", "secreto_sintetico_123456")
-        self.assertEqual(params["url"], "https://demo.example/webhook/v1/mazda-posventa/telegram-adapter")
+        # Host sintético que no es dominio reservado: el script ahora rechaza .example/.invalid/.test.
+        params = build_webhook_params("https://n8n.posventa-demo.ts.net/", "/webhook/v1/mazda-posventa/telegram-adapter", "secreto_sintetico_123456")
+        self.assertEqual(params["url"], "https://n8n.posventa-demo.ts.net/webhook/v1/mazda-posventa/telegram-adapter")
         self.assertEqual(params["secret_token"], "secreto_sintetico_123456")
 
     def test_panel_uses_pending_confirmation_outcome(self) -> None:

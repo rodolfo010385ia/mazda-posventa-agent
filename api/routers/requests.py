@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 from uuid import UUID
@@ -9,6 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Response, status
 
 from api.auth import ActorContext, enforce_dealer_isolation, get_gateway, require_authenticated_actor
+from api.booking_requirements import missing_booking_fields, missing_fields_message
 from api.config import Settings, get_settings
 from api.routers.branches import resolve_branch
 from api.schemas import CreateDraftRequestPayload, DraftRequestResponse, RequestReplayPayload, VinCheckResponse
@@ -131,6 +133,16 @@ async def create_draft_request(
     actor: ActorContext = Depends(require_authenticated_actor),
     gateway: SupabaseGateway = Depends(get_gateway),
 ) -> DraftRequestResponse:
+    # Misma lista de datos obligatorios para todos los canales (formulario, chat, Telegram o uno nuevo).
+    missing = missing_booking_fields(body)
+    if missing:
+        raise SupabaseAPIError(
+            422,
+            "MISSING_REQUIRED_FIELDS",
+            missing_fields_message(missing),
+            json.dumps(missing),
+        )
+
     branch_ref = str(body.dealer_id) if body.dealer_id else (body.dealer_code or "").strip()
     if not branch_ref:
         raise SupabaseAPIError(
@@ -144,7 +156,7 @@ async def create_draft_request(
 
     customer_payload: dict[str, Any] = {
         "first_name": body.customer.first_name.strip(),
-        "last_name": body.customer.last_name,
+        "last_name": body.customer.last_name.strip(),
         "phone": body.customer.phone.strip(),
     }
     if body.customer.email:
