@@ -183,3 +183,10 @@
 - **Garantía:** `python/test_homologacion_datos_obligatorios.py` cruza la lista de la API con el Adapter y el formulario (falla si un dato nuevo no se refleja en todas las capas, si el Adapter enviaría algo que la API rechaza o si cambian las reglas de correo, nombres genéricos o VIN). Se comprobó con mutaciones que detecta la omisión del correo en la API, en el Adapter o del año en el formulario.
 - **Alternativas descartadas:** exigir solo el correo (dejaba los demás huecos) o endurecer la base con toda la lista (duplicaría la regla y obligaría a reescribir las fixtures pgTAP sin beneficio, porque solo la API llama a la función).
 
+### 2026-12-02 — Leaflet alojado en el portal en lugar del CDN
+- **Contexto:** el selector de agencias usa Leaflet + OpenStreetMap desde el 2026-11-25 (`91fa735`); nunca usó Google Maps (Google Maps solo aparece como enlace «cómo llegar» en el correo y la confirmación). El servidor local `scripts/dev_panel_server.py` aplica desde el 2026-11-23 una CSP `script-src 'self'; style-src 'self'; img-src 'self'` que bloqueaba Leaflet desde `unpkg.com` y las teselas, por lo que en local siempre se veía la «Vista esquemática offline».
+- **Decisión (elegida por el usuario):** alojar Leaflet 1.9.4 en `frontend/vendor/leaflet/` (archivos oficiales del paquete npm, integridad `sha512` verificada, licencia BSD-2-Clause incluida) y abrir la CSP solo para imágenes: `img-src 'self' data: https://*.tile.openstreetmap.org`.
+- **Motivo:** no se carga código de terceros en el navegador y la CSP sigue estricta para scripts y estilos; el mapa funciona igual en local y en TEST (`Dockerfile.web` copia todo `frontend/`).
+- **Alternativas descartadas:** permitir `unpkg.com` en la CSP (el portal confiaría en código servido por un tercero) y Google Maps interactivo (requiere clave de API con cuenta de facturación y abrir la CSP a varios dominios de Google).
+- **Costo:** ~165 KB en el repositorio; actualizar Leaflet requiere repetir la descarga y verificación (ver `frontend/vendor/leaflet/README.md`).
+

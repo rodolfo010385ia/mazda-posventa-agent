@@ -66,15 +66,15 @@
 - [x] Conectar el contenedor n8n a la red Docker de Supabase.
 - [x] Comprobar resolución DNS del servicio PostgreSQL desde n8n.
 - [x] Comprobar respuesta HTTP 200 del API REST de Supabase desde n8n.
-- [ ] Crear y guardar el workflow principal.
+- [x] Crear y guardar el workflow principal: Adapter multicanal e IA_agentTools versionados en `n8n/workflows/` sin credenciales y publicados en n8n DEV (evidencia en `docs/PROJECT_STATUS.md`, 2026-12-01).
 - [ ] Configurar credenciales de mínimo privilegio en n8n.
-- [ ] Validar una consulta REST autenticada.
-- [ ] Validar y normalizar entradas.
-- [ ] Incorporar Gemini para clasificación y orientación inicial.
-- [ ] Implementar límites, escalamiento y manejo de errores.
-- [ ] **TO DO transversal — Observabilidad, bitácora estructurada y trazabilidad E2E contra errores silenciosos** (avance 2026-11-30 en `feature/dashboard-asesor`, solo DEV: `X-Correlation-ID` en FastAPI, `error_logs` activa, eventos de ciclo de vida, telemetría y entregas persistidas — migración 026; pendiente n8n DEV, frontend `Ref:` y `trace_lookup`): propagación unificada de `X-Correlation-ID` (Web/Telegram/Asesor → n8n → FastAPI → Supabase → SMTP/Workers), logs JSON estructurados en Cloud Run, activación real de `public.error_logs` (incluyendo auditoría de fallbacks en n8n con `$execution.id`), eliminación de bloques `catch` mudos en frontend y CLI `scripts/trace_lookup.py` sin exposición de PII ni secretos (detalle de 5 pasos en `docs/PROJECT_STATUS.md`). Avance 2026-12-01: Consola de auditoría Fase 1 (migración 027 `audit_events`, entradas/salidas completas de API, correo y Slack; página `auditoria.html` solo admin) en DEV; pendientes Fase 2 (Gemini y n8n), Fase 3 (errores del navegador y hallazgos) y agente de monitoreo.
+- [x] Validar una consulta REST autenticada: herramientas del agente y borradores con `X-API-Key` contra FastAPI DEV; un borrador incompleto responde 422 y uno completo 201 (2026-12-02).
+- [x] Validar y normalizar entradas: `Normalizar Contrato Multicanal`, contrato del orquestador (incluye `service_code`) y lista única de datos obligatorios en la API (`api/booking_requirements.py`); entrada malformada → 400 (matriz 2026-12-02).
+- [x] Incorporar Gemini para clasificación y orientación inicial: intents preventivo, correctivo, ambiguo y fuera de alcance clasificados en DEV (`docs/evidencias/matriz-agente/2026-12-02-matriz-casos-agente.md`).
+- [x] Implementar límites, escalamiento y manejo de errores: guardias deterministas (síntomas críticos con variantes, prompt injection 403, servicio no habilitado), caso crítico como solicitud correctiva prioritaria, límite de consultas de horarios y error manejado sin respaldo obsoleto (PR #16, #17 y #19).
+- [ ] **TO DO transversal — Observabilidad, bitácora estructurada y trazabilidad E2E contra errores silenciosos** (avance 2026-11-30 en `feature/dashboard-asesor`, solo DEV: `X-Correlation-ID` en FastAPI, `error_logs` activa, eventos de ciclo de vida, telemetría y entregas persistidas — migración 026; pendiente n8n DEV, frontend `Ref:` y `trace_lookup`): propagación unificada de `X-Correlation-ID` (Web/Telegram/Asesor → n8n → FastAPI → Supabase → SMTP/Workers), logs JSON estructurados en Cloud Run, activación real de `public.error_logs` (incluyendo auditoría de fallbacks en n8n con `$execution.id`), eliminación de bloques `catch` mudos en frontend y CLI `scripts/trace_lookup.py` sin exposición de PII ni secretos (detalle de 5 pasos en `docs/PROJECT_STATUS.md`). Avance 2026-12-01: Consola de auditoría Fases 1–3 integradas en `main` y DEV (migraciones 027–029: entradas/salidas de API, correo, Slack, n8n y Gemini; errores del navegador; hallazgos por reglas). Pendientes: agente de monitoreo (Fase 4) y promoción a `TEST`.
 
-**Estado:** infraestructura y conectividad básica comprobadas. Ver `docs/ESTADO_ACTUAL.md` para evidencia de la integración de solo lectura.
+**Estado:** orquestación con n8n + Gemini comprobada en DEV por web y Telegram (2026-12-02). Pendiente: revisión documentada de credenciales de mínimo privilegio y promoción a `TEST`.
 
 ### Fase 5 — Aprobación humana
 - [x] Configurar canal/app de pruebas Slack DEV: autenticación, canal privado y callback HTTPS comprobados (2026-11-30).
@@ -90,13 +90,13 @@
 Checkpoint 2026-11-30: 103/103 unittest y 29/29 pytest focalizadas; expiración SQL reversible y negativos vivos documentados. E2E integral sigue abierto por pendientes explícitos del relevo. Nuevo objetivo autorizado: dashboard del asesor en `feature/dashboard-asesor` desde el SHA del checkpoint de `feature/e2e-infra-automation`, con contacto del cliente y filtro Modalidad; ver `docs/relevos/2026-11-30-checkpoint-dev-dashboard-asesor.md`.
 - [x] Comprobar en DEV el dashboard del asesor con contacto, filtro Modalidad y lectura multiagencia mediante el Panel temporal `:4175` y la API paralela `:8001`. Ese SHA no se verificó con la API compartida `:8000` ni se repitió la decisión multiagencia. La publicación en el stack compartido y el E2E integral siguen abiertos.
 - [ ] Conservar versión V1.
-- [ ] Ejecutar casos normal, ambiguo, fuera de alcance, prompt injection, error API y entrada malformada.
+- [x] Ejecutar casos normal, ambiguo, fuera de alcance, prompt injection, error API y entrada malformada: 8/8 conforme en DEV, más servicio no habilitado y caso crítico (`docs/evidencias/matriz-agente/2026-12-02-matriz-casos-agente.md`). Observación abierta: el agente omitió un sábado con horarios.
 - [ ] Aplicar mejoras controladas para V2.
 - [x] Probar recuperación y evitar duplicados por reintentos en DEV: replay de update Telegram sin Gemini/escrituras y recuperación de lease/timeout con misma clave y cita única (checkpoint 2026-11-30).
 - [ ] Probar historial de vehículo antes y después de transferencia de propietario.
 - [ ] Guardar capturas numeradas con datos sintéticos.
 
-**Estado:** pendiente de la implementación del flujo.
+**Estado:** matriz de casos del agente y homologación de datos obligatorios comprobadas en DEV (2026-12-02); pendientes V1/V2 formal, historial de transferencia de propietario, capturas numeradas y E2E integral.
 
 ### Fase 7 — Reporte académico y entrega
 - [ ] Completar el formato `Formato_Reporte_U3_T3.4.docx`.

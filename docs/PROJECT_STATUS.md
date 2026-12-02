@@ -3,6 +3,26 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-02 — Cierre de pendientes y relevo (rama `fix/cierre-pendientes-relevo`)
+
+**Objetivo autorizado.** Cerrar el grupo A de pendientes para poder hacer el relevo a los demás agentes.
+
+**Implementado.**
+- `python/test_vin_and_reschedule.py`: el nombre, los correos y el teléfono reales del usuario se reemplazaron por datos sintéticos (`Ana Prueba`, `ana.prueba@example.invalid`, `+525500000964`). Siguen en el historial de Git; no se reescribió la historia.
+- `frontend/js/dealer-map.js`: el ícono de agrupación del mapa ya no genera `style="…"` (clases `mz-cluster-badge` en `chat.css`); `test_dev_panel_server` verifica que ningún `frontend/js/*.js` genere estilos en línea.
+- Consola de auditoría: 0 hallazgos abiertos (3 revisados y 7 descartados, cada uno con nota de evidencia).
+- Matriz de casos del agente en DEV: 8/8 conforme (`docs/evidencias/matriz-agente/2026-12-02-matriz-casos-agente.md`).
+- ROADMAP actualizado solo con lo comprobado.
+- Relevo: `docs/relevos/2026-12-02-claude-cierre-y-relevo.md`.
+
+**Mapa de distribuidores.** La CSP del servidor local bloqueaba Leaflet desde `unpkg.com` (en local siempre se veía la «Vista esquemática offline»; el selector nunca fue de Google Maps). A pedido del usuario, Leaflet 1.9.4 se aloja en `frontend/vendor/leaflet/` (integridad npm verificada, licencia incluida) y la CSP solo admite además imágenes `data:` y de `*.tile.openstreetmap.org`. Verificado en el navegador contra `:4175`: Leaflet 1.9.4 cargado, 12/12 teselas, 32 íconos de agrupación con clase y 0 violaciones de CSP; al elegir una agencia el mapa se acerca y muestra la tarjeta.
+
+**Hallazgo abierto.** En la matriz, el agente omitió el sábado 5-dic, que tenía horarios.
+
+**Probado.** `unittest discover -s python`: OK. `pytest tests/api`: 102/102. Node 34/35 (falta `.env.qa.local`). pgTAP `audit_n8n_collector` 12/12.
+
+**No ejecutado.** Cambios en DEV fuera de la consola (solo frontend, pruebas y documentos; el frontend se sirve desde la carpeta y no requiere publicación).
+
 ### 2026-12-01 — Datos obligatorios homologados y causa real del webhook vacío (misma rama `fix/telegram-sesion-criticos`)
 
 **Objetivo autorizado.** El usuario pidió homologar los datos obligatorios para que un canal nuevo no quede inconsistente, reescribir las pruebas necesarias y agregar pruebas que lo garanticen; autorizó publicar en DEV y volver a registrar el webhook.

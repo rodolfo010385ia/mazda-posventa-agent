@@ -170,8 +170,9 @@ const CP_PREFIX_STATE = [
 ];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+// Leaflet 1.9.4 alojado en el portal (frontend/vendor/leaflet): la CSP solo permite scripts y estilos propios.
+const LEAFLET_CSS_URL = 'vendor/leaflet/leaflet.css';
+const LEAFLET_JS_URL = 'vendor/leaflet/leaflet.js';
 
 const MEXICO_OUTLINE_POINTS = [
   [48, 36], [108, 46], [166, 62], [244, 70], [308, 66], [356, 118],
@@ -382,10 +383,11 @@ export function initDealerMapController({
         const coord = STATE_COORDS[stName];
         if (!coord) continue;
         const hasSel = items.some((b) => b.code === selectedCode);
-        const bg = hasSel || items.length >= 3 ? '#9e1b32' : '#14181f';
+        // Sin atributo style: la CSP del portal (style-src 'self') lo bloquea; el color va por clase.
+        const tone = hasSel || items.length >= 3 ? 'mz-cluster-badge--accent' : 'mz-cluster-badge--dark';
         const icon = L.divIcon({
           className: 'mz-leaflet-cluster',
-          html: `<div style="width:28px;height:28px;border-radius:50%;background:${bg};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,0.3);">${items.length}</div>`,
+          html: `<div class="mz-cluster-badge ${tone}">${items.length}</div>`,
           iconSize: [28, 28],
           iconAnchor: [14, 14],
         });
