@@ -3,6 +3,78 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-02 — Horario solo con consentimiento y folio único por caso en Telegram (Adapter, DEV)
+
+**Origen.** La prueba en vivo del caso crítico por Telegram (después de la cita `CONF-SYN065-51B29F34`):
+- El Adapter intentó apartar las 10:00 de la cita anterior sin preguntar. Cuando el cliente pidió «mañana a las 12:00», volvió a usar las 10:00 con la etiqueta «12:00». No se apartó nada porque no había cupo.
+- Cada mensaje creó un folio nuevo para el mismo auto (`REQ-DRF-619DD888`, `REQ-DRF-155CD3B2`).
+
+**Regla del usuario.** Nunca se aparta un horario que el cliente no pidió explícitamente; el bot solo puede proponer otro. El mensaje debe decir qué horario se apartó o cuál falló.
+
+**Causas.**
+- «Evaluar Persistencia»: el horario guardado en la sesión ganaba sobre el elegido en el mensaje, y nunca se borraba después de usarse.
+- «Formatear Respuesta Canal»: en Telegram solo guardaba el folio si podía leer el nodo del borrador, y en el task runner de n8n esa lectura llega vacía. En web sí se guardaba porque usa el folio de cualquier fuente. Reproducido con una conversación Telegram sintética: la sesión guardaba el horario pero no el folio.
+
+**Corrección (Adapter).**
+- **Horario:**
+  - Solo cuenta lo que el cliente eligió: lo escrito en el mensaje (si dio una hora, el horario debe empezar a esa hora) o el clic en el formulario web (`chosen_by_customer`).
+  - Lo del mensaje actual gana sobre lo guardado.
+  - El horario se retira de la sesión al intentar apartarlo y nunca se reintenta.
+  - Un caso crítico nuevo empieza sin horario, y los horarios guardados sin marca se ignoran.
+  - Si falla, el mensaje nombra el horario, aclara «No apartamos ningún otro horario» y sugiere `/horarios`.
+- **Folio:**
+  - Telegram guarda el folio de cualquier fuente y si ya tiene horario apartado (`request_hold_active`).
+  - Un folio abierto recibe el horario elegido por el camino nuevo «If Apartar Folio Existente» → «Preparar Apartado Folio Existente» → «If Tiene Slot Para Hold», sin crear otro folio.
+  - Un caso nuevo en el mismo chat (otro VIN o síntoma crítico después de una cita apartada) empieza sin folio.
+  - El aviso de «Nueva consulta» dice `/nueva` en Telegram.
+
+**Pruebas.**
+- `python/test_horario_consentimiento.py` (6) y `python/test_telegram_folio.py` (5). Las de horario fallan las 6 con el código anterior.
+- `test_homologacion_datos_obligatorios.py` ahora marca el horario del formulario como elección del cliente.
+- Python 211 OK; `pytest tests/api` 123/123; Node 40/40.
+
+**Publicación DEV (autorizada por el usuario).**
+- Respaldo `/tmp/mazda-before-folios-EH7RKv0Dpm5sCN78-*.json`. Import + publish + reinicio; el Adapter vivo quedó igual al repo (29 nodos), con credenciales y `staticData` intactos.
+- **Telegram sintético contra el Adapter vivo** (por el webhook de chat; no envía nada a Telegram):
+  - el horario lleno no se apartó y Gemini propuso otros;
+  - las 11:00 del 05-12 crearon `REQ-DRF-CE8311B7` y la sesión **sí guardó el folio**;
+  - un síntoma crítico después reinició el caso sin folio ni horario, sin llamadas a la API, y pidió elegir horario.
+- La API aceptó un apartado sobre un folio existente sin `service_id` (`REQ-DRF-78BAA87B`, 201): dedujo el servicio y pasó a `pending_parts_verification`.
+
+**Datos sintéticos creados en esta verificación.** `REQ-DRF-AB02D410`, `REQ-DRF-4616B654`, `REQ-DRF-CE8311B7` y `REQ-DRF-78BAA87B` (correos `@example.invalid`; sus apartados vencen solos en 15 min). Siguen los borradores huérfanos de la prueba en vivo: `REQ-DRF-619DD888` y `REQ-DRF-155CD3B2`.
+
+**Pendiente.** Commit y PR. La sesión de Telegram del usuario conserva datos del caso anterior: conviene empezar con `/nueva`.
+
+### 2026-12-02 — H1 y H2: Funnel limitado y orquestador IA con llave propia (DEV)
+
+**Objetivo autorizado.** Aplicar en DEV los hallazgos H1 y H2 de `docs/arquitectura/credenciales-n8n-minimo-privilegio.md` y cerrar con una prueba en vivo de Telegram y Slack.
+
+**H1: Funnel `:443` limitado.**
+- **Antes:** `/ → 127.0.0.1:5678` (toda la raíz de n8n DEV) más `/api/v1/slack/interactions`.
+- **Ahora:** solo `/webhook/v1/mazda-posventa/telegram-adapter` (n8n) y `/api/v1/slack/interactions` (API). Se agregó primero la ruta de Telegram y después se quitó la raíz, para no cortar el bot. `:8443` (TEST) sin cambios.
+- **Comprobado desde el host público:** el editor, `/rest`, `/signin`, la API de n8n, el orquestador y los webhooks del Bridge reciben el 404 de Tailscale. Telegram llega a n8n («not registered for GET») y Slack a la API (405 a GET). `getWebhookInfo`: 0 pendientes y sin error.
+- **Respaldo:** `tailscale serve status --json` guardado fuera del repo antes del cambio. Reversa: `tailscale funnel --bg --https=443 http://127.0.0.1:5678` vuelve a publicar la raíz.
+
+**H2: orquestador IA con autenticación.**
+- Credencial nueva en n8n DEV «Orquestador Interno» (`httpHeaderAuth`, encabezado `X-Orchestrator-Key`, llave aleatoria importada con `n8n import:credentials`; no se mostró ni se guardó en el repo ni en `secrets/`).
+- «Webhook Entrada» del IA_agentTools usa `authentication: headerAuth` y «Llamar Orquestador Central» del Adapter envía la llave (`genericCredentialType` / `httpHeaderAuth`). Ambos workflows activos, publicados e iguales al repo, con `staticData` y conexiones intactos. Respaldos en `/tmp/mazda-before-H2-*.json` (fuera y dentro del contenedor).
+- `scripts/promote_n8n_workflows.py`: `--orchestrator-cred-id` asigna la credencial propia del orquestador; la llave de FastAPI ya no se pone en ese nodo, y la promoción se detiene si falta. Prueba nueva en `python/test_e2e_infra.py`.
+- **Comprobado:** sin llave o con una llave falsa el orquestador responde 403 («Authorization data is wrong!»). Por el chat web, una sesión sintética pasó Adapter → orquestador (ejecución 468) → Gemini, `outcome: ok`.
+
+**Pruebas.** Python unittest 200 OK; `pytest tests/api` 123/123.
+
+**Prueba en vivo (usuario, 02-12 22:01–22:09 UTC).**
+- **Telegram** (por la ruta nueva del Funnel): consentimiento → teléfono, modelo y síntoma → el orquestador con la llave nueva respondió con horarios de SYN-065 (ejecución 472) → correo, VIN y horario → apellido en un mensaje aparte → `REQ-DRF-41F18AA4` correctiva, horario apartado y correo «corrective_received» enviado.
+- **Panel `:4174`:** el asesor marcó refacciones disponibles → `pending_approval` → aviso `slack_pending_approval` enviado.
+- **Slack** (por la ruta del Funnel): «Autorizar» → `POST /api/v1/slack/interactions` 200 → botones retirados (`slack_update`) → el worker confirmó la cita `CONF-SYN065-51B29F34` → correo «advisor_confirmed». Ningún envío con error.
+- Con esto queda probado en vivo que el apellido y el horario se conservan entre mensajes separados. El caso crítico completo por Telegram sigue sin prueba en vivo.
+
+**Observaciones para después (no corregidas).**
+- El nombre del perfil de Telegram tiene prioridad sobre el que escribe el cliente: «Me llamo Prueba Funnel» se ignoró y quedó el nombre del perfil.
+- En el turno de correo, VIN y horario, Gemini llamó a la herramienta de reprogramación con un folio que no existía (`REQ-DRF-4567`) y canal `web`. La API la rechazó (`422 VERIFICATION_REQUIRED`) y el flujo siguió bien, pero el agente no debería inventar folios. Conviene revisarlo en el prompt o con una guardia antes de la herramienta.
+
+**Pendiente.** Commit y PR (sin autorización todavía). H4 (llave de Gemini propia), H5 y H6 (limpieza con confirmación). En TEST, `:8443` publica su raíz y requiere el mismo cambio al promover, con la credencial del orquestador creada en TEST.
+
 ### 2026-12-02 — Cierre de pendientes menores (rama `fix/cierre-pendientes-02-12`, antes `fix/agente-etiqueta-criticas`)
 
 **Objetivo autorizado.** Cerrar en un mismo PR, además de la etiqueta «críticas» del agente (entrada siguiente), cinco pendientes: modalidad en `/horarios`, canal `api` en borradores, suite QA sin `.env.qa.local`, revisión de credenciales n8n y rutas locales en documentos.

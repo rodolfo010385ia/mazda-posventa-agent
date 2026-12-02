@@ -208,3 +208,17 @@
 - **Credenciales n8n:** revisión de solo lectura en `docs/arquitectura/credenciales-n8n-minimo-privilegio.md`. Los cambios propuestos (Funnel solo con las rutas externas, autenticación del webhook del orquestador, llave de Gemini propia y limpieza de credenciales sin uso) requieren autorización.
 - **Rutas locales en documentos:** los enlaces `file:///Users/…` pasan a rutas relativas y el host del Funnel a `<funnel-host>`. `infra/docker-compose.n8n-env.yml` conserva el host porque es configuración de TEST/PROD.
 - **Agente: solo métricas medidas (2026-12-02):** un hallazgo del agente debe citar datos de `kpis`, `serie_horaria` o `errores_principales`. Las listas `hallazgos_abiertos` y `hallazgos_cerrados_recientes` son contexto para no repetir hallazgos. Si sirvieran de métrica, la unión por métrica juntaría problemas distintos bajo un mismo título, como ocurrió en DEV a las 18:07. Un hallazgo que solo cita contexto se descarta.
+
+### 2026-12-02 — Funnel solo con entradas externas y orquestador IA con llave propia (H1, H2)
+- **Decisión:** el Funnel `:443` de DEV publica solo el webhook de Telegram y las interacciones de Slack. El webhook del orquestador IA exige el encabezado `X-Orchestrator-Key` de la credencial «Orquestador Interno», que solo envía el Adapter.
+- **Motivo:** la raíz publicada exponía el editor, la API REST y todos los webhooks de n8n. El orquestador sin autenticación permitía saltarse las validaciones del Adapter y gastar la cuota de Gemini.
+- **Alternativas:** cerrar el Funnel por completo (rompe Telegram y Slack, que necesitan una URL pública), o solo autenticar el orquestador (deja expuesto el editor). Se aplicaron las dos medidas: H1 cierra la exposición y H2 es un segundo candado si el Funnel se abre por error.
+- **Costo y limitaciones:** el editor de n8n DEV solo se usa en local (`127.0.0.1:5678`). Una llave más que rotar. La promoción exige `--orchestrator-cred-id` y la credencial creada en cada ambiente.
+- **Impacto:** solo DEV. TEST (`:8443`) requiere el mismo cambio cuando se promueva.
+
+### 2026-12-02 — El horario se aparta solo con consentimiento explícito; un folio por caso en Telegram
+- **Decisión del usuario:** nunca se aparta un horario que el cliente no haya pedido explícitamente. El bot puede proponer otro, pero no apartarlo, y la respuesta dice qué horario se apartó o cuál falló.
+- **Regla implementada:** cuenta lo escrito en el mensaje (con hora coincidente) o el clic en el formulario. Lo del mensaje actual gana sobre lo guardado; el horario se usa una sola vez; un caso crítico nuevo empieza sin horario.
+- **Folio:** en Telegram, un caso abierto conserva su folio y el horario se aparta sobre ese folio. Un caso nuevo (otro VIN o síntoma crítico después de una cita apartada) empieza con folio nuevo; `/nueva` también reinicia.
+- **Alternativas:** deduplicar en la API (rechazar un segundo borrador abierto para el mismo VIN) queda como defensa adicional a evaluar. No se adoptó ahora porque cambia el contrato de la API y requiere migración; la causa estaba en la memoria del Adapter.
+- **Impacto:** solo el Adapter en DEV. TEST requiere promover el mismo workflow.
