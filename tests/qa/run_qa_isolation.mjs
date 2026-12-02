@@ -591,7 +591,16 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Error ejecutando suite QA:', err.message);
-  process.exit(1);
-});
+// Dentro de `node --test tests/qa/*.mjs` (NODE_TEST_CONTEXT) y sin `.env.qa.local`, la suite remota
+// se reporta como omitida en vez de fallar. Ejecutada directamente, la falta del archivo sigue siendo un error.
+if (process.env.NODE_TEST_CONTEXT && !fs.existsSync(ENV_PATH)) {
+  const { default: test } = await import('node:test');
+  test('aislamiento RLS remoto (suite QA)', {
+    skip: 'falta .env.qa.local; ejecútala con: node tests/qa/run_qa_isolation.mjs'
+  }, () => {});
+} else {
+  main().catch((err) => {
+    console.error('Error ejecutando suite QA:', err.message);
+    process.exit(1);
+  });
+}
