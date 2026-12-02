@@ -232,6 +232,10 @@ out.disp = run(nodes.disp, { service_enabled: false, total_slots: 0, slots: [],
   service_notice_es: 'Alineación y balanceo no está habilitado en Concesionaria ficticia 065.',
   service_alternatives: { other_branches: [{ dealer_code: 'SYN-064' }], same_branch_services: [] } },
   { 'Normalizar Contrato Multicanal': { ...tgNorm, availability_query: { dealer_code: 'SYN-065', date: '2026-12-02' } } }, {}).body;
+// Misma hora con espacio preventivo y correctivo: se agrupa por modalidad (DEV #309).
+const slot = (type, h) => ({ service_type: type, local_starts_at: h + ':00:00', local_ends_at: (Number(h) + 1) + ':00:00', available_capacity: 1 });
+out.dispMixed = run(nodes.disp, { service_enabled: null, slots: [slot('preventive', '09'), slot('corrective', '09'), slot('preventive', '10'), slot('corrective', '10')] },
+  { 'Normalizar Contrato Multicanal': { ...tgNorm, availability_query: { dealer_code: 'SYN-064', date: '2026-12-02' } } }, {}).body;
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -296,6 +300,13 @@ class AdapterSinEscalamientoFalsoTests(unittest.TestCase):
         self.assertEqual(body["slots"], [])
         self.assertIn("no está habilitado", body["message_es"])
         self.assertEqual(body["service_alternatives"]["other_branches"][0]["dealer_code"], "SYN-064")
+
+    def test_disponibilidad_rapida_distingue_modalidad(self):
+        body = self.out["dispMixed"]
+        self.assertEqual(body["outcome"], "availability_listed")
+        lines = body["message_es"].split("\n")
+        self.assertEqual(lines[1], "Preventivo: 09:00–10:00 (cupo 1), 10:00–11:00 (cupo 1)")
+        self.assertEqual(lines[2], "Correctivo: 09:00–10:00 (cupo 1), 10:00–11:00 (cupo 1)")
 
 
 class OrquestadorValidaServicioTests(unittest.TestCase):
