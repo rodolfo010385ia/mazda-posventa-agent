@@ -1616,3 +1616,21 @@ button:focus-visible {
   width: 100%;
   min-height: 38px;
 }
+
+/* Ícono de agrupación de agencias en el mapa (antes estilo en línea, bloqueado por la CSP). */
+.mz-cluster-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  border: 2px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.mz-cluster-badge--accent { background: #9e1b32; }
+.mz-cluster-badge--dark { background: #14181f; }
+

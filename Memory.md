@@ -1,29 +1,14 @@
 # Memory.md — Relevo compartido
 
-## PR #13 y #12 integrados en main: 2026-12-01
-- PR #13 (merge bf958cc): API valida `dealer_services` antes del borrador → 409 `SERVICE_NOT_ENABLED` con alternativas; Orquestador exige `service_code`; Adapter ya no responde `escalated_to_human` sin folio ni alerta. test_service_enablement 19.
-- PR #12: 5 `style=` de `chat.html` → clases en `chat.css`; CSP local con `report-uri /api/v1/csp-report` (log `CSP_VIOLATION`); evidencias en `docs/evidencias/csp-chat/`. Pendiente: `dealer-map.js` aún crea `style=` en el ícono del mapa.
+## Cierre y relevo: 2026-12-02 (main b04078e + PR de cierre)
+- Relevo completo en docs/relevos/2026-12-02-claude-cierre-y-relevo.md; leer su sección 1: borradores exigen la lista de api/booking_requirements.py (422 MISSING_REQUIRED_FIELDS), el test_03 viejo de tests/api borraba el webhook Telegram DEV, migraciones 027–031 aplicadas solo en DEV.
+- Integrados el 2026-12-01: PR #11/#14 consola de auditoría y worker --loop; #12 CSP chat; #13 servicio↔agencia; #16 guardia crítica con variantes; #17 verificación de servicio antes del agente, calendario en español, respaldo retirado; #18 contacto ficticio; #19 sesión Telegram, crítico → SRV-CORR-DIAG con is_safety_critical, datos homologados.
+- Usuario: la app solo agenda mantenimiento; «escalar» crítico/correctivo = valoración de asesor como cita con datos mínimos; la compuerta de Telegram (ACEPTO, teléfono, modelo) es correcta.
+- DEV al cierre: api-dev/worker-dev y n8n = main; webhook Telegram registrado; consola sin hallazgos abiertos; matriz del agente 8/8 (docs/evidencias/matriz-agente/). TEST/PROD sin cambios.
+- Pendientes: Leaflet bloqueado por CSP local, agente omite sábados con horarios, credenciales n8n mínimo privilegio, Telegram en vivo (crítico completo; apellido y horario separados), promoción a TEST.
 
-## DEV con main 4f27055 (PR #13): 2026-12-01
-- api-dev/worker-dev reconstruidos desde 4f27055 (respaldo `infra-*-dev:pre-4f27055`). IA_agentTools y Adapter publicados en n8n DEV solo con los nodos del PR #13; credenciales y staticData conservados; respaldo `/tmp/mazda-before-pr13-*.json` en n8n.
-- Comprobado: disponibilidad SYN-065 + SRV-CORR-ALIN → service_enabled=false con alternativas; chat web sintético → clarification_required sin folio ni escalado; colector registró la conversación (checkpoint 379).
-- Pendiente: prueba por Telegram real; el agente no menciona otras agencias aunque la API las da.
-
-## Alerta de seguridad por variantes: 2026-12-01
-- Rama fix/alerta-seguridad-variantes: patrones de frases críticas en la guardia previa (caso «perdió los frenos… pedal hasta el fondo»). Publicado solo ese nodo en n8n DEV (respaldo /tmp/mazda-before-guardia-*.json); vivo: safety_alert=true sin Gemini; «revisión de frenos» sin falso positivo.
-
-## Agente: alternativas, horarios y respaldo retirado: 2026-12-01
-- Rama fix/agente-alternativas-iteraciones, publicada en n8n DEV (respaldo /tmp/mazda-before-agente-*.json). Nodo determinista Verificar Servicio Solicitado: servicio no habilitado → mensaje de la API con agencias alternativas, sin Gemini. Prompt con calendario en español y máx. 2 consultas de horarios. Orquestador de respaldo retirado (decisión del usuario).
-- Vivo: alineación SYN-065 3/3 con alternativas; frenos/AC con día correcto y 1 consulta.
-- Contacto de soporte ficticio (fix/contacto-ficticio, PR #18): 55 0000 0000 · soporte.posventa@prototipo-mazda.invalid; publicado en DEV.
-
-## Telegram y casos críticos: 2026-12-01
-- Usuario: la app solo agenda mantenimiento; «escalar» crítico/correctivo = valoración de asesor como cita con datos mínimos. La compuerta de Telegram que pide ACEPTO/teléfono/modelo es correcta.
-- Rama fix/telegram-sesion-criticos publicada en DEV: migración 030 (is_safety_critical en el borrador), API, Adapter (servicio recordado, teléfono 10 dígitos, apellido/horario en sesión, crítico → SRV-CORR-DIAG crítico) y orquestador (service_code en contrato). Telegram real OK: alineación SYN-065 recordada → «no habilitado» con alternativas.
-- Datos obligatorios homologados: lista única en api/booking_requirements.py (422 MISSING_REQUIRED_FIELDS), migración 031 sin año 2024 inventado, test_homologacion_datos_obligatorios. Causa del webhook vacío: test_03 de tests/api llamaba setWebhook real; corregido.
-
-## Consola de auditoría integrada en main: 2026-12-01
-- Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV y promoción a TEST.
+## Consola de auditoría (detalle técnico): 2026-12-01
+- Consola en localhost:4175 contra :8000 (solo admin). Worker DEV en `--loop`: colector n8n, hallazgos, quemadas y purga corren solos. AUDIT_PAYLOAD_MODE recomendado `masked` fuera de DEV.
 
 ## Bloqueos PR #8 corregidos: 2026-12-01
 - Migración `20261127002450` revoca el DML directo de service_role en 10 tablas protegidas (lo abría la 017). Aplicada en DEV con psql y registrada; approval_confirmation_v2 110/110.

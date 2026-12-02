@@ -382,10 +382,11 @@ export function initDealerMapController({
         const coord = STATE_COORDS[stName];
         if (!coord) continue;
         const hasSel = items.some((b) => b.code === selectedCode);
-        const bg = hasSel || items.length >= 3 ? '#9e1b32' : '#14181f';
+        // Sin atributo style: la CSP del portal (style-src 'self') lo bloquea; el color va por clase.
+        const tone = hasSel || items.length >= 3 ? 'mz-cluster-badge--accent' : 'mz-cluster-badge--dark';
         const icon = L.divIcon({
           className: 'mz-leaflet-cluster',
-          html: `<div style="width:28px;height:28px;border-radius:50%;background:${bg};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,0.3);">${items.length}</div>`,
+          html: `<div class="mz-cluster-badge ${tone}">${items.length}</div>`,
           iconSize: [28, 28],
           iconAnchor: [14, 14],
         });

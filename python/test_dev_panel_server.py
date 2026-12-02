@@ -376,6 +376,10 @@ class DevPanelServerTests(unittest.TestCase):
         self.assertIn("style-src 'self'", csp)
         self.assertIn("report-uri /api/v1/csp-report", csp)
         self.assertNotIn("style=", html, "chat.html no debe usar atributos style en línea (CSP style-src 'self')")
+        # El HTML que genera JavaScript también pasa por la CSP (p. ej. el ícono de agrupación del mapa).
+        js_dir = Path(__file__).resolve().parents[1] / "frontend" / "js"
+        for js in sorted(js_dir.glob("*.js")):
+            self.assertNotIn('style="', js.read_text(encoding="utf-8"), f"{js.name} no debe generar atributos style en línea")
 
     def test_15_csp_report_endpoint_accepts_and_never_forwards(self) -> None:
         report = {

@@ -98,10 +98,10 @@ class _FakeVinRescheduleGateway:
         if table == "customers":
             return [{
                 "id": self.cust_id,
-                "first_name": "Rodolfo",
-                "last_name": "Anaya",
+                "first_name": "Ana",
+                "last_name": "Prueba",
                 "email": "cliente.syn064@example.com",
-                "phone": "+525545389189",
+                "phone": "+525500000964",
             }]
 
         if table == "vehicles":
@@ -317,9 +317,9 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         self.assertIn("https://www.google.com/maps/dir/?api=1&destination=", maps_url)
         self.assertNotIn("Ficticio", maps_url)
         msg = build_preventive_confirmation_email(
-            to_email="rodolfo010385ia@gmail.com",
+            to_email="ana.prueba@example.invalid",
             from_email="Mazda Posventa <no-reply@mazda.local>",
-            customer_name="Rodolfo Anaya",
+            customer_name="Ana Prueba",
             request_number="REQ-DRF-E919B299",
             dealer_name="Concesionaria ficticia 064",
             dealer_address="Blvd. Bernardo Quintana 400, Querétaro",
@@ -612,7 +612,7 @@ console.log('NODE_VERIFICATION_OK');
         prev_msg = build_preventive_confirmation_email(
             to_email="cliente@test.mx",
             from_email="Mazda <no-reply@test.mx>",
-            customer_name="Rodolfo Anaya",
+            customer_name="Ana Prueba",
             request_number="REQ-DRF-0001",
             dealer_name="Mazda Querétaro",
             dealer_address="Blvd. Bernardo Quintana 400",
@@ -627,7 +627,7 @@ console.log('NODE_VERIFICATION_OK');
         corr_msg = build_corrective_received_email(
             to_email="cliente@test.mx",
             from_email="Mazda <no-reply@test.mx>",
-            customer_name="Rodolfo Anaya",
+            customer_name="Ana Prueba",
             request_number="REQ-DRF-0002",
             dealer_name="Mazda Querétaro",
             dealer_address="Blvd. Bernardo Quintana 400",
@@ -641,7 +641,7 @@ console.log('NODE_VERIFICATION_OK');
         res_msg = build_advisor_resolution_email(
             to_email="cliente@test.mx",
             from_email="Mazda <no-reply@test.mx>",
-            customer_name="Rodolfo Anaya",
+            customer_name="Ana Prueba",
             request_number="REQ-DRF-0002",
             status_kind="confirmed",
             dealer_name="Mazda Querétaro",
@@ -734,9 +734,9 @@ console.log('NODE_VERIFICATION_OK');
 
         # 1) Encabezados RFC 5322 (Date y Message-ID alineado al dominio del remitente)
         msg = build_preventive_confirmation_email(
-            to_email="rodolfo010385@gmail.com",
+            to_email="ana.prueba@example.invalid",
             from_email="Mazda Posventa <cliente.syn064@example.com>",
-            customer_name="Rodolfo Anaya",
+            customer_name="Ana Prueba",
             request_number="REQ-DRF-TEST99",
             dealer_name="Mazda CDMX",
             dealer_address="Av. Insurgentes Sur 100",
@@ -752,9 +752,9 @@ console.log('NODE_VERIFICATION_OK');
 
         # 1b) El correo correctivo usa recuadro amarillo pastel degradado para espera de asesor
         corr_msg = build_corrective_received_email(
-            to_email="rodolfo010385@gmail.com",
+            to_email="ana.prueba@example.invalid",
             from_email="Mazda Posventa <cliente.syn064@example.com>",
-            customer_name="Rodolfo Anaya",
+            customer_name="Ana Prueba",
             request_number="REQ-DRF-TEST99",
             dealer_name="Mazda CDMX",
             dealer_address="Av. Insurgentes Sur 100",
@@ -798,7 +798,7 @@ const normOut = runNode(normCode, {
     message_text: 'mazda 3 2021, con 49999km, ACEPTO',
     dealer_code: 'SYN-019',
     service_code: 'SRV-CORR-ALIN',
-    customer: { first_name: 'Rodolfo', last_name: 'Anaya', phone: '+525545389189', email: 'rodolfo010385@gmail.com', privacy_notice_accepted: false },
+    customer: { first_name: 'Ana', last_name: 'Prueba', phone: '+525500000964', email: 'ana.prueba@example.invalid', privacy_notice_accepted: false },
   }
 }, store);
 
@@ -814,7 +814,7 @@ const fakeOrch = {
       service_code: 'SRV-PREV-50K',
       slot_id: '9d9eec75-f19e-44e9-a347-f35287c73975',
       slot_label: '2026-11-30 19:00–20:00',
-      customer: { first_name: 'Rodolfo', last_name: 'Anaya', phone: '5545389189', email: 'rodolfo010385@gmail.com', privacy_notice_accepted: true },
+      customer: { first_name: 'Ana', last_name: 'Prueba', phone: '5500000964', email: 'ana.prueba@example.invalid', privacy_notice_accepted: true },
       vehicle: { model: 'Mazda 3', model_year: 2021, odometer_km: 49999, vin_demo: '1YVHP83A3M5123456' }
     }
   }
