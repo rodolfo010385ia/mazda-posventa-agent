@@ -3,6 +3,35 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Telegram: servicio, teléfono y sesión; casos críticos como solicitud correctiva (rama `fix/telegram-sesion-criticos`)
+
+**Objetivo autorizado.** Corregir las fallas 2, 3 y 4 encontradas en la prueba real por Telegram, descartar la 1 por aclaración del usuario y registrar los casos críticos como solicitud correctiva para valoración de un asesor. El usuario autorizó publicar en DEV.
+
+**Hallazgo previo en la prueba real.** El bot DEV no tenía webhook registrado (URL vacía, 2 mensajes en cola; no se sabe quién lo quitó). Con autorización se volvió a registrar con `scripts/register_telegram_webhook.py`; la cola se entregó sin errores.
+
+**Implementado.**
+- Migración `20261201003000_draft_safety_critical.sql` + reversa; API: `CreateDraftRequestPayload.is_safety_critical` (solo se envía a la RPC si es verdadera).
+- Adapter `Normalizar Contrato Multicanal`: servicio por palabras clave (alineación, aire acondicionado, revisión de frenos) recordado en la sesión; teléfono de 10 dígitos delimitado; horario y caso crítico leídos de la sesión; aviso «no conduzcas» cuando la compuerta pide datos ante un síntoma crítico; `service_code` en el payload al orquestador; mensaje de faltantes con formato del teléfono.
+- Adapter `Evaluar Persistencia`: guarda en la sesión de Telegram los datos verificados; caso crítico → correctivo `SRV-CORR-DIAG` con `is_safety_critical=true`; servicio rechazado se borra de la sesión. `Formatear Respuesta Canal`: pide los datos faltantes en el turno crítico y marca el folio crítico.
+- Orquestador: contrato acepta `service_code` validado; el agente recibe «Servicio solicitado»; texto de escalamiento crítico invita a registrar la solicitud.
+
+**Probado localmente.** `python/test_telegram_sesion_criticos.py` (13 pruebas, Node + API simulada); pgTAP `draft_safety_critical.test.sql` 7/7. `unittest discover -s python`: 184/184. `pytest tests/api`: 100 + la falla de entorno conocida. Node: 34/35 (falta `.env.qa.local`).
+
+**Publicación DEV.** Respaldo de esquema `pg_dump -s -n public` previo (privado, fuera del repositorio); migración 030 aplicada en transacción y registrada; pgTAP 7/7 contra la base migrada. Imágenes `infra-*-dev:pre-telegram-criticos`; `api-dev` y `worker-dev` reconstruidos. Workflows con respaldo `/tmp/mazda-before-tgcriticos-*.json` en n8n DEV (coincidían con `main`); orquestador (4 nodos) y Adapter (3 nodos) publicados con credenciales y `staticData` intactos.
+
+| Verificación viva DEV (canal web, sesión sintética) | Resultado |
+|---|---|
+| «Se me fueron los frenos en la carretera» | `safety_alert=true`; indica no conducir y pide correo, modelo, año y km, VIN y horario para registrar la solicitud prioritaria. |
+| Turno siguiente «Mazda 3 2022 con 50000 km, ¿horarios mañana?» (5 s después) | Conserva el caso: `safety_alert=true`, servicio `SRV-CORR-DIAG`, ofrece horarios. Enviado sin pausa leyó la sesión anterior (límite documentado). |
+
+| Telegram real (usuario): `/nueva` → alineación en SYN-065 → `ACEPTO` → `5512345678 Mazda 3 2022` (#440–#444) | La compuerta pidió ACEPTO y guardó `SRV-CORR-ALIN`/SYN-065; el teléfono sin `+52` se reconoció; el orquestador recibió `service_code`, `Verificar Servicio Solicitado` respondió `no_habilitado` sin Gemini y el bot ofreció SYN-064, SYN-066 y SYN-001 y los servicios de SYN-065. |
+
+**Webhook de Telegram DEV.** Volvió a aparecer vacío antes de esta prueba (tercera vez registrada) y se re-registró. Se comprobó que reiniciar n8n DEV no lo borra y no hay en esta máquina procesos que usen el bot; el único Telegram Trigger está en un workflow inactivo sin credenciales. Algo externo llama a `deleteWebhook` con el token DEV: preguntar a los demás agentes antes de usar `getUpdates`.
+
+**No ejecutado.** Registro completo por Telegram de una solicitud crítica (crearía apartado, aviso a Slack y correo) y la falla 4 con apellido y horario en mensajes separados (cubierta por pruebas; en vivo la reserva previa REQ-DRF-583E75CA se creó enviando ambos en un mensaje).
+
+**Reversa.** `supabase/maintenance/rollback_030_draft_safety_critical.sql`; etiquetar `infra-*-dev:pre-telegram-criticos` como `latest` y `docker compose ... up -d --no-build --no-deps api-dev worker-dev`; en n8n, `import:workflow` de `/tmp/mazda-before-tgcriticos-*.json`, `publish:workflow` y reiniciar `n8n-dev`.
+
 ### 2026-12-01 — Contacto de soporte ficticio (rama `fix/contacto-ficticio`)
 
 **Objetivo autorizado.** Reemplazar el contacto con dominio real de Mazda por datos claramente ficticios. El usuario autorizó publicarlo en DEV.

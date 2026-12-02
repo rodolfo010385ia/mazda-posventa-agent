@@ -217,6 +217,8 @@ class CreateDraftRequestPayload(BaseModel):
     service_type: Literal["preventive", "corrective"] | None = None
     channel: Literal["web", "telegram", "api"] = "web"
     message: str | None = Field(default=None, max_length=2000)
+    # Síntoma crítico: la solicitud se registra como correctiva marcada para valoración prioritaria (migración 030).
+    is_safety_critical: bool = False
     privacy_notice_accepted: bool
     privacy_notice_version: str = Field(default="v2.5-syn", min_length=2, max_length=64)
     customer: DraftCustomerInput

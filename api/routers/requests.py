@@ -215,6 +215,9 @@ async def create_draft_request(
         rpc_payload["service_type"] = body.service_type
     if body.message:
         rpc_payload["message"] = body.message.strip()
+    if body.is_safety_critical:
+        # Solo se envía cuando es verdadero para no alterar el hash de idempotencia de solicitudes ordinarias.
+        rpc_payload["is_safety_critical"] = True
 
     result = await gateway.rpc("create_draft_service_request", payload={"p_payload": rpc_payload})
     if not isinstance(result, dict) or not result.get("request_id"):
