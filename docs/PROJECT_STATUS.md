@@ -44,9 +44,9 @@
 - **Corrección:** `validate_findings` solo acepta métricas de `kpis`, `serie_horaria` o `errores_principales` (`is_measured_metric`). La unión ignora títulos existentes cuya métrica principal no es medida, y el prompt lo aclara.
 - **Pruebas:** 4 nuevas (21/21 del agente); `pytest tests/api` 123/123; Python OK.
 - **Consola DEV:** el hallazgo reabierto volvió a `revisado` con nota; 0 abiertos.
-- **Pendiente:** el worker de DEV sigue con la versión anterior hasta reconstruirlo.
+- **Publicado en DEV (02-12, commit `fd5dce3`):** solo se reconstruyó `worker-dev` (respaldo `infra-worker-dev:pre-metricas-medidas`); `api-dev` no usa el agente. `is_measured_metric` presente en el contenedor. Corrida `--force`: `ok`, 1 propuesto con `errores_principales`; se unió con «Concentración de errores de JavaScript en interfaz web», que sigue `descartado`. Nada reabierto; 0 abiertos.
 
-**Pendiente.** Commit y PR; los cambios de credenciales y Funnel (H1–H7) requieren autorización. TEST y PROD sin cambios.
+**Pendiente.** Revisión e integración del PR #23; los cambios de credenciales y Funnel (H1–H7) requieren autorización. TEST y PROD sin cambios.
 
 ### 2026-12-02 — El agente de monitoreo ya no llama «críticas» a todas las correctivas (rama `fix/agente-etiqueta-criticas`)
 

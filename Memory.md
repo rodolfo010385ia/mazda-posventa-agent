@@ -10,7 +10,7 @@
 - Sábados: corregido en fix/agente-sabados (DEV 3/3).
 - Hallazgos del agente (02-12): los 2 abiertos (p95 web, tiempo a decisión) se revisaron y quedaron `revisado` con nota (casos atípicos de prueba). fix/agente-etiqueta-criticas: el agente ya no llama «críticas» a todas las correctivas (prompt + filtro determinista).
 - fix/cierre-pendientes-02-12 (sin commit; publicado en DEV el 02-12: 033 registrada, Adapter, api/worker; respaldos :pre-cierre-pendientes): `/horarios` por modalidad, migración 033 canal `api` (REQ-DRF-4CF44913 de prueba), suite QA omitida sin .env.qa.local, rutas relativas en docs y revisión de credenciales n8n (docs/arquitectura/credenciales-n8n-minimo-privilegio.md: el Funnel :443 publica toda la raíz de n8n DEV y el webhook del orquestador IA no tiene autenticación).
-- 13 hallazgos «Error de JavaScript en chat.html» (CSP del mapa, 02-12 05:47–05:57; 0 errores desde 06:00) marcados `revisado`. El 404 de «Consultar Horarios Disponibles» era el caso SYN-999 de la matriz (revisado). El agente ya solo acepta métricas medidas (citó `hallazgos_abiertos` y reabrió un hallazgo ajeno); consola con 0 abiertos.
+- 13 hallazgos «Error de JavaScript en chat.html» (CSP del mapa, 02-12 05:47–05:57; 0 errores desde 06:00) marcados `revisado`. El 404 de «Consultar Horarios Disponibles» era el caso SYN-999 de la matriz (revisado). El agente ya solo acepta métricas medidas (citó `hallazgos_abiertos` y reabrió un hallazgo ajeno); publicado en `worker-dev` (`fd5dce3`), corrida forzada sin reabrir nada; consola con 0 abiertos.
 - Pendientes: commit/PR de la rama; con autorización, H1–H2 de credenciales; Telegram en vivo (crítico completo; apellido y horario separados); promoción a TEST.
 
 ## Consola de auditoría (detalle técnico): 2026-12-01
