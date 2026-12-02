@@ -67,7 +67,7 @@
 - [x] Comprobar resolución DNS del servicio PostgreSQL desde n8n.
 - [x] Comprobar respuesta HTTP 200 del API REST de Supabase desde n8n.
 - [x] Crear y guardar el workflow principal: Adapter multicanal e IA_agentTools versionados en `n8n/workflows/` sin credenciales y publicados en n8n DEV (evidencia en `docs/PROJECT_STATUS.md`, 2026-12-01).
-- [ ] Configurar credenciales de mínimo privilegio en n8n.
+- [ ] Configurar credenciales de mínimo privilegio en n8n. Revisión documentada el 2026-12-02 en `docs/arquitectura/credenciales-n8n-minimo-privilegio.md` (H1–H7); falta aplicar los cambios con autorización.
 - [x] Validar una consulta REST autenticada: herramientas del agente y borradores con `X-API-Key` contra FastAPI DEV; un borrador incompleto responde 422 y uno completo 201 (2026-12-02).
 - [x] Validar y normalizar entradas: `Normalizar Contrato Multicanal`, contrato del orquestador (incluye `service_code`) y lista única de datos obligatorios en la API (`api/booking_requirements.py`); entrada malformada → 400 (matriz 2026-12-02).
 - [x] Incorporar Gemini para clasificación y orientación inicial: intents preventivo, correctivo, ambiguo y fuera de alcance clasificados en DEV (`docs/evidencias/matriz-agente/2026-12-02-matriz-casos-agente.md`).
