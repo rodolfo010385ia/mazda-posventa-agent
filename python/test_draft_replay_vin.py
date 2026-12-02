@@ -82,10 +82,11 @@ class DraftReplayVinTests(unittest.IsolatedAsyncioTestCase):
 
     async def _run(self, replay):
         body = CreateDraftRequestPayload(
-            idempotency_key="synthetic-replay", dealer_code="SYN-064", channel="telegram",
+            idempotency_key="synthetic-replay", dealer_code="SYN-064", channel="telegram", service_type="preventive",
             privacy_notice_accepted=True, privacy_notice_version="v2.5-syn",
-            customer={"first_name": "Prueba", "last_name": "Replay", "phone": "+12025550164"},
-            vehicle={"model": "Mazda 3", "model_year": 2021, "vin_demo": "SYNDEV20261130008"},
+            customer={"first_name": "Prueba", "last_name": "Replay", "phone": "+12025550164",
+                      "email": "prueba.replay@example.invalid"},
+            vehicle={"model": "Mazda 3", "model_year": 2021, "odometer_km": 30000, "vin_demo": "SYNDEV20261130008"},
         )
         async def rpc(name, payload):
             if name == "check_active_booking_by_vin":

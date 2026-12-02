@@ -32,6 +32,10 @@ def build_webhook_params(base_url: str, path: str, secret_token: str) -> dict[st
     clean_secret = secret_token.strip()
     if not clean_base.startswith("https://"):
         raise ValueError("N8N_PUBLIC_WEBHOOK_BASE debe iniciar con https://.")
+    host = urllib.parse.urlsplit(clean_base).hostname or ""
+    if re.search(r"(^|\.)(invalid|example|test|localhost)$", host) or host.startswith("example."):
+        # setWebhook hacia un host que no existe deja al bot sin webhook: se rechaza antes de llamar.
+        raise ValueError("N8N_PUBLIC_WEBHOOK_BASE usa un dominio reservado o de ejemplo; no se registra el webhook.")
     if not SECRET_TOKEN_PATTERN.fullmatch(clean_secret):
         raise ValueError("TELEGRAM_WEBHOOK_SECRET_TOKEN debe tener entre 16 y 256 caracteres [A-Za-z0-9_-].")
     return {

@@ -15,7 +15,12 @@
 ## Agente: alternativas, horarios y respaldo retirado: 2026-12-01
 - Rama fix/agente-alternativas-iteraciones, publicada en n8n DEV (respaldo /tmp/mazda-before-agente-*.json). Nodo determinista Verificar Servicio Solicitado: servicio no habilitado → mensaje de la API con agencias alternativas, sin Gemini. Prompt con calendario en español y máx. 2 consultas de horarios. Orquestador de respaldo retirado (decisión del usuario).
 - Vivo: alineación SYN-065 3/3 con alternativas; frenos/AC con día correcto y 1 consulta.
-- Contacto de soporte ficticio (fix/contacto-ficticio): 55 0000 0000 · WhatsApp 55 0000 0001 · soporte.posventa@prototipo-mazda.invalid en API, chat y workflows; publicado en DEV (respaldo :pre-contacto). Pendiente: rotar secreto Telegram y prueba real.
+- Contacto de soporte ficticio (fix/contacto-ficticio, PR #18): 55 0000 0000 · soporte.posventa@prototipo-mazda.invalid; publicado en DEV.
+
+## Telegram y casos críticos: 2026-12-01
+- Usuario: la app solo agenda mantenimiento; «escalar» crítico/correctivo = valoración de asesor como cita con datos mínimos. La compuerta de Telegram que pide ACEPTO/teléfono/modelo es correcta.
+- Rama fix/telegram-sesion-criticos publicada en DEV: migración 030 (is_safety_critical en el borrador), API, Adapter (servicio recordado, teléfono 10 dígitos, apellido/horario en sesión, crítico → SRV-CORR-DIAG crítico) y orquestador (service_code en contrato). Telegram real OK: alineación SYN-065 recordada → «no habilitado» con alternativas.
+- Datos obligatorios homologados: lista única en api/booking_requirements.py (422 MISSING_REQUIRED_FIELDS), migración 031 sin año 2024 inventado, test_homologacion_datos_obligatorios. Causa del webhook vacío: test_03 de tests/api llamaba setWebhook real; corregido.
 
 ## Consola de auditoría integrada en main: 2026-12-01
 - Consola de auditoría integrada en main (PR #11, merge deedf2f; migraciones 027–029 SOLO en DEV). DEV api-dev/worker-dev reconstruidos desde deedf2f (respaldo :pre-deedf2f); consola en localhost:4175 contra :8000. Worker DEV ahora en `--loop` (rama fix/worker-loop-auditoria, reconstruido, respaldo :pre-worker-loop): colector n8n, hallazgos, quemadas y purga corren solos. Pendientes: rotar secreto webhook Telegram DEV y promoción a TEST.
@@ -40,11 +45,8 @@
 - Panel de esta rama en `:4174` contra `:8000`; `:8001` detenida; `:4173` sigue sirviendo el frontend anterior desde la carpeta original.
 - Pendiente: decisión multiagencia SYN-065 con sesión del usuario, Telegram real y replay crítico (no hay solicitudes críticas en DEV). No reconstruir desde la carpeta original sin coordinar.
 
-## Menores del PR #9: 2026-12-01
-- Rama `feature/dashboard-asesor`, checkout `/private/tmp/mazda-dashboard-asesor` sincronizado por avance rápido desde `21223fd26a4eeb35b8e3732ada0d79f0f4678a23` como base de la corrección. Obtener el SHA nuevo con `git rev-parse HEAD`. El espacio preexistente de `requirements.txt` sigue en el checkout de infraestructura.
-- Replay por POST JSON solo para servicio interno; un asesor recibe 403 antes de consultar Supabase. Se conserva la alerta crítica y la orientación humana. Adapter mantiene timeout y ruta de error; registra `outcome=replay_short_circuit` en la telemetría existente, sin IDs de Telegram ni migración.
-- Se precisó el alcance multiagencia de la validación en ROADMAP, se unificó el relevo en `docs/relevos/2026-11-30-claude-dashboard-asesor.md` y la interfaz aclara que Modalidad filtra la cola.
-- No se tocó DEV compartido, TEST, PROD ni main. Pendiente publicación coordinada de API y Adapter en DEV y prueba viva del POST, telemetría, fallback y decisión multiagencia.
+## Menores del PR #9 (integrado y publicado en DEV): 2026-12-01
+- Replay por POST solo para servicio interno (asesor 403); telemetría `replay_short_circuit` sin IDs de Telegram. Relevo en `docs/relevos/2026-11-30-claude-dashboard-asesor.md`.
 
 ## Integración del dashboard autorizada: 2026-11-30
 - Checkout separado `/private/tmp/mazda-dashboard-asesor`, rama `feature/dashboard-asesor`; primer padre del merge `e9e27047cf7a9e6fbd7ab1125bfb282e77eaa01a`, segundo `35df34abdb7a3f26cd16fbe588459bd7d79ecf72` (Claude). Obtener el HEAD exacto con `git rev-parse HEAD`. PR #9 con base `feature/e2e-infra-automation`; PR #8 mantiene el checkpoint hacia main.
@@ -81,13 +83,12 @@
 - Consulta crítica Web: escalated_to_human, safety_alert=true, requires_human_approval=true, cero request/cita; orientación humana. No acredita despacho prioritario real a un humano.
 - Fixture reversible `supabase/tests/manual/preventive_expiry_fixture.sql`: token vencido rechazado, job libera capacidad, cero citas/outbox, ROLLBACK. Primer intento con canal api falló en restricción de customers; se repitió con web. Contrato api sigue pendiente.
 - Recuperación real acotada: outbox B18CFD19 `ceb50a2b-3ff1-4434-b95d-3e3193fb9d2d` estaba processed/intento1; sin otras filas activas, worker pausado, lease vencido simulado y timeout local inducido → retry_pending/intento2.
-- Se respetó backoff real de 60 s; segundo proceso llamó API real con MISMA clave → processed/intento3, MISMA cita y conteo1. Worker reanudado, salud DEV aprobada. No hubo nueva aprobación humana simulada.
 - Suites: 103/103 unittest (`.venv/bin/python -m unittest discover -s python -p 'test_*.py' -q`); 29/29 pytest Slack/notificaciones/worker. Avisos de deprecación Starlette/httpx preexistentes.
 - API y Adapter publicados solo DEV; credenciales/sesiones preservadas. Últimos respaldos privados n8n `/tmp/mazda-before-replay-status-601b1d27a595.json` y `/tmp/mazda-before-replay-lookup-4b765d124f57.json`.
 
 ## Dashboard (integrado en PR #9): límites vigentes
 - Métricas reales de datos autorizados por agencia; no inventar KPI ni quitar autenticación, idempotencia o aislamiento. Mantener estados pendientes distintos de confirmed.
-- Clon nuevo puede reutilizar dependencias privadas existentes; no clonar secretos desde Git. Usar proxy frontend separado, p.ej. PANEL_PORT=4174 y PROXY_TIMEOUT_SEC=120; no levantar otro Compose con los mismos nombres/volúmenes.
+- Datos sintéticos de pruebas se conservan. No resetear ni limpiar citas para fabricar una demo.
 - Preventivo ordinario confirma cliente por correo en60min; correctivo requiere humano; crítico se escala sin diagnóstico definitivo. Nombre y apellido obligatorios.
 
 ## Pendientes al congelar
@@ -95,6 +96,5 @@
 - Verificar aislación/canal api en create_draft_service_request; no ocultar ese defecto usando otra etiqueta en pruebas de contrato.
 - Notificaciones Slack no tienen outbox durable; fallo de entrega se muestra sin revertir decisión. Actualización visual usa chat.update posterior al ACK.
 - Horarios Telegram iguales necesitan etiqueta de modalidad. Observabilidad transversal y CI/CD siguen pendientes en ROADMAP.
-- Datos sintéticos de pruebas se conservan. No resetear ni limpiar citas para fabricar una demo.
 - Mantener fuera del commit el whitespace preexistente de requirements.txt; único cambio local ajeno al checkpoint. Ningún secreto se versiona.
 - Actualizar esta memoria (máximo100 líneas), PROJECT_STATUS y el relevo al terminar dashboard; PR revisable, sin merge ni promoción no autorizados.

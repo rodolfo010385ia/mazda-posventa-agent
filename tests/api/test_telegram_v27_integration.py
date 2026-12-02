@@ -111,8 +111,10 @@ def test_02_telegram_availability_draft_hold_and_idempotency_v27():
             "message": "Necesito mantenimiento preventivo de 10,000 km",
             "privacy_notice_accepted": True,
             "privacy_notice_version": "v2.5-syn",
-            "customer": {"first_name": "Cliente Telegram", "last_name": "Prueba", "phone": phone},
-            "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000},
+            "customer": {"first_name": "Ana", "last_name": "Prueba", "phone": phone,
+                         "email": "pytest.telegram@example.invalid"},
+            "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000,
+                        "vin_demo": f"SYNPY{uuid.uuid4().hex[:12].upper()}"},
         }
         r_draft_1 = client.post("/api/v1/requests/draft", headers={"X-API-Key": INTERNAL_TOKEN}, json=draft_payload)
         assert r_draft_1.status_code == 201
@@ -146,9 +148,14 @@ def test_02_telegram_availability_draft_hold_and_idempotency_v27():
 
 
 def test_03_register_telegram_webhook_validates_env_without_network():
+    # El script combina secrets/deploy.dev.env con el entorno: quitar la variable no basta, porque
+    # tomaba el token real del archivo y llamaba setWebhook con example.invalid, lo que dejaba sin
+    # webhook al bot DEV cada vez que corría esta suite (hallazgo 2026-12-01). Se fuerza vacío y,
+    # por si acaso, cualquier salida HTTPS va a un proxy inexistente.
     env = os.environ.copy()
-    env.pop("TELEGRAM_BOT_TOKEN", None)
+    env["TELEGRAM_BOT_TOKEN"] = ""
     env["N8N_PUBLIC_WEBHOOK_BASE"] = "https://example.invalid"
+    env["HTTPS_PROXY"] = env["https_proxy"] = "http://127.0.0.1:9"
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "register_telegram_webhook.py")],
         env=env,
@@ -158,3 +165,22 @@ def test_03_register_telegram_webhook_validates_env_without_network():
     )
     assert proc.returncode == 1
     assert "TELEGRAM_BOT_TOKEN" in proc.stderr
+
+
+def test_03b_register_telegram_webhook_rejects_reserved_host_before_network():
+    """Con token presente, un dominio reservado (.invalid/.example/.test) se rechaza sin llamar a Telegram."""
+    env = os.environ.copy()
+    env["TELEGRAM_BOT_TOKEN"] = "000000:token-sintetico-no-real"
+    env["N8N_PUBLIC_WEBHOOK_BASE"] = "https://example.invalid"
+    env["TELEGRAM_WEBHOOK_SECRET_TOKEN"] = "secreto_sintetico_1234567890"
+    env["HTTPS_PROXY"] = env["https_proxy"] = "http://127.0.0.1:9"
+    proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "register_telegram_webhook.py")],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "dominio reservado" in proc.stderr
+

@@ -3,6 +3,49 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-01 — Datos obligatorios homologados y causa real del webhook vacío (misma rama `fix/telegram-sesion-criticos`)
+
+**Objetivo autorizado.** El usuario pidió homologar los datos obligatorios para que un canal nuevo no quede inconsistente, reescribir las pruebas necesarias y agregar pruebas que lo garanticen; autorizó publicar en DEV y volver a registrar el webhook.
+
+**Implementado.** `api/booking_requirements.py` (lista única) aplicada en `create_draft_request` (`422 MISSING_REQUIRED_FIELDS`); esquemas sin año por defecto; migración `20261201003100_draft_sin_anio_inventado.sql` + reversa; Adapter con teléfono de 10–15 dígitos como la API. Pruebas actualizadas con datos completos y sintéticos (correos `@example.invalid`, VIN `SYNPY…` únicos): `test_draft_replay_vin`, `test_service_enablement`, `test_telegram_sesion_criticos`, `test_vin_and_reschedule`, `test_v27_audit_fixes` y las de integración `tests/api` (disponibilidad, chatbot y Telegram).
+
+**Causa real del webhook vacío.** `tests/api/test_telegram_v27_integration.py::test_03…` quitaba `TELEGRAM_BOT_TOKEN` del entorno, pero `scripts/register_telegram_webhook.py` lo tomaba de `secrets/deploy.dev.env` y llamaba `setWebhook` del bot DEV real con `https://example.invalid` (400); cada corrida de `pytest tests/api` dejaba al bot sin webhook (comprobado: registrado a las 04:38 y vacío tras la suite). Corregido: la prueba fuerza el token vacío y un proxy inexistente; el script rechaza dominios reservados (`.invalid`, `.example`, `.test`, `localhost`) antes de llamar; prueba nueva `test_03b`. Tras el cambio, la suite completa corre y el webhook sigue registrado. La prueba ya no «falla por entorno»: fallaba por el 400 de Telegram.
+
+**Probado.** `python/test_homologacion_datos_obligatorios.py` (14) y mutaciones en API, Adapter y formulario (cada una detectada). `unittest discover -s python`: OK. `pytest tests/api`: 102/102. Node 34/35 (falta `.env.qa.local`). pgTAP con la 031 en ROLLBACK: `approval_confirmation_v2` 110/110, `draft_safety_critical` 7/7, `draft_required_fields` 3/3, `audit_events_console` 18/18, `audit_findings_rules` 12/12.
+
+**Publicación DEV.** Respaldo de esquema previo (privado); migración 031 aplicada y registrada, pgTAP 3/3 contra la base migrada; imágenes `infra-*-dev:pre-homologacion`; `api-dev`/`worker-dev` reconstruidos; Adapter (`Evaluar Persistencia`) publicado con respaldo `/tmp/mazda-before-homolog-EH7RKv0Dpm5sCN78.json`, credenciales y `staticData` intactos; webhook re-registrado. En vivo: borrador sin correo por la API → `422` «falta: un correo electrónico válido» y 0 solicitudes creadas.
+
+**Reversa.** `rollback_031_draft_sin_anio_inventado.sql`; imágenes `:pre-homologacion`; `import:workflow` del respaldo del Adapter.
+
+### 2026-12-01 — Telegram: servicio, teléfono y sesión; casos críticos como solicitud correctiva (rama `fix/telegram-sesion-criticos`)
+
+**Objetivo autorizado.** Corregir las fallas 2, 3 y 4 encontradas en la prueba real por Telegram, descartar la 1 por aclaración del usuario y registrar los casos críticos como solicitud correctiva para valoración de un asesor. El usuario autorizó publicar en DEV.
+
+**Hallazgo previo en la prueba real.** El bot DEV no tenía webhook registrado (URL vacía, 2 mensajes en cola; no se sabe quién lo quitó). Con autorización se volvió a registrar con `scripts/register_telegram_webhook.py`; la cola se entregó sin errores.
+
+**Implementado.**
+- Migración `20261201003000_draft_safety_critical.sql` + reversa; API: `CreateDraftRequestPayload.is_safety_critical` (solo se envía a la RPC si es verdadera).
+- Adapter `Normalizar Contrato Multicanal`: servicio por palabras clave (alineación, aire acondicionado, revisión de frenos) recordado en la sesión; teléfono de 10 dígitos delimitado; horario y caso crítico leídos de la sesión; aviso «no conduzcas» cuando la compuerta pide datos ante un síntoma crítico; `service_code` en el payload al orquestador; mensaje de faltantes con formato del teléfono.
+- Adapter `Evaluar Persistencia`: guarda en la sesión de Telegram los datos verificados; caso crítico → correctivo `SRV-CORR-DIAG` con `is_safety_critical=true`; servicio rechazado se borra de la sesión. `Formatear Respuesta Canal`: pide los datos faltantes en el turno crítico y marca el folio crítico.
+- Orquestador: contrato acepta `service_code` validado; el agente recibe «Servicio solicitado»; texto de escalamiento crítico invita a registrar la solicitud.
+
+**Probado localmente.** `python/test_telegram_sesion_criticos.py` (13 pruebas, Node + API simulada); pgTAP `draft_safety_critical.test.sql` 7/7. `unittest discover -s python`: 184/184. `pytest tests/api`: 100 + la falla de entorno conocida. Node: 34/35 (falta `.env.qa.local`).
+
+**Publicación DEV.** Respaldo de esquema `pg_dump -s -n public` previo (privado, fuera del repositorio); migración 030 aplicada en transacción y registrada; pgTAP 7/7 contra la base migrada. Imágenes `infra-*-dev:pre-telegram-criticos`; `api-dev` y `worker-dev` reconstruidos. Workflows con respaldo `/tmp/mazda-before-tgcriticos-*.json` en n8n DEV (coincidían con `main`); orquestador (4 nodos) y Adapter (3 nodos) publicados con credenciales y `staticData` intactos.
+
+| Verificación viva DEV (canal web, sesión sintética) | Resultado |
+|---|---|
+| «Se me fueron los frenos en la carretera» | `safety_alert=true`; indica no conducir y pide correo, modelo, año y km, VIN y horario para registrar la solicitud prioritaria. |
+| Turno siguiente «Mazda 3 2022 con 50000 km, ¿horarios mañana?» (5 s después) | Conserva el caso: `safety_alert=true`, servicio `SRV-CORR-DIAG`, ofrece horarios. Enviado sin pausa leyó la sesión anterior (límite documentado). |
+
+| Telegram real (usuario): `/nueva` → alineación en SYN-065 → `ACEPTO` → `5512345678 Mazda 3 2022` (#440–#444) | La compuerta pidió ACEPTO y guardó `SRV-CORR-ALIN`/SYN-065; el teléfono sin `+52` se reconoció; el orquestador recibió `service_code`, `Verificar Servicio Solicitado` respondió `no_habilitado` sin Gemini y el bot ofreció SYN-064, SYN-066 y SYN-001 y los servicios de SYN-065. |
+
+**Webhook de Telegram DEV.** Volvió a aparecer vacío antes de esta prueba y se re-registró. La causa se encontró después: la prueba `test_03` de `tests/api` (ver la entrada de homologación).
+
+**No ejecutado.** Registro completo por Telegram de una solicitud crítica (crearía apartado, aviso a Slack y correo) y la falla 4 con apellido y horario en mensajes separados (cubierta por pruebas; en vivo la reserva previa REQ-DRF-583E75CA se creó enviando ambos en un mensaje).
+
+**Reversa.** `supabase/maintenance/rollback_030_draft_safety_critical.sql`; etiquetar `infra-*-dev:pre-telegram-criticos` como `latest` y `docker compose ... up -d --no-build --no-deps api-dev worker-dev`; en n8n, `import:workflow` de `/tmp/mazda-before-tgcriticos-*.json`, `publish:workflow` y reiniciar `n8n-dev`.
+
 ### 2026-12-01 — Contacto de soporte ficticio (rama `fix/contacto-ficticio`)
 
 **Objetivo autorizado.** Reemplazar el contacto con dominio real de Mazda por datos claramente ficticios. El usuario autorizó publicarlo en DEV.

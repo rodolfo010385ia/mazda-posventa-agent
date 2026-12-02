@@ -188,8 +188,10 @@ def stack():
             "channel": "web",
             "privacy_notice_accepted": True,
             "privacy_notice_version": "v2.5-syn",
-            "customer": {"first_name": "Cliente", "last_name": "ProxyWeb", "phone": f"+52442{str(uuid.uuid4().int % 10000000).zfill(7)}"},
-            "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000},
+            "customer": {"first_name": "Ana", "last_name": "ProxyWeb", "phone": f"+52442{str(uuid.uuid4().int % 10000000).zfill(7)}",
+                         "email": "pytest.proxyweb@example.invalid"},
+            "vehicle": {"model": "Mazda3", "model_year": 2024, "odometer_km": 10000,
+                        "vin_demo": f"SYNPY{uuid.uuid4().hex[:12].upper()}"},
         },
         timeout=5.0,
     )

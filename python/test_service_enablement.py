@@ -84,8 +84,9 @@ def draft_body(service_code="SRV-CORR-ALIN"):
     return CreateDraftRequestPayload(
         idempotency_key="synthetic-alin-065", dealer_code="SYN-065", channel="telegram",
         privacy_notice_accepted=True, privacy_notice_version="v2.5-syn", service_code=service_code,
-        customer={"first_name": "Ana", "last_name": "Prueba", "phone": "+12025550165"},
-        vehicle={"model": "Mazda 3", "model_year": 2021, "vin_demo": "SYNDEV20261201065"},
+        customer={"first_name": "Ana", "last_name": "Prueba", "phone": "+12025550165",
+                  "email": "ana.prueba@example.invalid"},
+        vehicle={"model": "Mazda 3", "model_year": 2021, "odometer_km": 30000, "vin_demo": "SYNDEV20261201065"},
     )
 
 
