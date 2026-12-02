@@ -5,9 +5,10 @@ import {
   AuthError, DEFAULT_IDLE_TIMEOUT_MS, clearSession, getActiveSession, signInWithPassword, signOut, startIdleMonitor
 } from './auth.js';
 import {
-  AuditApiError, fetchConversation, fetchConversationList, fetchEvent, fetchEvents, fetchFindings, fetchProfile, fetchSummary,
-  fetchTrace, runFindingRules, setFindingStatus
+  AuditApiError, fetchAgentRuns, fetchConversation, fetchConversationList, fetchEvent, fetchEvents, fetchFindings, fetchKpis,
+  fetchProfile, fetchSummary, fetchTimeseries, fetchTrace, runFindingRules, setFindingStatus
 } from './audit-api.js';
+import { CHARTS, ORIGIN_LABELS, agentRunRows, bucketFor, chartModel, kpiSections } from './monitoring-model.js';
 import {
   COMPONENTS, DIRECTION_LABELS, FINDING_STATUS_LABELS, PERIODS, SECTIONS, buildRange, componentLabel, componentTiles,
   conversationItems, findingCounts, findingEvidence, flowNodes, formatMs, geminiStats, parseSection, parseTraceQuery,
@@ -53,6 +54,7 @@ function showSection() {
   }
   if (!getActiveSession()) return;
   if (section === 'resumen') loadSummary();
+  if (section === 'monitoreo') loadMonitoring();
   if (section === 'eventos') loadEvents();
   if (section === 'conversaciones') loadConversations();
   if (section === 'flujos') loadFlows();
@@ -84,7 +86,9 @@ function renderFinding(f) {
   head.append(el('strong', '', f.title), el('span', `audit-sev sev-${f.severity}`, `${f.severity} · ${FINDING_STATUS_LABELS[f.status] || f.status}`));
   li.append(head);
   if (f.detail) li.append(el('span', 'mono audit-small', f.detail));
-  li.append(el('span', 'audit-small', `${f.occurrences} ocurrencia(s) en la ventana · primera ${formatDateTime(f.first_seen)} · última ${formatDateTime(f.last_seen)} · regla ${f.rule_code}`));
+  const origin = f.origin === 'agente' ? 'agente' : 'regla';
+  li.append(el('span', `audit-origin is-${origin}`, ORIGIN_LABELS[origin]));
+  li.append(el('span', 'audit-small', `${f.occurrences} ocurrencia(s) en la ventana · primera ${formatDateTime(f.first_seen)} · última ${formatDateTime(f.last_seen)} · ${origin === 'agente' ? 'agente de monitoreo' : `regla ${f.rule_code}`}`));
   if (f.recommendation) li.append(el('p', '', `Mejora sugerida: ${f.recommendation}`));
   const links = findingEvidence(f);
   if (links.length) {
@@ -300,6 +304,72 @@ async function loadSummary() {
       const tr = el('tr'); const td = el('td', 'muted', 'Sin errores en el periodo.'); td.colSpan = 5; tr.append(td); rows.push(tr);
     }
     $('audit-top-errors').replaceChildren(...rows);
+    renderAlert($('audit-alert'), '');
+  } catch (err) { handleError(err); }
+}
+
+// ---------------------------------------------------------------- monitoreo y KPI
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function renderChart(def, series) {
+  const model = chartModel(series, def.keys, { width: 600, height: 120 });
+  const box = el('figure', 'm-chart');
+  const head = el('figcaption', 'm-chart-head');
+  head.append(el('strong', '', def.title), el('span', 'audit-small muted', `máximo ${def.format(model.max)} por intervalo`));
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${model.width} ${model.height}`);
+  svg.setAttribute('class', 'm-chart-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `${def.title}: ${model.buckets} intervalos, máximo ${def.format(model.max)}`);
+  for (const b of model.bars) {
+    const rect = document.createElementNS(SVG_NS, 'rect');
+    rect.setAttribute('x', b.x); rect.setAttribute('y', b.y); rect.setAttribute('width', b.w); rect.setAttribute('height', b.h);
+    rect.setAttribute('class', `m-bar m-bar-${def.id}-${b.series}`);
+    const tip = document.createElementNS(SVG_NS, 'title');
+    tip.textContent = `${formatDateTime(b.at)} · ${def.labels[b.series]}: ${def.format(b.value)}`;
+    rect.append(tip);
+    svg.append(rect);
+  }
+  const legend = el('div', 'm-legend');
+  def.labels.forEach((label, i) => { const item = el('span', `m-legend-item m-bar-${def.id}-${i}`, label); legend.append(item); });
+  box.append(head, svg, legend);
+  if (!model.bars.length) box.append(el('span', 'audit-small muted', 'Sin datos en el periodo.'));
+  return box;
+}
+
+async function loadMonitoring() {
+  try {
+    const range = buildRange(state.period);
+    const bucket = bucketFor(state.period);
+    const [kpis, series, runs] = await Promise.all([
+      fetchKpis(config, range), fetchTimeseries(config, range, bucket), fetchAgentRuns(config, 20)
+    ]);
+    $('m-sections').replaceChildren(...kpiSections(kpis).map((sec) => {
+      const wrap = el('div', 'card m-section');
+      wrap.append(el('h3', 'audit-subtitle', sec.title), el('p', 'muted audit-small', sec.help));
+      const grid = el('div', 'audit-kpis');
+      grid.append(...sec.cards.map((c) => {
+        const k = el('div', `audit-kpi${c.alert ? ' is-error' : ''}`);
+        k.append(el('strong', '', c.value), el('span', '', c.label), el('small', '', c.sub));
+        return k;
+      }));
+      wrap.append(grid);
+      return wrap;
+    }));
+    const list = Array.isArray(series) ? series : [];
+    $('m-trend-note').textContent = `${list.length} intervalos por ${bucket === 'hour' ? 'hora' : 'día'}${list.length ? ` · desde ${formatDateTime(list[0].desde)}` : ''}`;
+    $('m-charts').replaceChildren(...CHARTS.map((def) => renderChart(def, list)));
+    const rows = agentRunRows(runs).map((r) => {
+      const tr = el('tr');
+      tr.append(el('td', 'mono', formatDateTime(r.at)), el('td', `audit-run is-${r.status}`, r.statusLabel), el('td', 'mono', r.model),
+        el('td', 'mono num', r.findings), el('td', 'mono num', r.tokens), el('td', 'audit-small', r.error));
+      return tr;
+    });
+    if (!rows.length) {
+      const tr = el('tr'); const td = el('td', 'muted', 'Sin ejecuciones todavía. Se activa con MONITORING_AGENT_ENABLED=1 y GEMINI_API_KEY en la configuración del worker.');
+      td.colSpan = 6; tr.append(td); rows.push(tr);
+    }
+    $('m-runs').replaceChildren(...rows);
     renderAlert($('audit-alert'), '');
   } catch (err) { handleError(err); }
 }

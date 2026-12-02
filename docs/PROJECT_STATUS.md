@@ -3,6 +3,31 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-02 — Tablero de monitoreo, KPI y agente de monitoreo (rama `feature/monitoreo-kpi`)
+
+**Objetivo autorizado.** Atender el agente de monitoreo, el tablero de monitoreo y telemetría y los KPI. Decisiones del usuario: pestaña en la consola, cuatro grupos de KPI y job Python con Gemini.
+
+**Implementado.**
+- Migración `20261202003200_monitoring_kpis_agent.sql` + reversa: `monitoring_kpis`, `monitoring_timeseries`, `monitoring_agent_runs` (tabla + lista), `audit_agent_upsert_finding` (solo servicio) y columna `audit_findings.origin` (`regla`/`agente`).
+- `api/monitoring_agent.py` + `api/jobs/monitoring_agent.py`; el worker lo ejecuta cada hora si está activo.
+- Consola: pestaña «Monitoreo y KPI» (`monitoring-model.js`, 4 secciones de tarjetas, 5 gráficas SVG sin estilos en línea, tabla de ejecuciones del agente) y etiqueta de origen en Hallazgos; corregido el contraste del botón «Descartar».
+- Documento `docs/KPI_MONITOREO.md` (definiciones, lectura y método de línea base).
+
+**Probado.** pgTAP `monitoring_kpis_agent` 16/16 (permisos, valores en una ventana aislada de 2030, series por hora, no reabrir descartados); `tests/api/test_monitoring_agent.py` 11 (limpieza de datos personales, validación, unión por métrica, cuota, respuesta malformada, llave solo en cabecera); `tests/qa/test_monitoring_model.mjs` 5. Suites: Python OK, `pytest tests/api` 113/113, Node 39/40 (falta `.env.qa.local`), pgTAP de consola 12 + 18 + 12 y `draft_required_fields` 3.
+
+**Publicación DEV.** Respaldo de esquema; migración 032 aplicada y registrada; imágenes `infra-*-dev:pre-monitoreo`; `api-dev`/`worker-dev` reconstruidos. El usuario agregó `GEMINI_API_KEY` y `MONITORING_AGENT_ENABLED=1` (no se mostraron).
+
+| Verificación viva DEV | Resultado |
+|---|---|
+| Pestaña con sesión admin | 4 secciones, 26 tarjetas, 5 gráficas con datos; 0 violaciones de CSP. 7 días: 36 conversaciones, 16 solicitudes, 10 citas; bot p50 2.6 s; decisión del asesor p50 2.8 min. |
+| Agente, 1.ª ejecución (168 h) | 4 hallazgos guardados, 3,238 + 385 tokens, resumen sin correos. Dos repetían causas ya cerradas (Slack sintético, errores JS sintéticos). |
+| Ajustes | El resumen incluye hallazgos cerrados recientes con su nota y los hallazgos se unen por métrica principal. 3.ª ejecución: lo propuesto se unió a hallazgos existentes (los descartados siguieron descartados), sin duplicados. |
+| Hallazgos | Los 4 descartados por pruebas llevan nota; quedan abiertos para revisión 2 del agente (p95 del canal web y tiempo a la decisión del asesor). |
+
+**Observación.** El agente llamó «críticas» a solicitudes correctivas: sus textos son propuestas para revisión humana.
+
+**Reversa.** `rollback_032_monitoring_kpis_agent.sql`; imágenes `:pre-monitoreo`; quitar `MONITORING_AGENT_ENABLED` para apagar el agente.
+
 ### 2026-12-02 — Cierre de pendientes y relevo (rama `fix/cierre-pendientes-relevo`)
 
 **Objetivo autorizado.** Cerrar el grupo A de pendientes para poder hacer el relevo a los demás agentes.

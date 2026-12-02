@@ -62,6 +62,7 @@
     <div id="audit-app" class="audit-layout hidden">
       <nav class="audit-nav" aria-label="Secciones de la consola">
         <a id="nav-resumen" class="audit-nav-item" href="#resumen"><strong>Resumen</strong><span>mapa y errores principales</span></a>
+        <a id="nav-monitoreo" class="audit-nav-item" href="#monitoreo"><strong>Monitoreo y KPI</strong><span>tendencias, indicadores y agente</span></a>
         <a id="nav-eventos" class="audit-nav-item" href="#eventos"><strong>Eventos</strong><span>entradas y salidas</span></a>
         <a id="nav-traza" class="audit-nav-item" href="#traza"><strong>Traza</strong><span>folio o correlation_id</span></a>
         <a id="nav-conversaciones" class="audit-nav-item" href="#conversaciones"><strong>Conversaciones</strong><span>cliente ↔ bot + Gemini</span></a>
@@ -89,6 +90,25 @@
             <div class="audit-table-wrap"><table class="audit-table">
               <thead><tr><th>Componente</th><th>Operación</th><th>HTTP</th><th class="num">Eventos</th><th>Último</th></tr></thead>
               <tbody id="audit-top-errors"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="view-monitoreo" class="hidden" aria-labelledby="monitoreo-title">
+          <h2 id="monitoreo-title" class="audit-title">Monitoreo y KPI</h2>
+          <p class="muted audit-small">Indicadores medidos sobre las bitácoras del periodo elegido. En DEV los datos son sintéticos: describen el prototipo, no una línea base de un taller real. Cada tarjeta indica su muestra (n).</p>
+          <div id="m-sections" class="m-sections"></div>
+          <div class="card">
+            <h3 class="audit-subtitle">Tendencias</h3>
+            <p id="m-trend-note" class="muted audit-small"></p>
+            <div id="m-charts" class="m-charts"></div>
+          </div>
+          <div class="card">
+            <h3 class="audit-subtitle">Agente de monitoreo</h3>
+            <p class="muted audit-small">Cada hora analiza estos indicadores con Gemini (solo agregados, sin datos personales) y propone hallazgos con origen «Agente IA» en la sección Hallazgos para revisión humana. No ejecuta acciones.</p>
+            <div class="audit-table-wrap"><table class="audit-table">
+              <thead><tr><th>Inicio</th><th>Estado</th><th>Modelo</th><th class="num">Hallazgos guardados</th><th class="num">Tokens</th><th>Error</th></tr></thead>
+              <tbody id="m-runs"></tbody>
             </table></div>
           </div>
         </section>

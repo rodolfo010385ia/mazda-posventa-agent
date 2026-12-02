@@ -78,3 +78,9 @@ export const setFindingStatus = (config, id, status, note) =>
   rpc(config, 'audit_finding_set_status', { p_id: id, p_status: status, p_note: note || null });
 
 export const runFindingRules = (config, hours = 24) => rpc(config, 'audit_detect_findings', { p_window_hours: hours });
+
+// Monitoreo y KPI (migración 032): lectura solo admin.
+export const fetchKpis = (config, range) => rpc(config, 'monitoring_kpis', { p_from: range.from, p_to: range.to });
+export const fetchTimeseries = (config, range, bucket) =>
+  rpc(config, 'monitoring_timeseries', { p_from: range.from, p_to: range.to, p_bucket: bucket });
+export const fetchAgentRuns = (config, limit = 20) => rpc(config, 'monitoring_agent_runs_list', { p_limit: limit });
