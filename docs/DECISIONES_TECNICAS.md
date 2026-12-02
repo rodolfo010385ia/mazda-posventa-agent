@@ -190,3 +190,12 @@
 - **Alternativas descartadas:** permitir `unpkg.com` en la CSP (el portal confiaría en código servido por un tercero) y Google Maps interactivo (requiere clave de API con cuenta de facturación y abrir la CSP a varios dominios de Google).
 - **Costo:** ~165 KB en el repositorio; actualizar Leaflet requiere repetir la descarga y verificación (ver `frontend/vendor/leaflet/README.md`).
 
+### 2026-12-02 — KPI medidos, tablero de monitoreo y agente de monitoreo (migración 032)
+- **Decisiones del usuario:** tablero como pestaña «Monitoreo y KPI» de la Consola de auditoría (solo admin); KPI de conversión del embudo, tiempo de respuesta, ciclo del asesor y calidad/costo de IA; agente de monitoreo como **job Python con Gemini** dentro del worker.
+- **KPI:** `monitoring_kpis` y `monitoring_timeseries` calculan sobre bitácoras existentes (sin tablas nuevas de datos de negocio), con muestra `n` por indicador. Definiciones y método de línea base en `docs/KPI_MONITOREO.md`. En DEV los valores son sintéticos y no se presentan como línea base.
+- **Agente:** lee solo agregados, limpia datos personales y credenciales, pide salida JSON con esquema, descarta hallazgos sin métricas reales y los guarda con `origin = 'agente'` para revisión humana; no ejecuta acciones. Se une por métrica principal para no duplicar (Gemini cambia la redacción) y no reabre lo descartado por una persona.
+- **Motivo de Python sobre n8n:** elección del usuario; el worker ya ejecuta las tareas de la consola y tiene acceso de servicio a Supabase. La llave de Gemini del agente es propia (`GEMINI_API_KEY` en el archivo privado) y viaja en cabecera.
+- **Alternativas descartadas:** flujo n8n programado (más acoplado a la instancia compartida) y solo reglas sin IA (no propone mejoras redactadas).
+- **Frecuencia configurable (pedido del usuario):** `MONITORING_AGENT_EVERY_HOURS` (1–168 h; por defecto 5). DEV arranca con 5 h desde `infra/docker-compose.dev.yml`; cada ambiente puede fijar su valor en su archivo de configuración.
+- **Costo:** una llamada por ejecución (~3.6 k tokens en la prueba de DEV) en el plan gratuito; si la cuota se agota se registra `GEMINI_QUOTA` y se reintenta en la siguiente ejecución.
+

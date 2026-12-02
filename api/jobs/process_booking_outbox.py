@@ -12,6 +12,7 @@ from uuid import UUID
 import httpx
 
 from api.config import Settings, get_settings
+from api.monitoring_agent import agent_settings, run_monitoring_agent
 from api.n8n_collector import collect_once, n8n_settings
 from api.observability import log_error_event, purge_expired_audit, run_burned_detection, run_findings_detection
 from api.supabase_client import SupabaseAPIError, SupabaseGateway
@@ -160,6 +161,8 @@ BURNED_DETECTION_EVERY_SECONDS = 60
 AUDIT_PURGE_EVERY_SECONDS = 24 * 60 * 60
 N8N_COLLECT_EVERY_SECONDS = 60
 FINDINGS_EVERY_SECONDS = 5 * 60
+# Agente de monitoreo (migración 032): primera ejecución 5 min después de arrancar el worker.
+MONITORING_AGENT_FIRST_DELAY_SECONDS = 5 * 60
 
 
 async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: int = 10) -> None:
@@ -172,6 +175,8 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
     last_n8n_collect = 0.0
     last_findings = 0.0
     loop = asyncio.get_running_loop()
+    agent_cfg = agent_settings()
+    last_agent = loop.time() - agent_cfg.every_seconds + MONITORING_AGENT_FIRST_DELAY_SECONDS
     while True:
         gateway = None
         try:
@@ -201,6 +206,12 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
             last_findings = loop.time()
             findings = await run_findings_detection(gateway)
             logger.info("Reglas de hallazgos ejecutadas: %s hallazgo(s) actualizados.", findings)
+        # Agente de monitoreo con Gemini: solo con MONITORING_AGENT_ENABLED=1 y GEMINI_API_KEY.
+        if (gateway is not None and agent_cfg.enabled and agent_cfg.api_key
+                and loop.time() - last_agent >= agent_cfg.every_seconds):
+            last_agent = loop.time()
+            agent_result = await run_monitoring_agent(gateway, agent_cfg)
+            logger.info("Agente de monitoreo: %s", agent_result)
         if gateway is not None and loop.time() - last_audit_purge >= AUDIT_PURGE_EVERY_SECONDS:
             last_audit_purge = loop.time()
             purged = await purge_expired_audit(gateway)
@@ -212,7 +223,7 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Worker de booking_continuation_outbox (y tareas de auditoría en modo --loop).")
     parser.add_argument("--loop", action="store_true",
-                        help="Proceso continuo: cola cada --interval s; quemadas y colector n8n cada 60 s; hallazgos cada 5 min; purga diaria.")
+                        help="Proceso continuo: cola cada --interval s; quemadas y colector n8n cada 60 s; hallazgos cada 5 min; agente de monitoreo cada MONITORING_AGENT_EVERY_HOURS horas (5 por defecto) si está activo; purga diaria.")
     parser.add_argument("--interval", type=int, default=5, help="Segundos entre pasadas de la cola en modo --loop.")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")

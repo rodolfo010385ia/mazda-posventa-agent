@@ -20,7 +20,7 @@ export const COMPONENTS = [
 ];
 
 export const DIRECTION_LABELS = { inbound: 'entrada', outbound: 'salida', error: 'error' };
-export const SECTIONS = ['resumen', 'eventos', 'conversaciones', 'flujos', 'gemini', 'hallazgos', 'traza'];
+export const SECTIONS = ['resumen', 'monitoreo', 'eventos', 'conversaciones', 'flujos', 'gemini', 'hallazgos', 'traza'];
 
 export function componentLabel(id) {
   const c = COMPONENTS.find((x) => x.id === id);

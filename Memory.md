@@ -6,6 +6,7 @@
 - Usuario: la app solo agenda mantenimiento; «escalar» crítico/correctivo = valoración de asesor como cita con datos mínimos; la compuerta de Telegram (ACEPTO, teléfono, modelo) es correcta.
 - DEV al cierre: api-dev/worker-dev y n8n = main; webhook Telegram registrado; consola sin hallazgos abiertos; matriz del agente 8/8 (docs/evidencias/matriz-agente/). TEST/PROD sin cambios.
 - Mapa: Leaflet 1.9.4 alojado en frontend/vendor/leaflet (CSP solo abre imágenes OSM y data:); el selector nunca fue Google Maps.
+- Monitoreo (feature/monitoreo-kpi, DEV): migración 032 KPI/series/agente, pestaña «Monitoreo y KPI», agente Python+Gemini cada MONITORING_AGENT_EVERY_HOURS h (DEV 5; GEMINI_API_KEY y MONITORING_AGENT_ENABLED en el archivo privado; une por métrica, no reabre descartados). Definiciones en docs/KPI_MONITOREO.md.
 - Sábados: corregido en fix/agente-sabados (DEV 3/3).
 - Pendientes: credenciales n8n mínimo privilegio, Telegram en vivo (crítico completo; apellido y horario separados), promoción a TEST.
 

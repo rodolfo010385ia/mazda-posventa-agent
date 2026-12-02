@@ -568,3 +568,36 @@
     position: static;
   }
 }
+
+/* ---------------------------------------------------------------- Monitoreo y KPI (migración 032) */
+.m-sections { display: grid; gap: 16px; }
+.m-section .audit-kpis { margin-top: 8px; }
+.m-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.m-chart { margin: 0; padding: 12px; border: 1px solid #e2e6ec; border-radius: 10px; background: #fff; }
+.m-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.m-chart-svg { display: block; width: 100%; height: 120px; background: #f7f8fa; border-radius: 6px; }
+.m-bar { shape-rendering: crispEdges; }
+.m-bar-mensajes-0 { fill: #9e1b32; }
+.m-bar-mensajes-1 { fill: #2b6cb0; }
+.m-bar-errores-0 { fill: #c53030; }
+.m-bar-latencia-0 { fill: #6b46c1; }
+.m-bar-tokens-0 { fill: #2f855a; }
+.m-bar-solicitudes-0 { fill: #14181f; }
+.m-legend { display: flex; gap: 12px; margin-top: 6px; font-size: 12px; color: #4a5568; }
+.m-legend-item::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; background: currentColor; }
+.m-legend-item.m-bar-mensajes-0 { color: #9e1b32; }
+.m-legend-item.m-bar-mensajes-1 { color: #2b6cb0; }
+.m-legend-item.m-bar-errores-0 { color: #c53030; }
+.m-legend-item.m-bar-latencia-0 { color: #6b46c1; }
+.m-legend-item.m-bar-tokens-0 { color: #2f855a; }
+.m-legend-item.m-bar-solicitudes-0 { color: #14181f; }
+.audit-run.is-ok { color: #2f855a; font-weight: 600; }
+.audit-run.is-sin_hallazgos { color: #4a5568; }
+.audit-run.is-error { color: #c53030; font-weight: 600; }
+.audit-origin { display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; border-radius: 999px; padding: 2px 8px; }
+.audit-origin.is-regla { background: #edf2f7; color: #2d3748; }
+.audit-origin.is-agente { background: #faf5ff; color: #553c9a; border: 1px solid #d6bcfa; }
+
+/* El botón outline del Panel es para fondo oscuro; en las tarjetas claras de hallazgos necesita texto oscuro. */
+.audit-finding .btn-outline { color: #1f2937; border-color: #9ca3af; }
+.audit-finding .btn-outline:hover { background: #f3f4f6; }
