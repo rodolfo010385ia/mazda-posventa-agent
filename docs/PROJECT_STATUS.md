@@ -37,7 +37,14 @@
 **Observación.**
 - Los 12 hallazgos por regla «Error de JavaScript en chat.html» y el nuevo del agente vienen de bloqueos de CSP del mapa (Leaflet en unpkg y mosaicos de OSM) del 02-12 entre 05:47 y 05:57. Desde las 06:00 hay 0 errores, porque el mapa ya usa Leaflet local y la CSP nueva.
 - A pedido del usuario, los 13 quedaron `revisado` con nota sobre la causa ya corregida, mediante `audit_finding_set_status` con el administrador sintético de DEV.
-- Queda abierto 1 hallazgo anterior: `FLOW_NODE_ERROR` en «Consultar Horarios Disponibles» (404, 02-12 05:48), fuera de este alcance.
+- `FLOW_NODE_ERROR` en «Consultar Horarios Disponibles» (404, 02-12 05:48): era el caso de la matriz «error api agencia inexistente» (SYN-999). El 404 es el esperado y el agente pidió otra agencia sin inventar (matriz: Cumple). Marcado `revisado`.
+
+**Seguimiento: unión del agente por una métrica que no es dato medido.**
+- **Qué pasó:** la ejecución programada de las 18:07 citó `hallazgos_abiertos` (contexto del resumen, no un KPI). `merge_by_metric` reutilizó el título de otro hallazgo con esa misma «métrica» y reabrió «Errores de JavaScript en chat.html» con el detalle del 404.
+- **Corrección:** `validate_findings` solo acepta métricas de `kpis`, `serie_horaria` o `errores_principales` (`is_measured_metric`). La unión ignora títulos existentes cuya métrica principal no es medida, y el prompt lo aclara.
+- **Pruebas:** 4 nuevas (21/21 del agente); `pytest tests/api` 123/123; Python OK.
+- **Consola DEV:** el hallazgo reabierto volvió a `revisado` con nota; 0 abiertos.
+- **Pendiente:** el worker de DEV sigue con la versión anterior hasta reconstruirlo.
 
 **Pendiente.** Commit y PR; los cambios de credenciales y Funnel (H1–H7) requieren autorización. TEST y PROD sin cambios.
 

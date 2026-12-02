@@ -233,6 +233,36 @@ class EtiquetaCriticaTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(titles, ["Demora alta en aprobaciones de asesores"])
 
 
+class SoloMetricasMedidasTest(unittest.IsolatedAsyncioTestCase):
+    """Caso DEV 2026-12-02: Gemini citó 'hallazgos_abiertos' y la unión reabrió un hallazgo ajeno."""
+
+    snapshot = {"kpis": KPIS, "serie_horaria": [], "errores_principales": [{"componente": "gemini"}],
+                "hallazgos_abiertos": [{"titulo": "Falla en el nodo"}], "hallazgos_cerrados_recientes": []}
+    REPETIDO = {"titulo": "Error en la herramienta de horarios", "detalle": "Hubo 1 error.", "recomendacion": "Revisar.",
+                "severidad": "media", "metricas": ["hallazgos_abiertos"]}
+
+    def test_prompt_dice_que_los_hallazgos_son_contexto(self):
+        self.assertIn("'hallazgos_abiertos' y 'hallazgos_cerrados_recientes' son contexto, no métricas", SYSTEM_PROMPT)
+
+    def test_descarta_hallazgo_que_solo_cita_contexto(self):
+        self.assertEqual(validate_findings({"hallazgos": [self.REPETIDO]}, self.snapshot), [])
+
+    def test_quita_el_contexto_y_conserva_metricas_medidas(self):
+        mixto = {**self.REPETIDO, "metricas": ["hallazgos_abiertos.0", "kpis.ia.errores", "errores_principales.0"]}
+        f = validate_findings({"hallazgos": [mixto]}, self.snapshot)[0]
+        self.assertEqual(f["metricas"], ["kpis.ia.errores", "errores_principales.0"])
+
+    async def test_no_reabre_un_hallazgo_ajeno_que_citaba_contexto(self):
+        gw = FakeGateway()
+        gw.agent_findings = [{"title": "Errores de JavaScript en chat.html", "status": "revisado",
+                              "evidence": {"metricas": ["hallazgos_abiertos"]}}]
+        nuevo = {**self.REPETIDO, "metricas": ["hallazgos_abiertos", "kpis.ia.errores"]}
+        async with httpx.AsyncClient(transport=gemini_transport(hallazgos=[self.REPETIDO, nuevo])) as client:
+            await run_monitoring_agent(gw, SETTINGS, client=client, now=NOW)
+        titles = [p["p_title"] for n, p in gw.rpc_calls if n == "audit_agent_upsert_finding"]
+        self.assertEqual(titles, ["Error en la herramienta de horarios"])
+
+
 class ConfiguracionTest(unittest.TestCase):
     def _cfg(self, **env):
         base = {"MONITORING_AGENT_ENABLED": "1", "GEMINI_API_KEY": KEY}

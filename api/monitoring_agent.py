@@ -44,7 +44,9 @@ SYSTEM_PROMPT = (
     "orquestación n8n, agente con Gemini, API FastAPI, Supabase, aprobación humana en Slack y correo SMTP). "
     "Recibes SOLO métricas agregadas de un periodo en DEV con datos sintéticos. Identifica fallas, riesgos y "
     "mejoras concretas. Reglas: (1) no inventes métricas ni cifras: cita en 'metricas' la ruta exacta de cada "
-    "dato que uses (por ejemplo 'kpis.ia.errores' o 'kpis.respuesta.flujo_canal_ms.p95'); (2) si la muestra es "
+    "dato que uses (por ejemplo 'kpis.ia.errores' o 'kpis.respuesta.flujo_canal_ms.p95'); solo valen datos medidos "
+    "('kpis', 'serie_horaria' o 'errores_principales'): 'hallazgos_abiertos' y 'hallazgos_cerrados_recientes' son "
+    "contexto, no métricas; (2) si la muestra es "
     "pequeña, dilo en el detalle; (3) no propongas acciones automáticas: la recomendación es para una persona; "
     "(4) no repitas hallazgos que ya aparecen en 'hallazgos_abiertos' ni los que una persona ya cerró en "
     "'hallazgos_cerrados_recientes' (su nota explica la causa), salvo que las métricas muestren que el problema volvió "
@@ -205,6 +207,16 @@ async def build_snapshot(gateway: Any, window_hours: int = 24, now: datetime | N
     return scrub(snapshot)
 
 
+# Raíces del resumen con datos medidos. 'hallazgos_abiertos' y 'hallazgos_cerrados_recientes' son contexto:
+# un hallazgo que solo los cita repite uno existente (caso DEV 2026-12-02: la unión por métrica juntó un 404
+# de la herramienta de horarios con «Errores de JavaScript en chat.html» porque ambos citaban 'hallazgos_abiertos').
+MEASURED_ROOTS = ("kpis", "serie_horaria", "errores_principales")
+
+
+def is_measured_metric(path: str) -> bool:
+    return str(path).strip().split(".", 1)[0] in MEASURED_ROOTS
+
+
 def metric_exists(snapshot: dict[str, Any], path: str) -> bool:
     """Comprueba que una ruta citada por Gemini (p. ej. 'kpis.ia.errores') exista en el resumen."""
     node: Any = snapshot
@@ -255,7 +267,8 @@ def validate_findings(raw: Any, snapshot: dict[str, Any]) -> list[dict[str, Any]
             continue
         title = _clean(item.get("titulo"), 160)
         severity = str(item.get("severidad") or "").strip().lower()
-        metrics = [m for m in (item.get("metricas") or []) if isinstance(m, str) and metric_exists(snapshot, m)][:6]
+        metrics = [m for m in (item.get("metricas") or [])
+                   if isinstance(m, str) and is_measured_metric(m) and metric_exists(snapshot, m)][:6]
         if not title or severity not in SEVERITIES or not metrics:
             continue
         cleaned.append({
@@ -275,12 +288,13 @@ def merge_by_metric(cleaned: list[dict[str, Any]], existing: list[dict[str, Any]
 
     Si ya existe un hallazgo del agente con la misma métrica principal, se reutiliza su título para que la
     base lo actualice (y uno descartado por una persona siga descartado). En la misma ejecución solo queda
-    el primero por métrica. No se reutiliza un título existente que llame «crítico» a algo que no lo es.
+    el primero por métrica. No se reutiliza un título existente que llame «crítico» a algo que no lo es, ni uno
+    cuya métrica principal no sea un dato medido.
     """
     by_metric: dict[str, str] = {}
     for f in existing or []:
         metrics = ((f.get("evidence") or {}).get("metricas") or []) if isinstance(f, dict) else []
-        if metrics and f.get("title"):
+        if metrics and f.get("title") and is_measured_metric(metrics[0]):
             by_metric.setdefault(str(metrics[0]), str(f["title"]))
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
