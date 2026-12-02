@@ -26,6 +26,6 @@ Ejecución automatizada contra el Adapter de n8n DEV (`/webhook/v1/mazda-posvent
 
 ## Observaciones
 
-- **Normal:** el cliente pidió «el viernes». El viernes 4 de diciembre no tenía horarios para `SRV-PREV-10K` en SYN-064 (comprobado: 0) y el agente ofreció el lunes 7 (9 horarios), pero omitió el sábado 5, que sí tenía 5. Es una mejora pendiente del prompt (no asumir que el sábado está cerrado), no un error de datos.
+- **Normal:** el cliente pidió «el viernes». El viernes 4 de diciembre no tenía horarios para `SRV-PREV-10K` en SYN-064 (comprobado: 0) y el agente ofreció el lunes 7 (9 horarios), pero omitió el sábado 5, que sí tenía 5. Corregido en `fix/agente-sabados`: tras el ajuste, 3/3 corridas ofrecen el sábado 5.
 - **Error de API:** se probó con una agencia inexistente para no detener servicios compartidos. La caída total de la API ya no tiene orquestador de respaldo (retirado el 2026-12-01): el cliente recibe el mensaje accionable de `Registrar Error Sanitizado` (cubierto por `python/test_prompt_agente_horarios.py`).
 - Reproducir: guion equivalente en la sesión de trabajo; cada caso usa una sesión web nueva y `correlation_id` `corr_matriz_<caso>`, consultables en la Consola de auditoría.
