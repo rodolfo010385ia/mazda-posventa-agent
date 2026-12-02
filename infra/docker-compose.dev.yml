@@ -65,8 +65,11 @@ services:
       API_BASE_URL: http://api-dev:8000
       # El colector lee n8n DEV por la red interna; la llave de solo lectura viene de N8N_API_KEY.
       N8N_API_BASE: http://n8n-dev:5678
+      # Agente de monitoreo: cada cuántas horas corre (DEV arranca con 5; se puede fijar en el archivo privado).
+      MONITORING_AGENT_EVERY_HOURS: "${MONITORING_AGENT_EVERY_HOURS:-5}"
     # Modo continuo: cola cada 5 s y, en el mismo proceso, tareas de la Consola de auditoría
-    # (colector n8n y quemadas cada 60 s, hallazgos cada 5 min, purga diaria).
+    # (colector n8n y quemadas cada 60 s, hallazgos cada 5 min, agente de monitoreo cada
+    # MONITORING_AGENT_EVERY_HOURS horas si está activo, purga diaria).
     command: ["python", "-m", "api.jobs.process_booking_outbox", "--loop", "--interval", "5"]
     depends_on:
       api-dev:

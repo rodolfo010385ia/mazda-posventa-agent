@@ -223,7 +223,7 @@ async def run_booking_outbox_worker(*, interval_seconds: int = 5, batch_size: in
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Worker de booking_continuation_outbox (y tareas de auditoría en modo --loop).")
     parser.add_argument("--loop", action="store_true",
-                        help="Proceso continuo: cola cada --interval s; quemadas y colector n8n cada 60 s; hallazgos cada 5 min; agente de monitoreo cada hora si está activo; purga diaria.")
+                        help="Proceso continuo: cola cada --interval s; quemadas y colector n8n cada 60 s; hallazgos cada 5 min; agente de monitoreo cada MONITORING_AGENT_EVERY_HOURS horas (5 por defecto) si está activo; purga diaria.")
     parser.add_argument("--interval", type=int, default=5, help="Segundos entre pasadas de la cola en modo --loop.")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")

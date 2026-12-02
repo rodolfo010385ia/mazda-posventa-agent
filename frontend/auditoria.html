@@ -105,7 +105,7 @@
           </div>
           <div class="card">
             <h3 class="audit-subtitle">Agente de monitoreo</h3>
-            <p class="muted audit-small">Cada hora analiza estos indicadores con Gemini (solo agregados, sin datos personales) y propone hallazgos con origen «Agente IA» en la sección Hallazgos para revisión humana. No ejecuta acciones.</p>
+            <p class="muted audit-small">Periódicamente (cada 5 h en DEV; se configura con <code>MONITORING_AGENT_EVERY_HOURS</code>) analiza estos indicadores con Gemini (solo agregados, sin datos personales) y propone hallazgos con origen «Agente IA» en la sección Hallazgos para revisión humana. No ejecuta acciones.</p>
             <div class="audit-table-wrap"><table class="audit-table">
               <thead><tr><th>Inicio</th><th>Estado</th><th>Modelo</th><th class="num">Hallazgos guardados</th><th class="num">Tokens</th><th>Error</th></tr></thead>
               <tbody id="m-runs"></tbody>

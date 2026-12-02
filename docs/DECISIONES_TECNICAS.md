@@ -196,5 +196,6 @@
 - **Agente:** lee solo agregados, limpia datos personales y credenciales, pide salida JSON con esquema, descarta hallazgos sin métricas reales y los guarda con `origin = 'agente'` para revisión humana; no ejecuta acciones. Se une por métrica principal para no duplicar (Gemini cambia la redacción) y no reabre lo descartado por una persona.
 - **Motivo de Python sobre n8n:** elección del usuario; el worker ya ejecuta las tareas de la consola y tiene acceso de servicio a Supabase. La llave de Gemini del agente es propia (`GEMINI_API_KEY` en el archivo privado) y viaja en cabecera.
 - **Alternativas descartadas:** flujo n8n programado (más acoplado a la instancia compartida) y solo reglas sin IA (no propone mejoras redactadas).
-- **Costo:** una llamada por hora (~3.6 k tokens en la prueba de DEV) en el plan gratuito; si la cuota se agota se registra `GEMINI_QUOTA` y se reintenta en la siguiente hora.
+- **Frecuencia configurable (pedido del usuario):** `MONITORING_AGENT_EVERY_HOURS` (1–168 h; por defecto 5). DEV arranca con 5 h desde `infra/docker-compose.dev.yml`; cada ambiente puede fijar su valor en su archivo de configuración.
+- **Costo:** una llamada por ejecución (~3.6 k tokens en la prueba de DEV) en el plan gratuito; si la cuota se agota se registra `GEMINI_QUOTA` y se reintenta en la siguiente ejecución.
 

@@ -39,6 +39,11 @@ class PromptAgenteHorariosTest(unittest.TestCase):
         self.assertIn("LÍMITE DE CONSULTAS", self.prompt)
         self.assertIn("como máximo 2 veces por mensaje", self.prompt)
         self.assertIn("NO consultes otras fechas salvo que el cliente lo pida", self.prompt)
+        # Matriz 2026-12-02: «siguiente día con atención» hizo que Gemini omitiera un sábado con horarios.
+        self.assertNotIn("siguiente día con atención", self.prompt)
+        self.assertIn("el sábado también puede tener horarios", self.prompt)
+        tool = self.nodes["Consultar Horarios Disponibles"]["parameters"]["toolDescription"]
+        self.assertIn("no descartes sábados", tool)
         max_iter = self.nodes["Mazda Posventa AI Agent"]["parameters"]["options"]["maxIterations"]
         self.assertGreaterEqual(max_iter, 6, "debe caber: servicios + 2 horarios + respuesta")
 

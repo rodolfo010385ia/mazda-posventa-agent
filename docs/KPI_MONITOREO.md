@@ -63,7 +63,7 @@ Cohorte: solicitudes **correctivas** creadas en el periodo.
 
 ## Agente de monitoreo
 
-- **Ejecución:** `api/monitoring_agent.py`, ejecutado por el worker cada hora (`MONITORING_AGENT_EVERY_SECONDS`, mínimo 300 s). La primera corrida es 5 min después de arrancar. Manual: `python -m api.jobs.monitoring_agent [--force] [--horas N]`.
+- **Ejecución:** `api/monitoring_agent.py`, ejecutado por el worker cada `MONITORING_AGENT_EVERY_HOURS` horas (1–168; por defecto 5, y DEV arranca con 5 desde `infra/docker-compose.dev.yml`, que toma el valor del archivo privado si existe). La primera corrida es 5 min después de arrancar. Manual: `python -m api.jobs.monitoring_agent [--force] [--horas N]`.
 - **Activación:** `MONITORING_AGENT_ENABLED=1` y `GEMINI_API_KEY` en el archivo de configuración privado; modelo `MONITORING_AGENT_MODEL` (por defecto `gemini-flash-lite-latest`).
 - **Qué ve Gemini:** KPI, serie por hora, errores principales agrupados, hallazgos abiertos y los cerrados en los últimos 14 días con su nota. Solo agregados. Antes de enviarlos se limpian correos, teléfonos, VIN, UUID y credenciales. La llave viaja en cabecera.
 - **Qué guarda:** hasta 5 hallazgos con severidad válida y métricas que existan en el resumen. Se unen por métrica principal, porque Gemini cambia la redacción entre corridas, y uno descartado por una persona no se reabre.

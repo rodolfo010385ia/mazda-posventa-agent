@@ -9,6 +9,7 @@ Cada ejecución:
 4. Registra la ejecución en `monitoring_agent_runs` y la llamada a Gemini en `audit_events`.
 
 Se activa con `MONITORING_AGENT_ENABLED=1` y `GEMINI_API_KEY` en el archivo de configuración privado.
+La frecuencia se configura en horas con `MONITORING_AGENT_EVERY_HOURS` (1–168; por defecto 5).
 Los datos de DEV son sintéticos: los hallazgos describen el prototipo, no un taller real.
 """
 
@@ -33,6 +34,8 @@ logger = logging.getLogger("api.monitoring_agent")
 DEFAULT_MODEL = "gemini-flash-lite-latest"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 MAX_FINDINGS = 5
+DEFAULT_EVERY_HOURS = 5
+MAX_EVERY_HOURS = 168
 SEVERITIES = ("alta", "media", "baja")
 GEMINI_TIMEOUT_SECONDS = 45.0
 
@@ -78,7 +81,22 @@ class AgentSettings:
     model: str
     base_url: str
     window_hours: int
-    every_seconds: int
+    every_hours: int
+
+    @property
+    def every_seconds(self) -> int:
+        return self.every_hours * 3600
+
+
+def _int_env(name: str, default: int, low: int, high: int) -> int:
+    """Entero del entorno acotado; un valor vacío o no numérico usa el valor por defecto."""
+    raw = os.getenv(name, "").strip()
+    try:
+        value = int(raw) if raw else default
+    except ValueError:
+        logger.warning("%s no es un número entero; se usa %s.", name, default)
+        value = default
+    return max(low, min(value, high))
 
 
 def agent_settings() -> AgentSettings:
@@ -88,8 +106,9 @@ def agent_settings() -> AgentSettings:
         api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         model=os.getenv("MONITORING_AGENT_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
         base_url=os.getenv("MONITORING_GEMINI_BASE_URL", DEFAULT_BASE_URL).strip().rstrip("/") or DEFAULT_BASE_URL,
-        window_hours=max(1, min(int(os.getenv("MONITORING_AGENT_WINDOW_HOURS", "24") or 24), 168)),
-        every_seconds=max(300, int(os.getenv("MONITORING_AGENT_EVERY_SECONDS", "3600") or 3600)),
+        window_hours=_int_env("MONITORING_AGENT_WINDOW_HOURS", 24, 1, 168),
+        # Cada cuántas horas corre el agente (DEV arranca con 5 para cuidar la cuota gratuita de Gemini).
+        every_hours=_int_env("MONITORING_AGENT_EVERY_HOURS", DEFAULT_EVERY_HOURS, 1, MAX_EVERY_HOURS),
     )
 
 

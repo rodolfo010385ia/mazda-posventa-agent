@@ -19,7 +19,7 @@ from api.monitoring_agent import (
 KEY = "llave-gemini-sintetica-NO-REAL-123"
 NOW = datetime(2030, 1, 15, 12, 0, tzinfo=timezone.utc)
 SETTINGS = AgentSettings(enabled=True, api_key=KEY, model="gemini-prueba", base_url="https://gemini.example.invalid/v1beta",
-                         window_hours=24, every_seconds=3600)
+                         window_hours=24, every_hours=5)
 
 KPIS = {
     "embudo": {"conversaciones": 3, "turnos": 4, "solicitudes": 1, "citas_confirmadas": 0},
@@ -196,14 +196,33 @@ class FusionPorMetricaTest(unittest.IsolatedAsyncioTestCase):
 
 
 class ConfiguracionTest(unittest.TestCase):
-    def test_lee_el_entorno_con_limites(self):
-        env = {"MONITORING_AGENT_ENABLED": "1", "GEMINI_API_KEY": KEY, "MONITORING_AGENT_EVERY_SECONDS": "10",
-               "MONITORING_AGENT_WINDOW_HOURS": "999"}
-        with unittest.mock.patch.dict("os.environ", env, clear=False):
-            cfg = agent_settings()
+    def _cfg(self, **env):
+        base = {"MONITORING_AGENT_ENABLED": "1", "GEMINI_API_KEY": KEY}
+        with unittest.mock.patch.dict("os.environ", {**base, **env}, clear=False):
+            for name in ("MONITORING_AGENT_EVERY_HOURS", "MONITORING_AGENT_WINDOW_HOURS"):
+                if name not in env:
+                    os.environ.pop(name, None)
+            return agent_settings()
+
+    def test_frecuencia_en_horas_por_defecto_5(self):
+        cfg = self._cfg()
         self.assertTrue(cfg.enabled)
-        self.assertEqual(cfg.every_seconds, 300, "mínimo 5 minutos para no agotar la cuota")
-        self.assertEqual(cfg.window_hours, 168)
+        self.assertEqual(cfg.every_hours, 5)
+        self.assertEqual(cfg.every_seconds, 5 * 3600)
+        self.assertEqual(cfg.window_hours, 24)
+
+    def test_frecuencia_configurable_y_acotada(self):
+        self.assertEqual(self._cfg(MONITORING_AGENT_EVERY_HOURS="12").every_hours, 12)
+        self.assertEqual(self._cfg(MONITORING_AGENT_EVERY_HOURS="0").every_hours, 1, "mínimo 1 hora")
+        self.assertEqual(self._cfg(MONITORING_AGENT_EVERY_HOURS="999").every_hours, 168, "máximo una semana")
+        self.assertEqual(self._cfg(MONITORING_AGENT_EVERY_HOURS="cinco").every_hours, 5, "texto no numérico usa el valor por defecto")
+        self.assertEqual(self._cfg(MONITORING_AGENT_WINDOW_HOURS="999").window_hours, 168)
+
+    def test_compose_dev_arranca_con_5_horas(self):
+        from pathlib import Path
+        compose = (Path(__file__).resolve().parents[2] / "infra" / "docker-compose.dev.yml").read_text(encoding="utf-8")
+        self.assertIn('MONITORING_AGENT_EVERY_HOURS: "${MONITORING_AGENT_EVERY_HOURS:-5}"', compose)
 
 
-import unittest.mock  # noqa: E402  (se usa en ConfiguracionTest)
+import os  # noqa: E402
+import unittest.mock  # noqa: E402  (se usan en ConfiguracionTest)
