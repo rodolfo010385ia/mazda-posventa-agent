@@ -13,6 +13,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "dev/mazda-posventa/orchestrator-ia-agent-tools",
+        "authentication": "headerAuth",
         "responseMode": "responseNode",
         "options": {}
       },
