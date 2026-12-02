@@ -49,7 +49,10 @@ SYSTEM_PROMPT = (
     "(4) no repitas hallazgos que ya aparecen en 'hallazgos_abiertos' ni los que una persona ya cerró en "
     "'hallazgos_cerrados_recientes' (su nota explica la causa), salvo que las métricas muestren que el problema volvió "
     "después de la fecha de cierre; (5) máximo 5 hallazgos, en español, "
-    "severidad 'alta' solo si afecta a clientes o a la seguridad. Si todo está bien, devuelve una lista vacía."
+    "severidad 'alta' solo si afecta a clientes o a la seguridad; (6) 'kpis.asesor' cubre TODAS las solicitudes "
+    "correctivas que revisa un asesor, no solo las críticas: usa «crítico/crítica» únicamente si citas una métrica "
+    "de casos críticos ('kpis.asesor.criticas', 'kpis.ia.alertas_criticas' o 'kpis.ia.bloqueos_seguridad'). "
+    "Si todo está bien, devuelve una lista vacía."
 )
 
 RESPONSE_SCHEMA: dict[str, Any] = {
@@ -221,6 +224,26 @@ def _clean(text: Any, limit: int) -> str:
     return scrub_text(" ".join(text.split()))[:limit]
 
 
+_CRITICAL_WORD = re.compile(r"\s*\b(?:cr[ií]tic[oa]s?|cr[ií]ticamente)\b", re.IGNORECASE)
+_CRITICAL_METRIC = re.compile(r"critic|seguridad", re.IGNORECASE)
+
+
+def mislabels_critical(text: str, metrics: list[str]) -> bool:
+    """True si el texto llama «crítico» a algo sin citar una métrica de casos críticos.
+
+    Caso DEV 2026-12-02: Gemini tituló «Demora alta en aprobaciones críticas» con
+    'kpis.asesor.minutos_a_decision', que mide todas las correctivas (ninguna era crítica).
+    """
+    return bool(_CRITICAL_WORD.search(text or "")) and not any(_CRITICAL_METRIC.search(m) for m in metrics)
+
+
+def strip_critical_label(text: str, metrics: list[str]) -> str:
+    """Quita «crítico/a(s)» cuando las métricas citadas no son de casos críticos (filtro determinista)."""
+    if not mislabels_critical(text, metrics):
+        return text
+    return " ".join(_CRITICAL_WORD.sub("", text).split())
+
+
 def validate_findings(raw: Any, snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     """Deja solo hallazgos bien formados y respaldados por métricas reales del resumen."""
     items = raw.get("hallazgos") if isinstance(raw, dict) else None
@@ -236,9 +259,9 @@ def validate_findings(raw: Any, snapshot: dict[str, Any]) -> list[dict[str, Any]
         if not title or severity not in SEVERITIES or not metrics:
             continue
         cleaned.append({
-            "titulo": title,
-            "detalle": _clean(item.get("detalle"), 1200),
-            "recomendacion": _clean(item.get("recomendacion"), 800),
+            "titulo": strip_critical_label(title, metrics),
+            "detalle": strip_critical_label(_clean(item.get("detalle"), 1200), metrics),
+            "recomendacion": strip_critical_label(_clean(item.get("recomendacion"), 800), metrics),
             "severidad": severity,
             "metricas": metrics,
         })
@@ -252,7 +275,7 @@ def merge_by_metric(cleaned: list[dict[str, Any]], existing: list[dict[str, Any]
 
     Si ya existe un hallazgo del agente con la misma métrica principal, se reutiliza su título para que la
     base lo actualice (y uno descartado por una persona siga descartado). En la misma ejecución solo queda
-    el primero por métrica.
+    el primero por métrica. No se reutiliza un título existente que llame «crítico» a algo que no lo es.
     """
     by_metric: dict[str, str] = {}
     for f in existing or []:
@@ -266,7 +289,10 @@ def merge_by_metric(cleaned: list[dict[str, Any]], existing: list[dict[str, Any]
         if key in seen:
             continue
         seen.add(key)
-        merged.append({**item, "titulo": by_metric.get(key, item["titulo"])})
+        previous = by_metric.get(key)
+        if previous and mislabels_critical(previous, item["metricas"]):
+            previous = None
+        merged.append({**item, "titulo": previous or item["titulo"]})
     return merged
 
 
