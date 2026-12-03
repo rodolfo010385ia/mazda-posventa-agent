@@ -245,3 +245,8 @@
 - **Pedido previo:** el mensaje que el cliente escribió antes de completar datos o de aceptar el aviso de privacidad se conserva en la sesión de Telegram y se entrega una sola vez al orquestador. Se eligió en lugar de mandar cada turno incompleto a Gemini, que gastaría cuota y podría apartar sin datos mínimos.
 - **Datos de Gemini:** el año, los km y el horario que propone Gemini se guardan solo si el cliente los escribió (año y km en rango; horario con la hora y el día pedidos). Gemini es una señal, no una fuente de datos.
 
+### 2026-12-03 — El servicio correctivo de la conversación solo cambia si el cliente pide mantenimiento
+- Un correctivo establecido en la conversación (sesión de Telegram o `chat_service_code` del web) no se reemplaza por el preventivo que proponga Gemini, salvo que el cliente pida mantenimiento en ese mensaje. El kilometraje describe el vehículo; no expresa la intención.
+- No se extiende al servicio de fondo del formulario web, donde sigue ganando la intención de la conversación (decisión previa protegida por `test_vin_and_reschedule.py`).
+- Se eligió una regla determinista en lugar de reforzar el prompt, porque Gemini cambió de intención entre turnos con el mismo contexto (DEV y TEST respondieron distinto).
+

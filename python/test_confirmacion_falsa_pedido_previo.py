@@ -139,6 +139,26 @@ out.fechaOtroDia = slotPara('cita mañana a las 11am', dia(2) + ' 11:00–12:00'
 out.fechaMismoDia = slotPara('cita mañana a las 11am', dia(1) + ' 11:00–12:00', 8331);
 out.fechaPasado = slotPara('mejor pasado mañana a las 11', dia(2) + ' 11:00–12:00', 8332);
 out.diaEsperado = { manana: dia(1), pasado: dia(2) };
+// Servicio de la sesión (TEST ejecución 487): un correctivo no pasa a preventivo porque el cliente dio el kilometraje.
+const servicioTras = (segundo, chat) => {
+  tg('/nueva', chat); tg('Acepto', chat);
+  const orch = (intent, code) => ({ outcome: 'escalated_to_human', intent, source: 'ia_agent_tools', safety_alert: false,
+    message_es: '¿Cuál es tu correo?', data: { extracted: { dealer_code: 'SYN-064', service_code: code, vehicle: { model: 'Mazda 3' } } } });
+  const n1 = tg('Hace un ruido en la suspensión al pasar topes, es un Mazda 3, teléfono 5500000302', chat);
+  runCode(nodes.eval, orch('corrective_triage', 'SRV-CORR-OTRO'), { 'Normalizar Contrato Multicanal': n1 });
+  const n2 = tg(segundo, chat);
+  const r = runCode(nodes.eval, orch('preventive_maintenance', 'SRV-PREV-60K'), { 'Normalizar Contrato Multicanal': n2 });
+  return { efectivo: r.effective_service_code, sesion: (store.telegramSessions[chat + ':' + chat] || {}).service_code };
+};
+out.servicioKm = servicioTras('cita mañana a las 11am, tiene 59 mil km, correo ana.prueba#example.invalid', 8340);
+out.servicioPedido = servicioTras('mejor quiero el mantenimiento de 60 mil km', 8341);
+// Web: el correctivo de la conversación (chat_service_code) tampoco cambia por el kilometraje.
+const web = (text, id) => runCode(nodes.norm, { body: { session_id: 'web_servicio_8342', message_id: id, message_text: text, dealer_code: 'SYN-064' } });
+const orchWeb = (intent, code) => ({ outcome: 'escalated_to_human', intent, source: 'ia_agent_tools', safety_alert: false,
+  message_es: '¿Cuál es tu correo?', data: { extracted: { dealer_code: 'SYN-064', service_code: code } } });
+runCode(nodes.eval, orchWeb('corrective_triage', 'SRV-CORR-OTRO'), { 'Normalizar Contrato Multicanal': web('Hace un ruido en la suspensión al pasar topes', 'w1') });
+out.servicioWeb = runCode(nodes.eval, orchWeb('preventive_maintenance', 'SRV-PREV-60K'),
+  { 'Normalizar Contrato Multicanal': web('tiene 59 mil km', 'w2') }).effective_service_code;
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -209,6 +229,12 @@ class ConfirmacionFalsaPedidoPrevioTests(unittest.TestCase):
         self.assertIsNone(o["fechaOtroDia"])
         self.assertEqual(o["fechaMismoDia"], o["diaEsperado"]["manana"] + " 11:00–12:00")
         self.assertEqual(o["fechaPasado"], o["diaEsperado"]["pasado"] + " 11:00–12:00")
+
+    def test_correctivo_de_la_sesion_no_pasa_a_preventivo_por_el_kilometraje(self):
+        self.assertEqual(self.out["servicioKm"], {"efectivo": "SRV-CORR-OTRO", "sesion": "SRV-CORR-OTRO"})
+        # Si el cliente pide mantenimiento en ese mensaje, sí cambia.
+        self.assertEqual(self.out["servicioPedido"], {"efectivo": "SRV-PREV-60K", "sesion": "SRV-PREV-60K"})
+        self.assertEqual(self.out["servicioWeb"], "SRV-CORR-OTRO")
 
     def test_preguntas_y_avisos_legitimos_no_se_reescriben(self):
         for item in self.out["legitimas"] + [self.out["seguridad"]]:
