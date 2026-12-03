@@ -250,3 +250,7 @@
 - No se extiende al servicio de fondo del formulario web, donde sigue ganando la intención de la conversación (decisión previa protegida por `test_vin_and_reschedule.py`).
 - Se eligió una regla determinista en lugar de reforzar el prompt, porque Gemini cambió de intención entre turnos con el mismo contexto (DEV y TEST respondieron distinto).
 
+### 2026-12-03 — La descripción de una solicitud de Telegram son los mensajes del cliente
+- En Telegram el cliente cuenta el problema en varios mensajes y la solicitud se registra en el turno que completa los datos. La descripción del borrador son los mensajes del cliente desde `/nueva`, sin comandos ni el consentimiento, y se conservan los primeros, donde suele estar el síntoma.
+- Se eligió en lugar de pedir a Gemini un resumen, porque el orquestador no devuelve un campo de síntoma y un resumen podría omitir o inventar detalles. El asesor ve lo que escribió el cliente.
+
