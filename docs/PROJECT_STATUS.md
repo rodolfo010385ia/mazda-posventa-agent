@@ -3,6 +3,44 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-03 — Slack configurado en la API de TEST (autorizado por el usuario, con variables de entorno)
+
+**Antes:**
+- La API de TEST no tenía variables de Slack. Los avisos quedaban `skipped` (`SLACK_NOT_CONFIGURED`) y el Panel mostraba «El aviso no llegó a Slack».
+- Revisión `proyectoservicioposventa-api-test-00041-q42`, imagen `api:6d53fcc`.
+
+**Slack (lo hizo el usuario):**
+- App separada «Mazda Posventa TEST» (bot `mazdaposventatest`, permiso `chat:write`) en el mismo workspace que DEV.
+- «Interactivity» apunta a `/api/v1/slack/interactions` de la API de TEST en Cloud Run, sin Tailscale.
+- Canal privado propio de TEST.
+- Se usa una app aparte porque Slack admite una sola dirección de interactividad por app y la de DEV apunta a DEV.
+
+**Validación previa, sin mostrar valores:**
+- Las 5 variables tienen el formato correcto en `secrets/deploy.test.env`, que está excluido de Git.
+- `auth.test` confirmó un token válido de bot y el mismo `team_id`.
+- Token, Signing Secret y canal son distintos a los de DEV.
+
+**Cambio:**
+- Las 5 variables se agregaron con `gcloud run services update --update-env-vars`, leídas del archivo sin imprimirlas: `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID`, `SLACK_APPROVAL_CHANNEL_ID` y `SLACK_ADVISOR_MAPPING` (miembro de Slack → asesor admin de TEST).
+- Por decisión del usuario quedan como variables de entorno, igual que el resto de TEST, y no en Secret Manager.
+
+**Verificado:**
+- Revisión `00042-8x9` con el 100 % del tráfico, misma imagen y las 15 variables previas presentes. Las 5 nuevas coinciden con el archivo.
+- `/health` 200; firma falsa 401.
+- Con firma válida: otro workspace 403, usuario sin mapeo 403 y otro canal 403. En los tres casos se rechaza antes de cualquier decisión.
+- `deploy_env.sh` no requiere cambios: `gcloud run deploy --image` conserva las variables existentes.
+
+**Respaldo y reversa:** en `/tmp/mazda-before-test-slack-20261203015840/` (`REVISION_ANTERIOR.txt`, `REVERSA.txt`). La reversa es regresar el tráfico a `00041-q42`.
+
+**Prueba de punta a punta (usuario en Telegram TEST, `REQ-DRF-AAA5BC07`):**
+- Correctivo «Se escucha un rechinido al frenar… mañana a las 13:00» quedó como `SRV-CORR-FRENOS`. La descripción empieza con el síntoma, lo que confirma la corrección del PR #28 en TEST.
+- Primer aviso de Slack `failed` con `channel_not_found`: el bot no era miembro del canal privado, porque el usuario escribió «invite» sin la diagonal. El usuario lo agregó al canal.
+- Reenvío autorizado por el usuario con la misma función de la API (`notify_pending_approval`). El código de `api/` no cambió desde `6d53fcc` y se usó la configuración de Cloud Run sin imprimirla. Resultado: `slack_pending_approval: sent`.
+- «Aprobar» en Slack: `POST /api/v1/slack/interactions` respondió 200, se registró el evento `authorize` (admin, `correlation_id slack_…`) y el aviso se actualizó a «Autorización registrada».
+- La cola de confirmación quedó `pending`, porque en TEST el worker no corre solo. Tras «Procesar cola» en el Panel: una cita `CONF-SYN064-8DD4B670`, apartado `converted`, cola `processed` en el primer intento y correo `advisor_confirmed` enviado.
+
+**Decisión del usuario (2026-12-03):** por ahora el worker de TEST corre bajo demanda. Después de aprobar en Slack se pulsa «Procesar cola» en el Panel. Cloud Scheduler o procesar la cola desde la API quedan como opciones futuras.
+
 ### 2026-12-03 — Promoción del Adapter a TEST desde `main` `0f7eab0` (autorizada por el usuario)
 
 **Alcance:** solo el Adapter de TEST (`p1jiyJWi1koPGUjf`), con la descripción del caso en Telegram (PR #28). Sin migraciones ni cambios de API, Web, worker, orquestador IA o Bridge.
