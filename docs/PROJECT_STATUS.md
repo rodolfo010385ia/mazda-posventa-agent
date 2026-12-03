@@ -3,6 +3,35 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-02 — Preparación de la promoción a TEST y URLs dentro del código (rama `fix/promocion-urls-en-codigo`)
+
+**Inventario de TEST (solo lectura, desde `main` `c007aa9`).** Consultas `SELECT` a la base TEST, `gcloud ... describe/list`, export de workflows de n8n-test a una carpeta temporal y `tailscale funnel status`. No se cambió nada en TEST. El modo de solo lectura por `PGOPTIONS` no lo respetó el pooler, pero solo se ejecutaron `SELECT`.
+- **Base TEST:** llega a `20261127002400`; faltan 10 migraciones (`20261127002450` y de la 025 a la 033). Hay 1 asesor, 34 solicitudes sintéticas y la cola del outbox vacía.
+- **API TEST (Cloud Run):** revisión `00038` del 2026-11-30 04:54 UTC, cerca de `80220e9`. No tiene las variables `AUDIT_PAYLOAD_MODE` (si falta, vale `full`), `SLACK_*`, `N8N_API_*` ni `MONITORING_*`.
+- **Worker TEST:** es un job de Cloud Run con la misma imagen; se ejecutó por última vez el 2026-11-27. **Web TEST:** revisión `00020` del 2026-11-28.
+- **n8n-test (`:5679`, n8n 2.47.5):** workflows del 2026-11-28; el orquestador IA tiene 20 nodos (hoy son 21) y no tiene «Orquestador Interno».
+- **Funnel `:8443`:** publica toda la raíz de n8n-test. El Web de TEST usa `/webhook/v1/mazda-posventa/chat` por `:8443` (204 a OPTIONS), así que H1 en TEST debe conservar esa ruta además de la de Telegram.
+
+**Bloqueo encontrado y corregido.** `scripts/promote_n8n_workflows.py` adaptaba solo el campo `url`. «Verificar Servicio Solicitado» y «Buscar Horario Pedido Critico» llaman a la API desde su `jsCode` con `http://host.docker.internal:8000`. Promovidos así, el orquestador de TEST habría consultado la disponibilidad de la API de DEV.
+- **Ahora:** la API local se reemplaza en todos los parámetros del nodo (incluido el código) y la promoción se detiene si queda una referencia a una API local (`host.docker.internal` en cualquier puerto, o `127.0.0.1`/`localhost` en `:8xxx`), salvo que el destino sea local. El JSON fuente no cambia. El orquestador en `127.0.0.1:5678` es el mismo contenedor de n8n y no cuenta.
+- **Simulación sin red hacia la API de TEST:** se adaptan 6 nodos del orquestador IA (incluidos los dos de código), 5 del Adapter, 3 del Bridge y 2 del orquestador de respaldo. Hacia DEV no cambia ningún nodo.
+- **`secrets/deploy_env.sh` (local, no versionado):** ahora exige y pasa `N8N_ORCHESTRATOR_CRED_ID` (`--orchestrator-cred-id`). `deploy.test.env` todavía no la tiene: se agregará al crear la credencial en n8n-test durante la promoción autorizada.
+- **Observación sin cambio:** los subworkflows «Supabase Read Only» y «Request Persistence» apuntan a `supabase_kong_mazda-posventa-agent:8000` (Supabase de DEV). Solo los usa el orquestador de respaldo, ya retirado, y n8n-test no está en esa red de Docker.
+
+**Pruebas.** Dos nuevas en `python/test_e2e_infra.py`: ningún workflow promovido conserva la API local y el JSON fuente no cambia; una API local desconocida detiene la promoción. Ambas fallan con el script anterior. Python 227 OK; `pytest tests/api` 123/123; Node 40/40; `git diff --check` limpio.
+
+**Respuestas del agente de Gemini (relevo de la última promoción) y comprobaciones de solo lectura.**
+- **Última promoción:** API y workflows desde `80220e9` (29-nov) con `./secrets/deploy_env.sh test --skip-db --skip-web --skip-n8n` y la promoción de los 6 workflows; Web desde `c2ef024` (28-nov); base hasta la 024. Coincide con lo observado.
+- **Configurado a mano fuera del script:** variables base de Cloud Run (API y Web), imagen del job del worker, registro del webhook de Telegram TEST y el asesor `asesor.test.syn064@example.invalid`. `deploy_env.sh` no actualiza el job del worker.
+- **Slack:** no está configurado en TEST. Las decisiones se toman en el Panel; el aviso queda `skipped` (`SLACK_NOT_CONFIGURED`) sin bloquear la transición.
+- **Worker:** sin bucle ni Cloud Scheduler. El Panel llama a `POST /api/v1/appointments/outbox/process` al autorizar, o con «Procesar cola». En TEST no correrán solos el colector n8n, los hallazgos, las quemadas ni la purga.
+- **Respaldo de la base:** no hay uno probado contra TEST y el plan gratuito no tiene PITR. Comprobado: el `pg_dump` del contenedor `supabase_db_mazda-posventa-agent` es 17.12, igual que el servidor TEST (17.12); la base pesa 23 MB.
+- **Asesor de TEST:** comprobado, `role = advisor`, activo, SYN-064. Con 027–030, la consola y la autorización de críticos exigen `admin`: cambiarlo requiere autorización (como en DEV).
+- **n8n-test:** el contenedor se creó desde el checkout de `Documents` y `.env.n8n-test` solo existe allí; `deploy_env.sh` desde este checkout fallaría en `docker compose` (no hay que recrear el contenedor). La `N8N_API_KEY` del contenedor (267 caracteres) responde 200 a un `GET` de solo lectura. La llave de Gemini de n8n-test es distinta de la de DEV según Gemini.
+- **Desactualizado en la respuesta:** el «sábado omitido» ya se corrigió en el PR #21 (`294c410`), y `main` es `c007aa9`, no `d2c1d2e`.
+
+**Pendiente.** Commit, push y PR (sin autorización todavía). Respuestas del agente de Gemini sobre la última promoción (comando, cambios manuales, Slack, worker, respaldo de base, credenciales de n8n-test). Después, la promoción completa a TEST solo con autorización explícita: respaldos, 10 migraciones junto con la API, API/worker/Web con imagen etiquetada por SHA, `AUDIT_PAYLOAD_MODE=masked`, credencial del orquestador, workflows y H1 en `:8443`.
+
 ### 2026-12-02 — Fecha al reagendar, nombre escrito y servicio del caso crítico (rama `fix/reagendar-fecha-nombre-servicio`, DEV)
 
 **Origen.** Pendientes de la prueba en vivo y del PR #23:

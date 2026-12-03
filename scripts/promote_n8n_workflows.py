@@ -13,6 +13,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -52,6 +53,39 @@ LOCAL_API_BASES = (
 )
 
 
+# Cualquier referencia a la API de la Mac (host.docker.internal en cualquier puerto, o el puerto 8000 local).
+# El orquestador en 127.0.0.1:5678 es el mismo contenedor de n8n y no cuenta.
+LOCAL_API_PATTERN = re.compile(r"https?://(?:host\.docker\.internal(?::\d+)?|(?:127\.0\.0\.1|localhost):8\d{3})")
+
+
+def _is_local_api(base: str) -> bool:
+    return bool(LOCAL_API_PATTERN.match(base))
+
+
+def _replace_local_api(value: Any, target_api: str) -> Any:
+    if isinstance(value, str):
+        for local_base in LOCAL_API_BASES:
+            value = value.replace(local_base, target_api)
+        return value
+    if isinstance(value, dict):
+        return {k: _replace_local_api(v, target_api) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_replace_local_api(v, target_api) for v in value]
+    return value
+
+
+def _find_local_api(value: Any) -> str | None:
+    if isinstance(value, str):
+        m = LOCAL_API_PATTERN.search(value)
+        return m.group(0) if m else None
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    for v in items:
+        found = _find_local_api(v)
+        if found:
+            return found
+    return None
+
+
 def prepare_workflow_for_env(
     workflow: dict[str, Any],
     *,
@@ -79,15 +113,19 @@ def prepare_workflow_for_env(
         "settings": copy.deepcopy(workflow.get("settings") or {"executionOrder": "v1"}),
     }
 
+    target_is_local = _is_local_api(target_api)
     for node in cloned["nodes"]:
         params = node.get("parameters")
         if isinstance(params, dict):
-            url = params.get("url")
-            if isinstance(url, str):
-                for local_base in LOCAL_API_BASES:
-                    if local_base in url:
-                        params["url"] = url.replace(local_base, target_api)
-                        break
+            # La API local aparece en `url`, pero también dentro del jsCode de los nodos Code que llaman a la API
+            # con this.helpers.httpRequest (p. ej. «Verificar Servicio Solicitado»): se adapta en todo el nodo.
+            node["parameters"] = params = _replace_local_api(params, target_api)
+            if not target_is_local:
+                leftover = _find_local_api(params)
+                if leftover:
+                    raise ValueError(
+                        f"El nodo '{node.get('name')}' conserva una API local ({leftover}) tras adaptar a {target_api}."
+                    )
 
         # El orquestador IA usa su propia llave (H2): ni la llamada del Adapter ni su webhook deben recibir
         # la llave interna de FastAPI. Si falta la credencial, se detiene la promoción en vez de publicar
