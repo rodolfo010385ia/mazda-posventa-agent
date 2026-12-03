@@ -99,7 +99,7 @@ La garantía de homologación es `python/test_homologacion_datos_obligatorios.py
 | Prueba en vivo: apellido y horario en mensajes separados | Resuelto (02-12) | Hecha en vivo con la prueba de H1/H2: `REQ-DRF-41F18AA4` → `CONF-SYN065-51B29F34`. |
 | Mapa de distribuidores en local | Resuelto | Leaflet 1.9.4 ahora se sirve desde `frontend/vendor/leaflet/`; la CSP solo abre imágenes de OpenStreetMap y `data:`. El selector nunca fue de Google Maps. Reinicia tu servidor del portal para tomar la CSP nueva. |
 | El agente omitió un sábado con horarios | Agente | Ajuste de prompt (ver la evidencia de la matriz). |
-| Credenciales de mínimo privilegio en n8n | Agente | Revisión documentada; H1 (Funnel) y H2 (llave del orquestador) aplicados en DEV el 02-12. Faltan H4–H6. |
+| Credenciales de mínimo privilegio en n8n | Agente | Revisión documentada; H1 (Funnel) y H2 (llave del orquestador) aplicados en DEV el 02-12. H4–H6 descartados por decisión del usuario (02-12). |
 | Proxy del Panel en `:4174` | Quien lo inició | No tiene las rutas `/api/v1/client-errors` ni `/api/v1/csp-report` hasta reiniciarse. |
 | Sesión leída antes de guardarse | Conocido | n8n responde al canal antes de guardar la sesión. Dos mensajes sin pausa (pruebas automáticas) leen la sesión anterior. Un cliente real no lo provoca. |
 | Promoción a TEST | Usuario decide | Migraciones `2450`, `025`–`031`, `AUDIT_PAYLOAD_MODE` (`masked` recomendado fuera de DEV), clave n8n TEST, workflows y API. Solo con autorización explícita y plan de reversa. |

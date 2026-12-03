@@ -52,4 +52,4 @@ Workflows activos: Multichannel Adapter DEV, IA_agentTools Orchestrator DEV, Ava
   - El Funnel `:443` publica solo `/webhook/v1/mazda-posventa/telegram-adapter` y `/api/v1/slack/interactions`; el resto recibe el 404 de Tailscale.
   - El orquestador exige `X-Orchestrator-Key` (credencial «Orquestador Interno»): 403 sin llave y llamada correcta desde el Adapter.
   - Prueba en vivo de Telegram y Slack completa (folio `REQ-DRF-41F18AA4` → `CONF-SYN065-51B29F34`). Detalle en `docs/PROJECT_STATUS.md`.
-- **Pendiente con autorización:** H4, y la limpieza de H5 y H6. Ningún cambio en TEST ni en PROD; el `:8443` (TEST) publica también su raíz y requiere el mismo cambio cuando se promueva.
+- **Descartados por decisión del usuario (2026-12-02):** H4, H5 y H6 no se atenderán. Ningún cambio en TEST ni en PROD; el `:8443` (TEST) publica también su raíz y requiere el mismo cambio cuando se promueva.

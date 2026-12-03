@@ -231,3 +231,10 @@
   - El resultado del reagendamiento sale de la respuesta verificada de la API (`data.reschedule`), no del texto del modelo.
 - **Alternativas:** dejar solo la regla en el prompt, que no alcanza porque el modelo ya la incumplió. Validar también la fecha en la API: hoy se valida la hora, igual que en citas nuevas; la fecha queda como mejora.
 - **Impacto:** orquestador, Adapter y `api-dev` en DEV. `requested_hour` es opcional, así que los clientes actuales de la API no cambian. TEST requiere promover los dos workflows y la API.
+
+### 2026-12-02 — Reagendar valida la fecha; caso crítico como diagnóstico; H4–H6 descartados
+- **Fecha:** el nuevo horario debe ser del día que pidió el cliente (`requested_date`, 409 `SLOT_DATE_MISMATCH`), además de la hora. Si el mensaje no dice fecha, se valida solo la hora.
+- **Servicio del caso crítico:** siempre `SRV-CORR-DIAG`, salvo un correctivo específico pedido en el mismo mensaje. Nunca `SRV-CORR-OTRO` ni un servicio heredado de un caso anterior.
+- **Nombre:** «me llamo» es una declaración explícita del cliente y gana al nombre del perfil de Telegram.
+- **H4–H6** (llave de Gemini propia y limpieza de credenciales sin uso): descartados por decisión del usuario.
+- **Caso crítico con fecha y hora:** la guardia crítica busca de forma determinista el horario de ese día y esa hora («Buscar Horario Pedido Critico», `this.helpers.httpRequest` a la API de disponibilidad). No llama a Gemini y nunca elige otro horario. Solo actúa ante una petición explícita de cita, para no confundir la hora del síntoma con la de la cita. Se eligió en lugar de mandar el caso crítico al agente, que contradice la respuesta fija de seguridad, y en lugar de consultar desde el Adapter, que exigiría reevaluar la persistencia después de la consulta.
