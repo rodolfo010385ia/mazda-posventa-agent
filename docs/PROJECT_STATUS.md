@@ -3,6 +3,55 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-03 — El correctivo de la conversación no pasa a preventivo por el kilometraje (rama `fix/servicio-correctivo-sesion`, DEV)
+
+**Origen:** falla encontrada en TEST tras promover `bfcfdfa`, en la ejecución 487. Gemini propuso `SRV-PREV-60K` al leer «tiene 59 mil km», y «Evaluar Persistencia» lo aceptó porque siempre toma primero el servicio que propone Gemini en el turno.
+
+**Implementado («Evaluar Persistencia»):**
+- Si el servicio de la conversación es correctivo y Gemini propone un preventivo, se conserva el correctivo.
+  - En Telegram, el servicio de la conversación es el de la sesión.
+  - En el web, es `chat_service_code`.
+- La excepción es que el cliente pida mantenimiento en ese mensaje («mantenimiento», «preventivo», «afinación», «cambio de aceite», «servicio de 60 mil km»).
+- No aplica a casos críticos ni cuando la agencia rechazó el servicio.
+- Un correctivo que quedó de fondo en el formulario web no cuenta. Lo protege la prueba existente de `test_vin_and_reschedule.py`, que falló con una primera versión de la regla.
+
+**Pruebas:**
+- Nueva prueba `test_correctivo_de_la_sesion_no_pasa_a_preventivo_por_el_kilometraje` en `python/test_confirmacion_falsa_pedido_previo.py`. Cubre Telegram, web y el cambio pedido por el cliente; falla sin la corrección.
+- Python 236/236, `pytest tests/api` 123 passed, Node 40/40 y `git diff --check` limpio.
+
+**DEV:**
+- Adapter publicado; respaldo en `/tmp/mazda-before-servicio-sesion-EH7RKv0Dpm5sCN78-20261203005458.json`.
+- Verificado: activo, publicado, 0 diferencias, 6 nodos con credencial y `staticData` presente.
+- Recorrido sintético del caso 2 (chat 7700023), con los mismos mensajes que en TEST:
+  - el servicio se mantuvo en `SRV-CORR-OTRO` después de «tiene 59 mil km»;
+  - se guardaron 59 000 km, sin año;
+  - el horario del sábado no se guardó para «mañana»;
+  - el correo inválido no se guardó.
+
+**Pendiente u observado:** Gemini escribe «Hemos seleccionado tu cita para el sábado 5…» y «Tenemos registrado el horario…» sin que se haya guardado ni apartado nada. No usa las palabras de confirmación que se reescriben. TEST sigue con `bfcfdfa` hasta una nueva promoción autorizada.
+
+### 2026-12-03 — Promoción del Adapter a TEST desde `main` `bfcfdfa` (autorizada por el usuario)
+
+**Alcance:** solo el Adapter de TEST (`p1jiyJWi1koPGUjf`). Sin migraciones ni cambios de API, Web, worker, orquestador IA o Bridge.
+
+**Antes de promover (solo lectura):** el Adapter de TEST era igual a lo que genera `6d53fcc` (29 nodos, 0 diferencias). Con `bfcfdfa` cambiarían solo «Normalizar Contrato Multicanal», «Evaluar Persistencia» y «Formatear Respuesta Canal». Conexiones iguales, mismos IDs de credencial y sin API local.
+
+**Pasos:**
+1. Respaldo del Adapter vivo en `/tmp/mazda-before-test-adapter-bfcfdfa-20261203004532.json` (permisos 600).
+2. `scripts/promote_n8n_workflows.py` con las variables de `secrets/deploy.test.env`, las mismas opciones de credenciales que la promoción anterior, `--activate` y solo el JSON del Adapter. Resultado: `updated`, `active: true`.
+
+**Verificado:**
+- Activo y publicado (`activeVersionId == versionId`), 0 diferencias con `bfcfdfa`.
+- Cambiaron solo los 3 nodos esperados. Conexiones y credenciales iguales al respaldo; `staticData` conservado sin cambios.
+
+**Prueba sintética del caso 2** (chat 7700031, webhook `/chat` de n8n-test en `127.0.0.1:5679`, sin Telegram real):
+- Sin confirmación falsa: los turnos 5 a 7 se reescribieron al aviso «todavía no está registrada… no hemos apartado el horario ni enviado correo».
+- El síntoma escrito antes de los datos llegó al orquestador (ejecución 485, `corrective_triage`, `SRV-CORR-OTRO`).
+- Horario del día pedido (mañana 11:00, `chosen_by_customer`), 59 000 km, sin año 0, VIN de 17 y correo inválido no guardado.
+- **Falla nueva:** en la ejecución 487 («cita mañana a las 11am, tiene 59 mil km…») Gemini propuso `SRV-PREV-60K` y «Evaluar Persistencia» lo aceptó, porque siempre toma el servicio que Gemini propone en el turno. La sesión pasó de correctivo a preventivo. En DEV no ocurrió por la variación de Gemini. Requiere corrección en DEV y una nueva promoción autorizada.
+
+**Reversa:** reimportar el respaldo del paso 1 en n8n-test y publicarlo; no hay datos que revertir.
+
 ### 2026-12-03 — Confirmación falsa, pedido previo a los datos y validaciones del Adapter (rama `fix/confirmacion-falsa-y-pedido-previo`, DEV)
 
 **Origen:** prueba de Telegram en TEST, caso 2 (correctivo por ruido en la suspensión). El bot respondió que la cita «queda confirmada» y que se había enviado correo, sin folio, sin apartado y sin correo. Ejecuciones TEST 477 (reescrita bien) y 479 (frase no detectada). Además, el síntoma escrito antes de completar los datos se perdía en los turnos sin orquestador.
