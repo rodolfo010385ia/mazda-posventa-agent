@@ -3,6 +3,46 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-03 — Promoción a TEST desde `4396ce6` (PR #31, autorizada por el usuario)
+
+**Estado previo (verificado en solo lectura):**
+- Adapter `p1jiyJWi1koPGUjf` idéntico a `0f7eab0`; solo difería el nombre visible de credenciales con el mismo ID.
+- API en revisión `00042-8x9`, Web en `00021-klh`, worker en `api:6d53fcc`.
+- Entre `6d53fcc` y `4396ce6`, `api/` y `frontend/` solo cambian en los archivos del PR #31. No hay migraciones.
+
+**Respaldo:** en `/tmp/mazda-before-test-4396ce6-<fecha>/`, con permisos 600: exports de API, Web y worker, `deploy.test.env.antes`, el Adapter y `REVERSA.txt`.
+
+**Pasos:**
+1. `IMAGE_TAG=4396ce6` en `secrets/deploy.test.env`.
+2. API: `./secrets/deploy_env.sh test --skip-db --skip-web --skip-n8n` → `00043-ccb` y, al reaplicar las variables SMTP, `00044-75m` con el 100 % del tráfico.
+3. Web: `./secrets/deploy_env.sh test --skip-db --skip-api --skip-n8n` → `00022-km6`.
+4. Worker: `gcloud run jobs update … --image …/api:4396ce6`. No se ejecutó.
+5. Adapter: `promote_n8n_workflows.py … --activate` (`updated`, `active`).
+
+**Verificado:**
+- **API:**
+  - imagen `api:4396ce6`; Cloud Run sirve el manifiesto `linux/amd64` del índice que se subió;
+  - 20 variables, sin faltantes, 5 de Slack; `/health` 200, servicios 20 y catálogo 132;
+  - la imagen contiene `slack_notification_error` y `notify_pending_approval_detail`.
+- **Web:** `validators.js`, `main.js` y `styles.css` servidos tienen el mismo SHA-256 que el repositorio; `index.html` 200.
+- **Worker:** imagen `api:4396ce6`, mismas 6 variables y mismos argumentos.
+- **Adapter:** parámetros, IDs de credenciales y conexiones iguales al repositorio preparado; activo y publicado, con `staticData` y webhooks sin cambios.
+- **Chat sintético TEST 7700040:**
+  - `/nueva`, «Acepto», freno crítico y luego «Mazda 3 2021 con 45 mil km…»;
+  - la sesión guardó `odometer_km` 45000, `model_year` 2021 y el VIN, con servicio `SRV-CORR-DIAG`;
+  - no se creó solicitud: el bot pidió correo y horario.
+
+**No ejecutado:**
+- Decisión de un asesor en el Panel TEST con Slack fallando, porque requiere su sesión y que Slack falle.
+- Frase falsa de Gemini en vivo.
+
+**Reversa:**
+- API: tráfico a `00042-8x9`.
+- Web: tráfico a `00021-klh`.
+- Worker: imagen `api:6d53fcc`.
+- Adapter: reimportar el respaldo.
+- Restaurar `IMAGE_TAG`.
+
 ### 2026-12-03 — Paquete de correcciones: confirmación falsa, km en caso crítico y causa del aviso de Slack (DEV, rama `fix/paquete-avisos-km-slack`)
 
 **Origen:** observaciones del usuario en TEST tras los casos 2 y 3 de Telegram. El usuario informó que autorizó el caso 3 (`REQ-DRF-522813BC`) en el Panel.
