@@ -731,18 +731,23 @@ async def lookup_or_reschedule_appointment(
             "El nuevo horario seleccionado es el mismo que ya tienes asignado.",
         )
 
-    # Consentimiento (2026-12-02): si el canal indica la hora que pidió el cliente, solo se aparta un horario que
-    # empiece a esa hora; nunca uno que elija el modelo por su cuenta.
-    if body.requested_hour is not None:
+    # Consentimiento (2026-12-02): si el canal indica la fecha y la hora que pidió el cliente, solo se aparta un
+    # horario de ese día que empiece a esa hora; nunca uno que elija el modelo por su cuenta.
+    if body.requested_hour is not None or body.requested_date is not None:
         new_slot_rows = await gateway.rest_get(
             "availability_slots",
             params={"select": "id,starts_at", "id": f"eq.{body.new_slot_id}", "limit": "1"},
         )
         new_start = new_slot_rows[0].get("starts_at") if new_slot_rows else None
-        new_hour = (
-            datetime.fromisoformat(str(new_start).replace("Z", "+00:00")).astimezone(tz).hour if new_start else None
-        )
-        if new_hour != body.requested_hour:
+        new_local = datetime.fromisoformat(str(new_start).replace("Z", "+00:00")).astimezone(tz) if new_start else None
+        if body.requested_date is not None and (new_local is None or new_local.date() != body.requested_date):
+            raise SupabaseAPIError(
+                status.HTTP_409_CONFLICT,
+                "SLOT_DATE_MISMATCH",
+                f"El horario elegido no es del {body.requested_date.isoformat()} que pidió el cliente; no se apartó. "
+                "Consulta los horarios disponibles de ese día.",
+            )
+        if body.requested_hour is not None and (new_local is None or new_local.hour != body.requested_hour):
             raise SupabaseAPIError(
                 status.HTTP_409_CONFLICT,
                 "SLOT_HOUR_MISMATCH",

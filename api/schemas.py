@@ -352,6 +352,8 @@ class RescheduleAppointmentRequest(BaseModel):
     new_slot_id: UUID | None = None
     # Hora local (0–23) que pidió el cliente; si viene, el nuevo horario debe empezar a esa hora.
     requested_hour: int | None = Field(default=None, ge=0, le=23)
+    # Fecha local que pidió el cliente; si viene, el nuevo horario debe ser de ese día.
+    requested_date: date | None = None
     channel: Literal["web", "telegram", "api"] = "api"
 
 
