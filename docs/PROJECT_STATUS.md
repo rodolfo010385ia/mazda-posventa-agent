@@ -3,6 +3,72 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-03 — Casos 2 y 3 de Telegram en TEST y descripción del caso en Telegram (rama `fix/descripcion-telegram`, DEV)
+
+**Prueba del usuario en Telegram TEST (Adapter `69770bd`):**
+- **Caso 2, `REQ-DRF-E95A0A62`:**
+  - correctivo `SRV-CORR-OTRO`, `pending_parts_verification`;
+  - apartado activo de mañana 11:00 (el pedido);
+  - Mazda 3 2022, 59 000 km y VIN de 17;
+  - correo `corrective_received` enviado y sin cita, porque espera al asesor;
+  - sin confirmaciones falsas.
+  - después, el asesor (admin) marcó refacciones y autorizó en el Panel. Resultado: una cita `CONF-SYN064-050363ED`, apartado `converted`, cola de confirmación `processed` y correo `advisor_confirmed` enviado. Slack quedó `skipped`, porque TEST no tiene Slack. El correo saluda a «Rodolfo Ana Prueba» porque el perfil de Telegram dio el nombre y «Ana Prueba» se contestó como apellido;
+- **Caso 3, `REQ-DRF-522813BC`:**
+  - crítico (`is_safety_critical`), `SRV-CORR-DIAG`;
+  - aviso de seguridad desde el primer mensaje y apartado de mañana 12:00 (el pedido);
+  - nombre «Ana Prueba» por «Me llamo»;
+  - correo `corrective_received` enviado y sin cita; al cierre de esta entrada seguía en `pending_approval`, en espera de la autorización del usuario.
+- **Falla previa encontrada en el caso 2:** la descripción guardada era solo el mensaje del turno que registra la solicitud («Ana Prueba»). El asesor no veía el síntoma y el correo decía «Detalle reportado: Ana Prueba». El caso 1 también guardó su último mensaje. El caso 3 no se vio afectado, porque el crítico usa `safety_case`.
+- **Observado en el caso 3:** los «45 mil km» escritos en el turno crítico (sin orquestador) no se guardaron; Gemini volvió a pedir el kilometraje y quedó el segundo valor (50 000).
+
+**Implementado:**
+- «Normalizar Contrato Multicanal» guarda en la sesión de Telegram los mensajes del cliente desde `/nueva` (`case_messages`). Se excluyen los comandos, el consentimiento y «nueva consulta». Se guardan hasta 12 mensajes de 300 caracteres y se conservan los primeros.
+- Los expone como `case_description` (máximo 1200 caracteres).
+- «Evaluar Persistencia» usa `case_description` como mensaje del borrador en Telegram. En el web sigue igual (`custom_problem_description` | Chat).
+
+**Pruebas:**
+- `test_descripcion_del_caso_conserva_el_sintoma`: recorrido del caso 2 hasta el borrador. Falla sin la corrección.
+- Python 237/237, `pytest tests/api` 123 passed, Node 40/40 y `git diff --check` limpio.
+
+**DEV:**
+- Adapter publicado; respaldo en `/tmp/mazda-before-descripcion-EH7RKv0Dpm5sCN78-20261203011234.json`.
+- Verificado: 0 diferencias, 6 nodos con credencial y `staticData` presente.
+- Recorrido en vivo (chat 7700024, correo `@example.invalid`) hasta `REQ-DRF-D4EA256D`. Su `customer_description` empieza con «Hace un ruido en la suspensión…» e incluye los mensajes siguientes.
+
+**Pendiente:**
+- La descripción incluye los datos escritos (VIN, teléfono, correo), igual que antes en el caso 1.
+- El km del turno crítico no se guarda.
+- Gemini dice «Hemos seleccionado tu cita…» sin haber apartado nada.
+- TEST sigue con `69770bd`.
+
+### 2026-12-03 — Promoción del Adapter a TEST desde `main` `69770bd` (autorizada por el usuario)
+
+**Alcance:** solo el Adapter de TEST (`p1jiyJWi1koPGUjf`), con la corrección del PR #27. Sin migraciones ni cambios de API, Web, worker, orquestador IA o Bridge.
+
+**Antes (solo lectura):** el Adapter de TEST era igual a `bfcfdfa` (29 nodos, 0 diferencias). Con `69770bd` cambiaría solo «Evaluar Persistencia». Conexiones iguales, mismos IDs de credencial y sin API local.
+
+**Pasos:**
+1. Respaldo en `/tmp/mazda-before-test-adapter-69770bd-20261203005948.json` (permisos 600).
+2. `scripts/promote_n8n_workflows.py` con las variables de `secrets/deploy.test.env`, las mismas opciones de credenciales, `--activate` y solo el JSON del Adapter. Resultado: `updated`, `active: true`.
+
+**Verificado:**
+- Activo y publicado, 0 diferencias con `69770bd`.
+- Cambió solo «Evaluar Persistencia».
+- Conexiones y credenciales iguales al respaldo; `staticData` conservado.
+
+**Prueba sintética del caso 2** (chat 7700032, webhook `/chat` de n8n-test, sin Telegram real):
+- servicio `SRV-CORR-OTRO` en todos los turnos;
+- horario de mañana 11:00 (el pedido);
+- 59 000 km, sin año y VIN de 17;
+- correo inválido no guardado, sin folio;
+- los turnos con confirmación inventada se reescribieron al aviso de «todavía no está registrada».
+
+**Límite de la evidencia:** en esta corrida Gemini propuso `SRV-CORR-OTRO` en todos los turnos (ejecuciones TEST 495, 497 y 499), así que la regla nueva no tuvo que actuar. La regla está comprobada por la prueba unitaria que reproduce la ejecución 487, no en vivo.
+
+**Reversa:** reimportar el respaldo del paso 1 en n8n-test y publicarlo; TEST vuelve a `bfcfdfa` sin datos que revertir.
+
+**Siguiente:** el usuario repite los casos 2 y 3 en Telegram TEST. Sigue pendiente que Gemini diga «Hemos seleccionado tu cita…» o «Tenemos registrado el horario…» sin que se haya guardado nada.
+
 ### 2026-12-03 — El correctivo de la conversación no pasa a preventivo por el kilometraje (rama `fix/servicio-correctivo-sesion`, DEV)
 
 **Origen:** falla encontrada en TEST tras promover `bfcfdfa`, en la ejecución 487. Gemini propuso `SRV-PREV-60K` al leer «tiene 59 mil km», y «Evaluar Persistencia» lo aceptó porque siempre toma primero el servicio que propone Gemini en el turno.
@@ -23,7 +89,7 @@
 - Adapter publicado; respaldo en `/tmp/mazda-before-servicio-sesion-EH7RKv0Dpm5sCN78-20261203005458.json`.
 - Verificado: activo, publicado, 0 diferencias, 6 nodos con credencial y `staticData` presente.
 - Recorrido sintético del caso 2 (chat 7700023), con los mismos mensajes que en TEST:
-  - el servicio se mantuvo en `SRV-CORR-OTRO` después de «tiene 59 mil km»;
+  - el servicio se mantuvo en `SRV-CORR-OTRO` después de «tiene 59 mil km». **Aclaración posterior:** en esa corrida Gemini propuso `SRV-CORR-OTRO` en todos los turnos (ejecuciones DEV 592, 594 y 596), así que la regla no tuvo que actuar; la evidencia de la regla son las pruebas unitarias;
   - se guardaron 59 000 km, sin año;
   - el horario del sábado no se guardó para «mañana»;
   - el correo inválido no se guardó.
