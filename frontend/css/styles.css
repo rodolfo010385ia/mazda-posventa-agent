@@ -14,6 +14,8 @@
   --success-border: #12b76a;
   --error-bg: #fef3f2;
   --error-border: #f04438;
+  --info-bg: #eff6ff;
+  --info-border: #60a5fa;
   --radius: 8px;
 }
 
@@ -281,6 +283,12 @@ button:focus-visible {
   background: var(--success-bg);
   border-color: var(--success-border);
   color: #065f46;
+}
+
+.alert-info {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: #1e3a8a;
 }
 
 .alert-warning {

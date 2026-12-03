@@ -11,7 +11,7 @@ import httpx
 from api.auth import ActorContext
 from api.routers.approvals import submit_advisor_decision
 from api.schemas import AdvisorDecisionRequest
-from api.slack_notifications import close_approval_message, notify_pending_approval
+from api.slack_notifications import close_approval_message, notify_pending_approval, notify_pending_approval_detail
 
 RID = "aaaaaaaa-1111-4111-8111-111111111064"
 AID = "bbbbbbbb-1111-4111-8111-111111111064"
@@ -87,8 +87,36 @@ class SlackNotificationTests(unittest.IsolatedAsyncioTestCase):
                                "previous_status": "pending_parts_verification", "internal_status": target,
                                "visible_status_es": "Pendiente"}}
             gateway = SimpleNamespace(settings=self.settings, rest_get=AsyncMock(return_value=[{"id": RID, "dealer_id": DID}]), rpc=AsyncMock(return_value=result))
-            with patch("api.routers.approvals.notify_pending_approval", new_callable=AsyncMock, return_value="sent") as notify:
+            with patch("api.routers.approvals.notify_pending_approval_detail", new_callable=AsyncMock,
+                       return_value={"status": "sent", "error_code": None}) as notify:
                 response = await submit_advisor_decision(AdvisorDecisionRequest(request_id=RID, action=action, idempotency_key="synthetic"), actor, gateway)
                 expected = not replay and action == "mark_parts_available" and target == "pending_approval"
                 self.assertEqual(notify.await_count, int(expected))
                 self.assertEqual(response.slack_notification, "sent" if expected else None)
+                self.assertIsNone(response.slack_notification_error)
+
+    async def test_la_respuesta_explica_por_que_no_llego_el_aviso(self):
+        """El Panel recibe la causa (2026-12-03, TEST: channel_not_found con el bot fuera del canal privado)."""
+        actor = ActorContext("advisor", UUID(AID), UUID(DID), "advisor")
+        result = {"ok": True, "idempotent_replay": False, "outcome": "pending_approval",
+                  "correlation_id": "synthetic", "idempotency_key": "synthetic",
+                  "data": {"request_id": RID, "decision_event_id": AID, "action": "mark_parts_available",
+                           "previous_status": "pending_parts_verification", "internal_status": "pending_approval",
+                           "visible_status_es": "Pendiente"}}
+        for detail in [{"status": "failed", "error_code": "channel_not_found"},
+                       {"status": "skipped", "error_code": "SLACK_NOT_CONFIGURED"},
+                       {"status": "skipped", "error_code": None}]:
+            gateway = SimpleNamespace(settings=self.settings, rest_get=AsyncMock(return_value=[{"id": RID, "dealer_id": DID}]), rpc=AsyncMock(return_value=result))
+            with patch("api.routers.approvals.notify_pending_approval_detail", new_callable=AsyncMock, return_value=detail):
+                response = await submit_advisor_decision(AdvisorDecisionRequest(request_id=RID, action="mark_parts_available", idempotency_key="synthetic"), actor, gateway)
+            self.assertEqual(response.slack_notification, detail["status"])
+            self.assertEqual(response.slack_notification_error, detail["error_code"])
+
+    async def test_detalle_del_aviso_trae_el_codigo_de_slack(self):
+        with patch("api.slack_notifications.httpx.AsyncClient") as client:
+            client.return_value.__aenter__.return_value.post.return_value = httpx.Response(200, json={"ok": False, "error": "channel_not_found"})
+            self.assertEqual(await notify_pending_approval_detail(self.gateway, self.settings, RID),
+                             {"status": "failed", "error_code": "channel_not_found"})
+        sin_slack = SimpleNamespace(slack_bot_token="", slack_approval_channel_id="")
+        self.assertEqual(await notify_pending_approval_detail(self.gateway, sin_slack, RID),
+                         {"status": "skipped", "error_code": "SLACK_NOT_CONFIGURED"})

@@ -259,3 +259,9 @@
 - El token del bot y el Signing Secret quedan como variables de entorno de Cloud Run, por decisión del usuario y por consistencia con el resto de TEST. Se propuso Secret Manager, que ya está habilitado, para que el token no sea visible a quien pueda leer la configuración del servicio. Queda como mejora si TEST se comparte con más personas.
 - `SLACK_ADVISOR_MAPPING` es JSON con comillas dobles. Nunca debe leerse con `source` del archivo de configuración: la shell quita las comillas y el JSON queda inválido.
 - **Worker de TEST bajo demanda** (decisión del usuario): no se programa con Cloud Scheduler. Una autorización hecha en Slack deja la cola de confirmación `pending` hasta que alguien pulsa «Procesar cola» en el Panel. Una autorización hecha en el Panel la procesa en el mismo momento. Se acepta para el prototipo porque evita costo y ejecuciones sin supervisión. Alternativas para después: Cloud Scheduler sobre el job del worker, o que la API procese la cola al recibir la aprobación de Slack.
+
+### 2026-12-03 — El Panel explica por qué no llegó el aviso a Slack
+- La respuesta de la decisión del asesor incluye `slack_notification_error`, el código que ya se guardaba en `delivery_logs`. El Panel lo traduce a una causa y a la acción concreta: invitar al bot, revisar la credencial, el permiso o la red.
+- Se eligió en lugar de que el asesor consulte la bitácora, porque el mensaje anterior («revisión de la integración») no indicaba qué hacer y llevaba a repetir la decisión. La decisión no se revierte: los avisos de Slack siguen sin cola durable.
+- La falta de Slack configurado se informa como dato y no como falla, porque en un ambiente sin Slack la autorización se hace desde el Panel.
+- El kilometraje «45 mil km» se interpreta de forma determinista en el Adapter. En el turno crítico no se llama a Gemini, así que no puede depender de su extracción.

@@ -297,6 +297,8 @@ class AdvisorDecisionResponse(BaseModel):
     idempotency_key: str
     data: AdvisorDecisionData
     slack_notification: Literal["sent", "skipped", "failed"] | None = None
+    # Código de la causa cuando el aviso no se envió (SLACK_NOT_CONFIGURED, channel_not_found, invalid_auth…).
+    slack_notification_error: str | None = Field(default=None, max_length=60)
 
 
 class CreateAppointmentRequest(BaseModel):

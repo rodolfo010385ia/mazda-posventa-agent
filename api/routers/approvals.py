@@ -20,7 +20,7 @@ from api.email_service import (
 )
 from api.observability import email_audit_payload, log_delivery, log_error_event
 from api.schemas import AdvisorDecisionRequest, AdvisorDecisionResponse
-from api.slack_notifications import notify_pending_approval
+from api.slack_notifications import notify_pending_approval_detail
 from api.supabase_client import SupabaseAPIError, SupabaseGateway, map_rpc_error_payload
 
 router = APIRouter(prefix="/approvals", tags=["Aprobación Humana"])
@@ -99,13 +99,17 @@ async def submit_advisor_decision(
             observations=(body.observations or body.reason or "").strip() or None,
         )
     slack_notification = None
+    slack_notification_error = None
     if (not result.get("idempotent_replay")
             and body.action in {"parts_available", "mark_parts_available"}
             and (result.get("data") or {}).get("internal_status") == "pending_approval"):
-        slack_notification = await notify_pending_approval(
+        detail = await notify_pending_approval_detail(
             gateway, getattr(gateway, "settings", None) or get_settings(), str(body.request_id),
         )
-    return AdvisorDecisionResponse(**result, slack_notification=slack_notification)
+        slack_notification = detail.get("status")
+        slack_notification_error = (str(detail["error_code"])[:60] if detail.get("error_code") else None)
+    return AdvisorDecisionResponse(**result, slack_notification=slack_notification,
+                                   slack_notification_error=slack_notification_error)
 
 
 async def _notify_customer_advisor_status_update(

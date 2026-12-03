@@ -186,3 +186,38 @@ export function hasVerifiedAppointment(data) {
     typeof data.confirmed_at === 'string' && !Number.isNaN(Date.parse(data.confirmed_at))
   );
 }
+
+// Aviso a Slack tras la decisión del asesor (2026-12-03). Antes, cualquier envío fallido u omitido mostraba
+// «Requiere revisión de la integración», aunque la causa fuera que el ambiente no tiene Slack o que el bot no está
+// en el canal privado. Devuelve { text, type } para el mensaje del Panel; la decisión ya quedó registrada.
+const SLACK_CAUSES = {
+  SLACK_NOT_CONFIGURED: 'Slack no está configurado en este ambiente; autoriza la cita desde este Panel.',
+  channel_not_found: 'Slack no encontró el canal de aprobación: invita al bot al canal privado (/invite) y verifica el ID del canal.',
+  not_in_channel: 'El bot de Slack no es miembro del canal de aprobación: invítalo con /invite.',
+  is_archived: 'El canal de aprobación de Slack está archivado.',
+  invalid_auth: 'La credencial del bot de Slack no es válida.',
+  not_authed: 'Falta la credencial del bot de Slack.',
+  token_revoked: 'La credencial del bot de Slack fue revocada; reinstala la app.',
+  account_inactive: 'La app de Slack está desactivada; reinstala la app.',
+  missing_scope: 'A la app de Slack le falta el permiso chat:write.',
+  ratelimited: 'Slack limitó los envíos por exceso de solicitudes; intenta más tarde.'
+};
+
+export function slackDeliveryNote(slackNotification, slackError) {
+  if (slackNotification === 'sent') {
+    return { text: ' Aviso enviado a Slack; continúa la aprobación allí.', type: 'success' };
+  }
+  // Omitido por regla de negocio (preventivo ordinario o estado distinto): no es una falla de entrega.
+  if (slackNotification === 'skipped' && !slackError) return { text: '', type: 'success' };
+  if (slackNotification !== 'failed' && slackNotification !== 'skipped') return { text: '', type: 'success' };
+  const code = typeof slackError === 'string' ? slackError.trim().slice(0, 60) : '';
+  let cause = SLACK_CAUSES[code];
+  if (!cause) {
+    // HTTP_5xx o excepción de httpx (ReadTimeout, ConnectError…); los códigos de Slack van en minúsculas.
+    cause = /^HTTP_/.test(code) || /^[A-Z][A-Za-z]*(?:Error|Timeout|Exception)$/.test(code)
+      ? 'No hubo respuesta válida de Slack (red o tiempo de espera).'
+      : `Slack rechazó el aviso${code ? ` (código ${code})` : ''}.`;
+  }
+  const type = code === 'SLACK_NOT_CONFIGURED' ? 'info' : 'warning';
+  return { text: ` El aviso no llegó a Slack: ${cause} La decisión quedó registrada; no la repitas.`, type };
+}
