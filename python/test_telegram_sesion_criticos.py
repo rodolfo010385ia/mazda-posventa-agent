@@ -15,7 +15,9 @@ import json
 import shutil
 import subprocess
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -27,6 +29,10 @@ from api.schemas import CreateDraftRequestPayload
 from python.test_service_enablement import D065, fake_rest_get
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Las etiquetas de horario usan el día de «mañana» en America/Mexico_City: el Adapter valida que el horario
+# sea del día pedido (2026-12-03), así que una fecha fija deja de coincidir con «mañana» al cambiar el día.
+MANANA = (datetime.now(ZoneInfo("America/Mexico_City")).date() + timedelta(days=1)).isoformat()
 ADAPTER = ROOT / "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json"
 ORCH = ROOT / "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json"
 MIGRATION = ROOT / "supabase/migrations/20261201003000_draft_safety_critical.sql"
@@ -113,7 +119,7 @@ if (scenario === 'sesion') {
   tg(st, 'mi correo es ana.prueba@example.invalid, 50000 km, VIN 3MZBP00L7MM212728');
   // Turno 1: elige horario; Gemini extrae el apellido pero el mensaje no lo trae.
   const n1 = tg(st, 'a las 10am por favor');
-  const orch1 = { outcome: 'escalated_to_human', intent: 'preventive_maintenance', data: { extracted: { slot_id: '""" + SLOT + r"""', slot_label: '2026-12-02 10:00', service_code: 'SRV-PREV-50K', dealer_code: 'SYN-065', customer: { last_name: 'Prueba' } } } };
+  const orch1 = { outcome: 'escalated_to_human', intent: 'preventive_maintenance', data: { extracted: { slot_id: '""" + SLOT + r"""', slot_label: '__MANANA__ 10:00', service_code: 'SRV-PREV-50K', dealer_code: 'SYN-065', customer: { last_name: 'Prueba' } } } };
   const e1 = runNode(codes.eval, orch1, st, { 'Normalizar Contrato Multicanal': n1 });
   out.t1Persist = e1.should_persist;
   out.t1Missing = e1.missing_fields_es;
@@ -148,7 +154,7 @@ if (scenario === 'critico_registro') {
   // Turno siguiente sin palabras críticas: elige horario de diagnóstico.
   const n2 = tg(st, 'mañana a las 10');
   out.n2Service = n2.orchestrator_payload.service_code;
-  const orch2 = { outcome: 'escalated_to_human', intent: 'corrective_triage', data: { extracted: { slot_id: '""" + SLOT + r"""', slot_label: '2026-12-02 10:00', service_code: 'SRV-CORR-DIAG' } } };
+  const orch2 = { outcome: 'escalated_to_human', intent: 'corrective_triage', data: { extracted: { slot_id: '""" + SLOT + r"""', slot_label: '__MANANA__ 10:00', service_code: 'SRV-CORR-DIAG' } } };
   const e2 = runNode(codes.eval, orch2, st, { 'Normalizar Contrato Multicanal': n2 });
   out.e2Persist = e2.should_persist;
   out.e2Draft = e2.draft_payload && { critical: e2.draft_payload.is_safety_critical, svc: e2.draft_payload.service_code, msg: e2.draft_payload.message };
@@ -185,6 +191,7 @@ if (scenario === 'contrato') {
 
 console.log(JSON.stringify(out));
 """
+DRIVER = DRIVER.replace("__MANANA__", MANANA)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js no disponible")

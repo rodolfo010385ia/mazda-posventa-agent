@@ -239,3 +239,9 @@
 - **Nombre:** «me llamo» es una declaración explícita del cliente y gana al nombre del perfil de Telegram.
 - **H4–H6** (llave de Gemini propia y limpieza de credenciales sin uso): descartados por decisión del usuario.
 - **Caso crítico con fecha y hora:** la guardia crítica busca de forma determinista el horario de ese día y esa hora («Buscar Horario Pedido Critico», `this.helpers.httpRequest` a la API de disponibilidad). No llama a Gemini y nunca elige otro horario. Solo actúa ante una petición explícita de cita, para no confundir la hora del síntoma con la de la cita. Se eligió en lugar de mandar el caso crítico al agente, que contradice la respuesta fija de seguridad, y en lugar de consultar desde el Adapter, que exigiría reevaluar la persistencia después de la consulta.
+
+### 2026-12-03 — El Adapter no deja pasar confirmaciones ni datos que no ocurrieron
+- **Confirmación falsa:** se mantiene la reescritura determinista en «Formatear Respuesta Canal». Se amplió con los verbos que usó Gemini en TEST (apartar, reservar, agendar, guardar, enviar correo), en lugar de pedirlo solo en el prompt, porque el prompt ya lo prohibía y Gemini no lo cumplió. Las preguntas («¿reservamos tu cita?») no se reescriben.
+- **Pedido previo:** el mensaje que el cliente escribió antes de completar datos o de aceptar el aviso de privacidad se conserva en la sesión de Telegram y se entrega una sola vez al orquestador. Se eligió en lugar de mandar cada turno incompleto a Gemini, que gastaría cuota y podría apartar sin datos mínimos.
+- **Datos de Gemini:** el año, los km y el horario que propone Gemini se guardan solo si el cliente los escribió (año y km en rango; horario con la hora y el día pedidos). Gemini es una señal, no una fuente de datos.
+

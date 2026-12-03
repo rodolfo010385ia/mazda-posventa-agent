@@ -18,9 +18,15 @@ import json
 import shutil
 import subprocess
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Las etiquetas de horario usan el día de «mañana» en America/Mexico_City: el Adapter valida que el horario
+# sea del día pedido (2026-12-03), así que una fecha fija deja de coincidir con «mañana» al cambiar el día.
+MANANA = (datetime.now(ZoneInfo("America/Mexico_City")).date() + timedelta(days=1)).isoformat()
 ADAPTER = ROOT / "n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json"
 
 REQ = "dddddddd-4444-4444-8444-000000000444"
@@ -75,7 +81,7 @@ if (scenario === 'folio_abierto') {
   // Turno 1: elige las 12:00; se crea el borrador pero el apartado falla. El nodo del borrador no se puede leer
   // (como en el task runner): el folio llega solo en la salida del apartado.
   const n1 = tg(st, 'mañana a las 12:00');
-  const e1 = runNode(codes.eval, corrective({ slot_id: S12, slot_label: '2026-12-03 12:00–13:00' }), st, { 'Normalizar Contrato Multicanal': n1 });
+  const e1 = runNode(codes.eval, corrective({ slot_id: S12, slot_label: '__MANANA__ 12:00–13:00' }), st, { 'Normalizar Contrato Multicanal': n1 });
   out.t1Persist = e1.should_persist;
   const f1 = runNode(codes.fmt, holdError('No hay capacidad disponible en este horario.'), st, { 'Normalizar Contrato Multicanal': n1, 'Evaluar Persistencia': e1 });
   out.t1Msg = f1.body.message_es;
@@ -85,21 +91,21 @@ if (scenario === 'folio_abierto') {
   const n2 = tg(st, 'entonces a las 13:00');
   out.t2Existing = n2.existing_request_id;
   out.t2CanPersist = n2.can_persist;
-  const e2 = runNode(codes.eval, corrective({ slot_id: S13, slot_label: '2026-12-03 13:00–14:00' }), st, { 'Normalizar Contrato Multicanal': n2 });
+  const e2 = runNode(codes.eval, corrective({ slot_id: S13, slot_label: '__MANANA__ 13:00–14:00' }), st, { 'Normalizar Contrato Multicanal': n2 });
   out.t2Persist = e2.should_persist;
   out.t2HoldExisting = e2.hold_existing_request;
   out.t2Slot = e2.effective_slot_id;
   out.t2SlotAfter = ses(st).preferred_slot;
   const prep = runNode(codes.prep, e2);
   out.prep = prep;
-  const f2 = runNode(codes.fmt, { hold_id: 'h2', hold_token: 'hold_y', expires_at: '2026-12-03T19:15:00Z', request_id: REQ, email_delivery_status: 'sent' }, st,
+  const f2 = runNode(codes.fmt, { hold_id: 'h2', hold_token: 'hold_y', expires_at: '__MANANA__T19:15:00Z', request_id: REQ, email_delivery_status: 'sent' }, st,
     { 'Normalizar Contrato Multicanal': n2, 'Evaluar Persistencia': e2, 'If Tiene Slot Para Hold': prep });
   out.t2Msg = f2.body.message_es;
   out.t2Folio = f2.body.request_number;
   out.t2SesHold = ses(st).request_hold_active;
   // Turno 3: otro horario sobre un folio que ya tiene apartado: no se aparta un segundo horario.
   const n3 = tg(st, 'y también a las 12:00');
-  const e3 = runNode(codes.eval, corrective({ slot_id: S12, slot_label: '2026-12-03 12:00–13:00' }), st, { 'Normalizar Contrato Multicanal': n3 });
+  const e3 = runNode(codes.eval, corrective({ slot_id: S12, slot_label: '__MANANA__ 12:00–13:00' }), st, { 'Normalizar Contrato Multicanal': n3 });
   out.t3HoldExisting = e3.hold_existing_request;
   out.t3Persist = e3.should_persist;
 }
@@ -109,7 +115,7 @@ if (scenario === 'falla_sobre_folio') {
   ready(st);
   ses(st).request_id = REQ; ses(st).request_number = 'REQ-DRF-DDDDDDDD'; ses(st).request_hold_active = false;
   const n1 = tg(st, 'a las 13:00');
-  const e1 = runNode(codes.eval, corrective({ slot_id: S13, slot_label: '2026-12-03 13:00–14:00' }), st, { 'Normalizar Contrato Multicanal': n1 });
+  const e1 = runNode(codes.eval, corrective({ slot_id: S13, slot_label: '__MANANA__ 13:00–14:00' }), st, { 'Normalizar Contrato Multicanal': n1 });
   const f1 = runNode(codes.fmt, holdError('No hay capacidad disponible en este horario.'), st, { 'Normalizar Contrato Multicanal': n1, 'Evaluar Persistencia': e1 });
   out.msg = f1.body.message_es;
   out.folio = f1.body.request_number;
@@ -137,12 +143,13 @@ if (scenario === 'caso_nuevo') {
 if (scenario === 'web_sin_cambio') {
   const nw = runNode(codes.norm, { channel: 'web', session_id: 'web_sess_folio_1', message_text: 'a las 13:00', existing_request_id: REQ,
     customer: { first_name: 'Ana', last_name: 'Prueba', privacy_notice_accepted: true } }, {});
-  const ew = runNode(codes.eval, corrective({ slot_id: S13, slot_label: '2026-12-03 13:00–14:00' }), {}, { 'Normalizar Contrato Multicanal': nw });
+  const ew = runNode(codes.eval, corrective({ slot_id: S13, slot_label: '__MANANA__ 13:00–14:00' }), {}, { 'Normalizar Contrato Multicanal': nw });
   out.holdExisting = ew.hold_existing_request;
 }
 
 console.log(JSON.stringify(out));
 """
+DRIVER = DRIVER.replace("__MANANA__", MANANA)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js no disponible")
@@ -160,7 +167,7 @@ class TelegramFolioTest(unittest.TestCase):
     def test_folio_se_guarda_y_recibe_el_siguiente_horario(self) -> None:
         r = self._run("folio_abierto")
         self.assertTrue(r["t1Persist"])
-        self.assertIn("2026-12-03 12:00–13:00", r["t1Msg"])
+        self.assertIn(f"{MANANA} 12:00–13:00", r["t1Msg"])
         self.assertEqual(r["t1SesReq"], REQ)
         self.assertFalse(r["t1SesHold"])
         # El segundo turno no crea borrador: aparta sobre el mismo folio.
@@ -171,7 +178,7 @@ class TelegramFolioTest(unittest.TestCase):
         self.assertEqual(r["t2Slot"], SLOT_13)
         self.assertIsNone(r["t2SlotAfter"])
         self.assertEqual(r["prep"]["request_id"], REQ)
-        self.assertIn("2026-12-03 13:00–14:00", r["t2Msg"])
+        self.assertIn(f"{MANANA} 13:00–14:00", r["t2Msg"])
         self.assertIn("REQ-DRF-DDDDDDDD", r["t2Msg"])
         self.assertEqual(r["t2Folio"], "REQ-DRF-DDDDDDDD")
         self.assertTrue(r["t2SesHold"])
@@ -182,7 +189,7 @@ class TelegramFolioTest(unittest.TestCase):
     def test_falla_sobre_folio_existente_nombra_el_horario(self) -> None:
         r = self._run("falla_sobre_folio")
         self.assertIn("REQ-DRF-DDDDDDDD", r["msg"])
-        self.assertIn("2026-12-03 13:00–14:00", r["msg"])
+        self.assertIn(f"{MANANA} 13:00–14:00", r["msg"])
         self.assertIn("No apartamos ningún otro horario", r["msg"])
         self.assertEqual(r["folio"], "REQ-DRF-DDDDDDDD")
         self.assertEqual(r["sesReq"], REQ)

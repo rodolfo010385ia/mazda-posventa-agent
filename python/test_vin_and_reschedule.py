@@ -954,7 +954,8 @@ const realOrch = {
     extracted: {
       ...fakeOrch.data.extracted,
       slot_id: '9d9eec75-f19e-44e9-a347-f35287c73975',
-      slot_label: '2026-11-30 13:00–14:00',
+      // «el lunes»: el próximo lunes en America/Mexico_City (el Adapter valida el día pedido desde 2026-12-03).
+      slot_label: (() => { const n = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' })); const k = (1 - n.getDay() + 7) %% 7 || 7; const x = new Date(n.getFullYear(), n.getMonth(), n.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); })() + ' 13:00–14:00',
       vehicle: { model: 'Mazda 3', model_year: 2021, odometer_km: 49999, vin_demo: '3MZBPCCL7MM212726' }
     }
   }

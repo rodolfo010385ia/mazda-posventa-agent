@@ -3,6 +3,92 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-03 — Confirmación falsa, pedido previo a los datos y validaciones del Adapter (rama `fix/confirmacion-falsa-y-pedido-previo`, DEV)
+
+**Origen:** prueba de Telegram en TEST, caso 2 (correctivo por ruido en la suspensión). El bot respondió que la cita «queda confirmada» y que se había enviado correo, sin folio, sin apartado y sin correo. Ejecuciones TEST 477 (reescrita bien) y 479 (frase no detectada). Además, el síntoma escrito antes de completar los datos se perdía en los turnos sin orquestador.
+
+**Implementado (solo `n8n/workflows/mazda-posventa-multichannel-adapter-dev-sanitized.json`):**
+- «Formatear Respuesta Canal»: la detección de confirmaciones falsas conserva las alternativas anteriores y suma «queda/está/fue apartada, reservada, agendada, programada, bloqueada», «hemos/he/ya reservado…», «reservamos/apartamos… tu cita/horario» (no si es pregunta), «guardado… cita/horario», «enviamos/mandé… correo/confirmación/enlace» y «cita confirmada/agendada…».
+- «Normalizar Contrato Multicanal»: si el turno se resuelve sin orquestador (falta un dato o falta el consentimiento), el mensaje se guarda en la sesión (`pending_request`, máximo 600 caracteres). En el siguiente turno que sí llega al orquestador se agrega una sola vez como «Antes de completar sus datos, el cliente escribió: «…»» y se borra. No se guarda con comandos, con el puro consentimiento, con un crítico ni con «nueva consulta».
+- VIN con etiqueta («VIN es …», «VIN: …»): solo se acepta si los grupos suman exactamente 17 caracteres. Antes, un VIN de 15 se completaba con las letras de la palabra siguiente.
+- «Evaluar Persistencia»:
+  - El año y los km que propone Gemini solo se guardan si están en rango (1980–2100 y 1–999 999) y aparecen escritos en el mensaje. Antes, `model_year: 0` provocaba un 400.
+  - Un horario solo cuenta como elección del cliente si su fecha coincide con el día pedido («mañana», «el lunes», fecha escrita), además de la hora. Si no se pidió una fecha, se valida solo la hora.
+
+**Pruebas:**
+- Nueva `python/test_confirmacion_falsa_pedido_previo.py` con 8 casos, entre ellos la frase real de la ejecución 479, avisos y preguntas legítimas que no deben reescribirse, y un horario de otro día.
+- `test_horario_consentimiento.py`, `test_telegram_folio.py`, `test_telegram_sesion_criticos.py` y `test_vin_and_reschedule.py` usaban fechas fijas junto con «mañana» o «el lunes». Ahora calculan la fecha en America/Mexico_City.
+- Resultados:
+  - `.venv/bin/python -m unittest discover -s python -p 'test_*.py'`: 235/235 OK.
+  - `.venv/bin/python -m pytest -q tests/api`: 123 passed.
+  - `node --test tests/qa/*.mjs`: 40/40.
+
+**DEV:**
+- El Adapter `EH7RKv0Dpm5sCN78` se publicó en dos pasos. Respaldos:
+  - `/tmp/mazda-before-confirmacion-falsa2-EH7RKv0Dpm5sCN78-20261203002459.json`
+  - `/tmp/mazda-before-fecha-horario-EH7RKv0Dpm5sCN78-20261203003149.json`
+- Verificado: activo, `activeVersionId == versionId`, 0 diferencias con el repo, 6 nodos con credencial y `staticData` presente.
+- Prueba en vivo sintética del recorrido del caso 2 (chat 7700022, webhook `/chat` de DEV, sin Telegram real):
+  - sin 400 ni confirmación falsa;
+  - sesión con `SRV-CORR-OTRO`, 59 000 km, sin año 0 y VIN de 17;
+  - el horario del sábado no se guardó como elección para «mañana a las 11»;
+  - el correo con «#» no se guardó.
+
+**Pendiente u observado:**
+- Gemini sigue escribiendo días de la semana equivocados («mañana jueves» siendo viernes; «viernes 5» siendo sábado).
+- Gemini también dice «He registrado… tu correo» o «cita provisional», aunque el Adapter no guardó ni apartó nada. No es una confirmación, pero puede confundir al cliente. Queda como mejora siguiente.
+- No se probó en vivo que la hora preventiva escrita antes de los datos llegue al orquestador. Está cubierto por pruebas unitarias.
+- Sin commit ni PR hasta autorización. TEST sin cambios: requiere una promoción autorizada de este Adapter y después repetir los casos 2 y 3 de Telegram.
+
+### 2026-12-02 — Promoción a TEST desde `main` `6d53fcc` (autorizada por el usuario)
+
+**Respaldos** (fuera del repo, `/tmp/mazda-before-test-promo-20261202230355/`, permisos 600):
+- `pg_dump -Fc` de `public` + `supabase_migrations` (22 tablas con datos) y esquema `public` en SQL;
+- export de los 7 workflows de n8n-test;
+- `tailscale serve status --json`;
+- `REVERSA.txt` con el estado previo: API `00038-5l7` (`sha256:de55add9…`), Web `00020-d7s`, job del worker en `api:test-latest`, base en `20261127002400`.
+
+**Pasos ejecutados:**
+1. **Base TEST:** 10 migraciones (`20261127002450` y de la 025 a la 033) con `psql`, una transacción por archivo (`ON_ERROR_STOP`), cada una registrada en `supabase_migrations.schema_migrations` igual que en DEV. La CLI de Supabase no está instalada en este checkout y la de `Documents` la bloquea macOS. Todas aplicadas sin error. La 025 creó 1 asignación asesor–agencia.
+2. **API:** `IMAGE_TAG=6d53fcc` en `secrets/deploy.test.env` (antes `test-latest`) y `./secrets/deploy_env.sh test --skip-db --skip-web --skip-n8n` → revisiones `00039`/`00040`. Después, `AUDIT_PAYLOAD_MODE=masked` → revisión `00041-q42`.
+3. **Worker:** el job `proyectoservicioposventa-worker-test` quedó en `api:6d53fcc`.
+4. **Web:** `./secrets/deploy_env.sh test --skip-db --skip-api --skip-n8n` → revisión `00021-klh`.
+5. **n8n-test:**
+   - credencial «Orquestador Interno» (`httpHeaderAuth`, `X-Orchestrator-Key`, llave aleatoria importada con `n8n import:credentials`; el archivo temporal se borró y la llave no se mostró);
+   - `N8N_ORCHESTRATOR_CRED_ID` agregado a `deploy.test.env`;
+   - promovidos solo los 3 workflows en uso (orquestador IA, Adapter y Bridge) con `promote_n8n_workflows.py` y `--activate`;
+   - el orquestador de respaldo y sus subworkflows quedan como estaban;
+   - no se recreó el contenedor: `.env.n8n-test` solo existe en `Documents`.
+6. **H1 en `:8443`:** se agregaron `/webhook/v1/mazda-posventa/telegram-adapter` y `/webhook/v1/mazda-posventa/chat`, y después se quitó la raíz.
+
+**Verificado:**
+- Prueba rápida del script: `/health`, servicios (20), catálogo (132) y `chat.html` responden 200.
+- Las 10 migraciones aparecen en `schema_migrations` con su contenido.
+- Los 3 workflows están activos y publicados (`activeVersionId == versionId`), con parámetros y conexiones iguales a lo que genera el script desde el repo, credenciales correctas, `staticData` del Adapter conservado y sin referencias a la API local (21, 29 y 18 nodos).
+- El orquestador TEST responde 403 sin llave o con una llave falsa.
+- `:8443`: la raíz, `/rest`, `/signin`, la API de n8n y el orquestador dan el 404 de Tailscale. Telegram llega a n8n («not registered for GET») y el chat responde 204 a OPTIONS. `:443` (DEV) sin cambios.
+- Chat web sintético por `:8443` con SYN-064:
+  - preventivo de 10,000 km: `outcome ok`, horarios de mañana de TEST, 4.8 s;
+  - «el pedal se va hasta el fondo… mañana a las 12:00»: `escalated_to_human`, `safety_alert` verdadero. En la ejecución 463 de n8n-test, «Buscar Horario Pedido Critico» encontró `2026-12-03 12:00–13:00` en la API de TEST.
+  - No se creó folio: faltaban datos.
+- Sin errores en los registros de la API TEST desde el despliegue.
+
+**No ejecutado o pendiente:**
+- Prueba por Telegram TEST, que hace el usuario.
+- Asesor de TEST a `admin`: hecho después, con autorización del usuario. `update` en una transacción sobre el único perfil activo de SYN-064 (1 fila); el `CHECK` admite `advisor`/`admin`. Ya puede autorizar casos críticos y abrir la consola de auditoría. Reversa: volver `role` a `advisor` en ese perfil.
+- En TEST no corren solos el colector de n8n, los hallazgos, las quemadas ni la purga (sin worker en bucle).
+- Slack no está configurado en TEST: las decisiones se toman en el Panel.
+
+**Herramientas después de la promoción (autorizado por el usuario).**
+- **CLI de Supabase:** se instaló en este checkout con `npm ci` (versión fijada en `package-lock.json`: 3.2.0; 0 vulnerabilidades; `node_modules/` está en `.gitignore`). Acepta las opciones que usa `deploy_env.sh` (`db push --remote=<url> --yes`, `db query --remote=<url> --file`). `supabase db push --remote=<TEST> --dry-run` respondió «Remote database is up to date»: reconoce las 10 migraciones registradas por `psql`.
+- **MCP de Supabase:** servidor `supabase-test` en alcance local (`~/.claude.json`, fuera del repo), en `https://mcp.supabase.com/mcp` con `project_ref` de TEST y `read_only=true`. La autenticación es por OAuth y la hace el usuario; no hay token en archivos. Uso previsto: consultas de solo lectura, advisors de seguridad y rendimiento, y registros. Las migraciones siguen saliendo de los archivos versionados (no se usa `apply_migration`). Para quitarlo: `claude mcp remove supabase-test -s local`.
+
+**Reversa:**
+- API: `gcloud run services update-traffic … --to-revisions proyectoservicioposventa-api-test-00038-5l7=100`. Web: lo mismo con `00020-d7s`. Job: `--image` con el digest `de55add9…`.
+- Base: scripts `rollback_033` … `rollback_025` en orden inverso y volver a dar los permisos de la `2450`, o `pg_restore --clean` del dump.
+- n8n: `import:workflow` de los archivos en `porid/` y `publish:workflow`.
+- Funnel: `tailscale funnel --bg --https=8443 http://127.0.0.1:5679`.
+
 ### 2026-12-02 — Preparación de la promoción a TEST y URLs dentro del código (rama `fix/promocion-urls-en-codigo`)
 
 **Inventario de TEST (solo lectura, desde `main` `c007aa9`).** Consultas `SELECT` a la base TEST, `gcloud ... describe/list`, export de workflows de n8n-test a una carpeta temporal y `tailscale funnel status`. No se cambió nada en TEST. El modo de solo lectura por `PGOPTIONS` no lo respetó el pooler, pero solo se ejecutaron `SELECT`.
