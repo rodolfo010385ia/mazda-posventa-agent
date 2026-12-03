@@ -26,6 +26,7 @@ import {
   IRREVERSIBLE_ACTIONS,
   createRetryIdempotencyManager,
   hasVerifiedAppointment,
+  slackDeliveryNote,
   validateDecisionInput
 } from './validators.js';
 import {
@@ -601,14 +602,10 @@ async function executeDecision(action, ctx) {
         'success'
       );
     } else {
-      const slackNote = result.slack_notification === 'sent'
-        ? ' Aviso enviado a Slack; continúa la aprobación allí.'
-        : ['failed', 'skipped'].includes(result.slack_notification)
-          ? ' El aviso no llegó a Slack. Requiere revisión de la integración; no repitas la decisión.'
-          : '';
+      const slackNote = slackDeliveryNote(result.slack_notification, result.slack_notification_error);
       report(
-        `Decisión registrada (${result.outcome}). La cita no fue confirmada automáticamente.${slackNote}`,
-        ['failed', 'skipped'].includes(result.slack_notification) ? 'warning' : 'success'
+        `Decisión registrada (${result.outcome}). La cita no fue confirmada automáticamente.${slackNote.text}`,
+        slackNote.type
       );
     }
     if (ctx.onSuccess) ctx.onSuccess();

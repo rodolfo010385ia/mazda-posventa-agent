@@ -99,6 +99,11 @@ const falsas = [
   'Tu horario ya quedó reservado.',
   'Ya agendamos tu cita, revisa tu correo.',
   'Te he enviado el enlace de confirmación por correo.',
+  // DEV 2026-12-03: elección o registro del horario sin apartado.
+  'Hemos seleccionado tu cita para el sábado 5 de diciembre a las 11:00 hrs en Concesionaria ficticia 064 en Querétaro para revisar el ruido en la suspensión. Por favor indícanos el año de tu Mazda 3 para concluir el registro.',
+  'Tenemos registrado el horario para el sábado 5 de diciembre a las 11:00 hrs en Concesionaria ficticia 064 en Querétaro. Solo nos falta el año modelo de tu vehículo.',
+  'He registrado tu Mazda 3 con 59,000 km, tu correo ana.prueba@example.invalid y el horario del viernes 5 de diciembre de 11:00 a 12:00 hrs.',
+  'Ya tengo tu Mazda 3 y la cita provisional el viernes 5 de diciembre de 11:00 a 12:00 hrs.',
 ];
 out.falsas = falsas.map((m) => fmt(m));
 const legitimas = [
@@ -106,6 +111,9 @@ const legitimas = [
   'Para confirmar tu cita necesito tu correo y el año de tu vehículo.',
   'Hemos guardado tu apellido. ¿Me compartes tu correo electrónico?',
   'Tenemos disponibilidad mañana de 09:00 a 17:00. ¿Qué horario prefieres?',
+  'Registré tu Mazda 3, el VIN y tu teléfono. Para mañana no hay disponibilidad; el sábado tenemos de 09:00 a 14:00 hrs. ¿Qué horario prefieres?',
+  'He registrado tu Mazda 3. ¿Qué horario prefieres para tu cita?',
+  '¿Te parece bien que seleccionemos el horario de las 11:00?',
 ];
 out.legitimas = legitimas.map((m) => fmt(m));
 out.seguridad = fmt('Por seguridad no circules; un asesor Mazda valorará tu caso con prioridad.', { safety_alert: true });
@@ -175,6 +183,16 @@ out.servicioWeb = runCode(nodes.eval, orchWeb('preventive_maintenance', 'SRV-PRE
       customer: { first_name: 'Ana', last_name: 'Prueba', phone: '5500000302', email: 'ana.prueba@example.invalid', privacy_notice_accepted: true },
       vehicle: { model: 'Mazda 3', model_year: 2022, odometer_km: 59000, vin_demo: 'JM1SYNTEST2026C02' } } } }, { 'Normalizar Contrato Multicanal': n });
   out.draftMessage = r.draft_payload ? r.draft_payload.message : ('sin borrador: ' + JSON.stringify(r.missing_fields_es || null));
+}
+// Kilometraje «45 mil km» en el turno crítico (TEST caso 3), que no pasa por Gemini.
+{
+  const chat = 8360;
+  tg('/nueva', chat); tg('Acepto', chat);
+  tg('El pedal del freno se va hasta el fondo y casi no frena, quiero cita mañana a las 12:00 en SYN-064', chat);
+  const n = tg('Mazda 3 2021 con 45 mil km, teléfono 5500000303, VIN JM1SYNTEST2026C03', chat);
+  out.kmCritico = n.vehicle_obj || null;
+  out.kmFormatos = ['tiene 59 mil kilómetros', 'el kilometraje es de 30 mil', '45,000 km', '12000 kms', 'son las 11 de la mañana']
+    .map((t, i) => { tg('/nueva', 8370 + i); tg('Acepto', 8370 + i); return ((tg('Mazda 3 2022, ' + t, 8370 + i).vehicle_obj) || {}).odometer_km ?? null; });
 }
 process.stdout.write(JSON.stringify(out));
 """
@@ -259,6 +277,11 @@ class ConfirmacionFalsaPedidoPrevioTests(unittest.TestCase):
         self.assertNotIn("/nueva", self.out["caseDescription"])
         self.assertTrue(self.out["draftMessage"].startswith("Hace un ruido en la suspensión"), self.out["draftMessage"])
         self.assertIn("Ana Prueba", self.out["draftMessage"])
+
+    def test_kilometraje_en_miles_se_guarda_sin_gemini(self):
+        self.assertEqual(self.out["kmCritico"]["odometer_km"], 45000, self.out["kmCritico"])
+        self.assertEqual(self.out["kmCritico"]["model_year"], 2021)
+        self.assertEqual(self.out["kmFormatos"], [59000, 30000, 45000, 12000, None])
 
     def test_preguntas_y_avisos_legitimos_no_se_reescriben(self):
         for item in self.out["legitimas"] + [self.out["seguridad"]]:

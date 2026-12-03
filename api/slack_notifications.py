@@ -55,6 +55,15 @@ async def _update_approval_message(
 
 async def notify_pending_approval(gateway: SupabaseGateway, settings: Settings, request_id: str) -> str:
     """Devuelve sent/skipped/failed sin revertir una transición humana ya registrada."""
+    return (await notify_pending_approval_detail(gateway, settings, request_id))["status"]
+
+
+async def notify_pending_approval_detail(gateway: SupabaseGateway, settings: Settings, request_id: str) -> dict:
+    """Como notify_pending_approval, pero también devuelve el código de error para explicar la causa en el Panel.
+
+    error_code es None si se envió o si se omitió por regla de negocio (preventivo o estado distinto);
+    SLACK_NOT_CONFIGURED si el ambiente no tiene Slack; o el código que devolvió Slack (p. ej. channel_not_found).
+    """
     outcome = await _post_pending_approval(gateway, settings, request_id)
     # Los omitidos por regla de negocio (preventivo o estado distinto) no son entregas.
     if outcome["status"] != "skipped" or outcome.get("error_code") == "SLACK_NOT_CONFIGURED":
@@ -65,7 +74,7 @@ async def notify_pending_approval(gateway: SupabaseGateway, settings: Settings, 
             audit_in={"method": "chat.postMessage", **outcome["sent"]} if outcome.get("sent") else None,
             audit_out=outcome.get("body"),
         )
-    return outcome["status"]
+    return {"status": outcome["status"], "error_code": outcome.get("error_code")}
 
 
 async def _post_pending_approval(gateway: SupabaseGateway, settings: Settings, request_id: str) -> dict:

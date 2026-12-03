@@ -3,6 +3,47 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-03 — Paquete de correcciones: confirmación falsa, km en caso crítico y causa del aviso de Slack (DEV, rama `fix/paquete-avisos-km-slack`)
+
+**Origen:** observaciones del usuario en TEST tras los casos 2 y 3 de Telegram. El usuario informó que autorizó el caso 3 (`REQ-DRF-522813BC`) en el Panel.
+
+**Implementado:**
+1. **Confirmación falsa** («Formatear Respuesta Canal»): se reescriben también «hemos/he/ya seleccionado, registrado, asignado, anotado o elegido … cita/horario», «tenemos registrado/seleccionado tu horario», «la cita quedó/está registrada» y «cita/horario/reserva provisional». Solo se reescribe cuando no hay apartado (`hold`). Una frase con un correo dentro, que antes cortaba la coincidencia en el punto, también se reconoce. No se reescriben «Registré tu Mazda 3, el VIN…», «He registrado tu Mazda 3. ¿Qué horario prefieres…?» ni las preguntas.
+2. **Kilometraje en miles** («Normalizar Contrato Multicanal»): «45 mil km», «tiene 59 mil kilómetros» y «el kilometraje es de 30 mil» se guardan como 45000, 59000 y 30000. Antes solo se reconocían cifras («45,000 km»), y en el turno crítico, que no pasa por Gemini, el km se perdía.
+3. **Causa del aviso de Slack en el Panel:**
+   - La API devuelve `slack_notification_error` en la respuesta de la decisión (`notify_pending_approval_detail`, máx. 60 caracteres).
+   - El Panel (`slackDeliveryNote` en `validators.js`) explica la causa en lugar de «revisión de la integración»: canal no encontrado o bot fuera del canal (`/invite`), credencial inválida o revocada, falta de `chat:write`, límite de envíos, falta de respuesta de Slack (red, tiempo de espera o HTTP 5xx) o el código que devolvió Slack.
+   - Termina con «La decisión quedó registrada; no la repitas».
+   - Un ambiente sin Slack se muestra como información (nuevo estilo `alert-info`) y no como advertencia. Si el aviso se omite por regla de negocio, no se muestra nada.
+
+**Probado (2026-12-03):**
+- `.venv/bin/python -m unittest discover -s python -p 'test_*.py'`: 238 OK. `test_confirmacion_falsa_pedido_previo.py` agrega 4 frases falsas, 3 legítimas y el caso km crítico; las pruebas nuevas fallan sin la corrección.
+- `.venv/bin/python -m pytest -q tests/api`: 125 passed (2 nuevas de Slack).
+- `node --test tests/qa/*.mjs`: 46 passed (6 nuevas en `test_slack_delivery_note.mjs`). `git diff --check` limpio.
+
+**Publicado en DEV:**
+- `api-dev` reconstruido (`docker compose … up -d --build api-dev`), sano, con `slack_notification_error` en `AdvisorDecisionResponse`.
+- Adapter DEV `EH7RKv0Dpm5sCN78`: solo cambiaron «Normalizar Contrato Multicanal» y «Formatear Respuesta Canal». Activo, publicado, 0 diferencias de código con el repo, 6 credenciales y `staticData` conservado. Respaldo en `/tmp/mazda-before-paquete-EH7RKv0Dpm5sCN78-20261203022138.json`.
+- El Panel `:4174` sirve esta carpeta.
+
+**Comprobado en vivo en DEV:**
+- Chat sintético 8380: `/nueva`, «Acepto», freno crítico y luego «Mazda 3 2021 con 45 mil km…». La sesión guardó `odometer_km` 45000, `model_year` 2021 y el VIN, con servicio `SRV-CORR-DIAG`.
+- En el Panel `:4174` el módulo devuelve los mensajes esperados para `channel_not_found`, `SLACK_NOT_CONFIGURED`, `ReadTimeout` y `sent`. `alert-info` se pinta en azul y la consola no tiene errores.
+
+**No ejecutado:**
+- Una decisión real del asesor con Slack fallando en DEV: requiere iniciar sesión y forzar una falla.
+- Provocar en vivo que Gemini diga «hemos seleccionado»: no es reproducible a voluntad; lo cubren las pruebas unitarias.
+- Nada se promovió a TEST.
+
+**Observado, fuera de este paquete:**
+- En la corrida 8380, Gemini respondió «Tenemos horarios disponibles hoy de 09:00 a 18:00…» aunque el cliente pidió mañana a las 12:00.
+- En la misma respuesta escribió «dinálos».
+- Queda como pendiente de redacción de Gemini.
+
+**Siguiente paso:**
+- Commit y PR con autorización del usuario.
+- Después, la promoción a TEST con autorización concreta: Adapter por `promote_n8n_workflows.py`, imagen de API y Web (cambió `frontend/`).
+
 ### 2026-12-03 — Slack configurado en la API de TEST (autorizado por el usuario, con variables de entorno)
 
 **Antes:**
