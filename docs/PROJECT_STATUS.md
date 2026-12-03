@@ -3,6 +3,29 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-03 — Promoción del Adapter a TEST desde `main` `0f7eab0` (autorizada por el usuario)
+
+**Alcance:** solo el Adapter de TEST (`p1jiyJWi1koPGUjf`), con la descripción del caso en Telegram (PR #28). Sin migraciones ni cambios de API, Web, worker, orquestador IA o Bridge.
+
+**Antes (solo lectura):** el Adapter de TEST era igual a `69770bd` (29 nodos, 0 diferencias). Con `0f7eab0` cambiarían solo «Normalizar Contrato Multicanal» y «Evaluar Persistencia». Conexiones iguales, mismos IDs de credencial y sin API local.
+
+**Pasos:**
+1. Respaldo en `/tmp/mazda-before-test-adapter-0f7eab0-20261203012500.json` (permisos 600).
+2. `scripts/promote_n8n_workflows.py` con las mismas opciones que las promociones anteriores, `--activate` y solo el JSON del Adapter. Resultado: `updated`, `active: true`.
+
+**Verificado:**
+- Activo y publicado, 0 diferencias con `0f7eab0`.
+- Cambiaron solo los 2 nodos esperados. Conexiones y credenciales iguales al respaldo; `staticData` conservado.
+
+**Prueba sintética sin registrar** (chat 7700033, webhook `/chat` de n8n-test, sin correo, así que no se crea folio ni se envía correo):
+- `case_messages` guarda los 4 mensajes del cliente en orden, con el síntoma primero y sin `/nueva` ni «Acepto».
+- Servicio `SRV-CORR-OTRO`.
+- No guardó horario porque mañana a las 11:00 en SYN-064 ya lo ocupa la cita confirmada del caso 2.
+
+**Reversa:** reimportar el respaldo del paso 1 en n8n-test y publicarlo; TEST vuelve a `69770bd` sin datos que revertir.
+
+**Siguiente:** el usuario puede repetir un correctivo en Telegram TEST y revisar la descripción en el Panel. El caso 3 (`REQ-DRF-522813BC`) sigue pendiente de autorización.
+
 ### 2026-12-03 — Casos 2 y 3 de Telegram en TEST y descripción del caso en Telegram (rama `fix/descripcion-telegram`, DEV)
 
 **Prueba del usuario en Telegram TEST (Adapter `69770bd`):**
