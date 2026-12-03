@@ -222,3 +222,12 @@
 - **Folio:** en Telegram, un caso abierto conserva su folio y el horario se aparta sobre ese folio. Un caso nuevo (otro VIN o síntoma crítico después de una cita apartada) empieza con folio nuevo; `/nueva` también reinicia.
 - **Alternativas:** deduplicar en la API (rechazar un segundo borrador abierto para el mismo VIN) queda como defensa adicional a evaluar. No se adoptó ahora porque cambia el contrato de la API y requiere migración; la causa estaba en la memoria del Adapter.
 - **Impacto:** solo el Adapter en DEV. TEST requiere promover el mismo workflow.
+
+### 2026-12-02 — Reagendar solo con folio real y hora pedida por el cliente
+- **Decisión:** el modelo no decide datos que el cliente no dio. Para reagendar, el folio debe haberlo escrito el cliente o ser el de su sesión, y el nuevo horario debe empezar a la hora que el cliente escribió. Si el cliente solo pide «otro horario», el bot consulta y pregunta.
+- **Dónde se aplica:**
+  - Dos candados fijos: en la herramienta n8n (folio, hora y canal) y en la API (`requested_hour`, 409 `SLOT_HOUR_MISMATCH`).
+  - El prompt solo orienta.
+  - El resultado del reagendamiento sale de la respuesta verificada de la API (`data.reschedule`), no del texto del modelo.
+- **Alternativas:** dejar solo la regla en el prompt, que no alcanza porque el modelo ya la incumplió. Validar también la fecha en la API: hoy se valida la hora, igual que en citas nuevas; la fecha queda como mejora.
+- **Impacto:** orquestador, Adapter y `api-dev` en DEV. `requested_hour` es opcional, así que los clientes actuales de la API no cambian. TEST requiere promover los dos workflows y la API.

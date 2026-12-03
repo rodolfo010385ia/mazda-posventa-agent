@@ -3,6 +3,50 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-02 — Reagendar solo con folio real y hora pedida por el cliente (orquestador, Adapter y API, DEV)
+
+**Origen.** En la prueba en vivo por Telegram, el cliente escribió sus datos y «prefiero mañana a las 10:00» para una cita nueva. Gemini lo tomó como reagendamiento y llamó a «Consultar o Reagendar Cita»:
+- con un folio inventado (`REQ-DRF-4567`);
+- sin datos del titular;
+- con canal `web` fijo.
+
+La API lo rechazó (422 `VERIFICATION_REQUIRED`), así que el flujo dependía de esa defensa.
+
+Al verificar la corrección aparecieron dos fallas más del mismo camino:
+- **Mensaje reescrito:** un reagendamiento real llegaba al cliente como «tu solicitud todavía no está registrada… indícame el VIN real». El Adapter no sabía que el reagendamiento salió bien y su guardia contra confirmaciones falsas reescribía la respuesta.
+- **Sin consentimiento:** con «quiero reagendar mi cita … para otro horario», Gemini eligió por su cuenta el 4 de diciembre a las 09:00 y lo apartó. Es la misma falta que se corrigió para citas nuevas.
+
+**Corrección.**
+- **Adapter, «Normalizar Contrato Multicanal»:** manda al orquestador `known_folios`, que son el folio de la sesión y los folios que el cliente escribió en la conversación (`customer_folios`, máximo 5; `/nueva` los borra).
+- **Orquestador:**
+  - «Validar Contrato y Guardia Previa» valida `known_folios`.
+  - El agente recibe «Folios conocidos del cliente» y la regla 10 del prompt cambia: reagendar solo si el cliente lo pide explícitamente, una cita nueva no es un reagendamiento, está prohibido inventar folios `REQ-DRF-…`/`CONF-…` y no se elige un horario por el cliente.
+  - La herramienta «Consultar o Reagendar Cita»:
+    - solo envía un folio que el cliente escribió o que es conocido; uno inventado va vacío y la API pide el folio;
+    - completa los datos del titular desde el contexto y usa el canal real;
+    - envía `new_slot_id` solo si el mensaje actual trae una hora, junto con `requested_hour`.
+  - El agente ahora devuelve sus pasos (`returnIntermediateSteps`). «Validar Decision y Reglas Negocio» toma la respuesta verificada de la API como `data.reschedule`, usa su `message_es` y no reporta ese horario como elección de una cita nueva.
+- **Adapter, «Formatear Respuesta Canal»:** con `data.reschedule` verificado no aplica la guardia contra confirmaciones falsas.
+- **API, `POST /api/v1/appointments/reschedule`:** acepta `requested_hour` (0–23). Si viene y el nuevo horario no empieza a esa hora local, responde 409 `SLOT_HOUR_MISMATCH` sin apartar nada.
+
+**Pruebas.**
+- `python/test_folio_reprogramacion.py` (6) cubre el incidente, folios reales, contrato, folios entre turnos, reagendamiento verificado y prompt. Falla con los workflows anteriores.
+- `test_reschedule_rejects_slot_not_at_requested_hour` en `python/test_vin_and_reschedule.py`.
+- Python 218 OK; `pytest tests/api` 123/123; Node 40/40.
+
+**Publicación DEV (autorizada por el usuario).**
+- **n8n:** respaldos `/tmp/mazda-before-folio-reprog-*-20261202181858.json`. Se publicaron solo los nodos cambiados del orquestador y del Adapter; ambos quedaron activos, iguales al repo, con credenciales intactas.
+- **`api-dev`:** reconstruido con respaldo `infra-api-dev:pre-folio-reprogramacion`; `healthy`.
+
+**Prueba en vivo con Telegram sintético** (webhook de chat; no envía nada a Telegram):
+- **Mensaje del incidente:** registró la cita nueva `REQ-DRF-9A6CA76B` a las 10:00 pedidas, sin llamadas a reagendar.
+- **«Quiero reagendar mi cita con folio REQ-DRF-796C0007 para otro horario»:** solo consulta (`lookup`); el bot pidió elegir hora y no apartó nada.
+- **«el 4 de diciembre a las 16:00»:** `reschedule_pending_confirmation` con `requested_hour: 16`, canal `telegram` y el folio recordado del turno anterior. El cliente recibió el mensaje real del reagendamiento.
+
+**Datos sintéticos creados.**
+- `REQ-DRF-9A6CA76B`, `REQ-DRF-ADC35CEC` y `REQ-DRF-796C0007` (`@example.invalid`).
+- `ADC35CEC` tiene dos apartados de reagendar del 4 de diciembre (09:00, elegido por Gemini antes del candado de hora, y 15:00). Esos apartados vencen solos en 60 minutos.
+
 ### 2026-12-02 — Horario solo con consentimiento y folio único por caso en Telegram (Adapter, DEV)
 
 **Origen.** La prueba en vivo del caso crítico por Telegram (después de la cita `CONF-SYN065-51B29F34`):
