@@ -3,6 +3,54 @@
 
 > Bitácora operativa compartida para el usuario, ChatGPT y Google Antigravity. Actualizar al cerrar cada tarea relevante. Distinguir siempre entre actividades planeadas, implementadas y comprobadas.
 
+### 2026-12-02 — Fecha al reagendar, nombre escrito y servicio del caso crítico (rama `fix/reagendar-fecha-nombre-servicio`, DEV)
+
+**Origen.** Pendientes de la prueba en vivo y del PR #23:
+- reagendar validaba solo la hora;
+- «Me llamo Ana Prueba» no se reconocía y quedaba el nombre del perfil de Telegram;
+- un caso crítico conservaba un correctivo guardado de un caso anterior (`SRV-CORR-OTRO`) en lugar de diagnóstico.
+
+**Decisión del usuario.** H4–H6 de la revisión de credenciales quedan descartados.
+
+**Corrección.**
+- **Herramienta «Consultar o Reagendar Cita» (orquestador):**
+  - detecta la fecha del mensaje: `AAAA-MM-DD`, «4 de diciembre [de 2027]», «4/12», «hoy», «mañana», «pasado mañana» y días de la semana;
+  - «en/por/de la mañana» es la franja del día, no una fecha;
+  - envía `requested_date` junto con `requested_hour`;
+  - una fecha sin año que ya pasó se toma del año siguiente.
+- **API `POST /api/v1/appointments/reschedule`:** `requested_date` opcional. Si el nuevo horario no es de ese día local, responde 409 `SLOT_DATE_MISMATCH` sin apartar nada.
+- **Adapter, «Normalizar Contrato Multicanal»:**
+  - reconoce «me llamo X [Y]», también en minúsculas; «mi nombre es» conserva la prioridad;
+  - un caso crítico pasa a `SRV-CORR-DIAG`, salvo un correctivo específico pedido en ese mismo mensaje.
+- **Adapter, «Evaluar Persistencia»:** un caso crítico nunca queda como `SRV-CORR-OTRO`.
+
+**Pruebas.**
+- `python/test_fecha_nombre_servicio.py` (3) falla con `main` y pasa con el arreglo.
+- `test_reschedule_rejects_slot_not_on_requested_date` en `python/test_vin_and_reschedule.py`.
+- Python 222 OK; `pytest tests/api` 123/123; Node 40/40.
+
+**Publicación DEV.**
+- `api-dev` reconstruido (respaldo `infra-api-dev:pre-fecha-nombre-servicio`).
+- n8n: «Consultar o Reagendar Cita», «Normalizar Contrato Multicanal» y «Evaluar Persistencia», iguales al repo, con credenciales intactas. Respaldos en `/tmp/mazda-before-fecha-nombre-*-20261202185221.json`.
+
+**Telegram sintético en vivo:**
+- Una sesión con `SRV-CORR-OTRO`, después «Me llamo Luis Prueba…», luego el síntoma de frenos y «el 4 de diciembre a las 12:00» → `REQ-DRF-E9BC7C59` a nombre de `Luis Prueba`, `SRV-CORR-DIAG`, crítico, apartado el 4 de diciembre a las 12:00.
+- «Quiero cambiar mi cita REQ-DRF-796C0007 al 5 de diciembre a las 10:00» → la API recibió `requested_date: 2026-12-05` y `requested_hour: 10`, y reagendó a ese horario.
+
+**Caso crítico con fecha y hora en el mismo mensaje.**
+- **Antes:** la guardia del orquestador responde el caso crítico sin pasar por el agente y no consultaba horarios. «El pedal se va hasta el fondo, quiero una cita mañana a las 12:00» terminaba con el bot volviendo a pedir la fecha y hora.
+- **Corrección:** nuevo nodo Code «Buscar Horario Pedido Critico» entre «Switch Guardia Previa» (salida `safety_critical`) y «Responder Escalamiento Critico».
+  - Solo actúa si el cliente pide cita de forma explícita (cita, agendar, apartar, horario, prefiero…) y escribe fecha y hora: «12:00», «4 pm» o «a las 10». «Hace 2 horas» o la hora en que empezó el síntoma no cuentan.
+  - Consulta `GET /branches/{agencia}/availability` del día pedido, con `SRV-CORR-DIAG` o el correctivo específico, y toma solo el horario que empieza a esa hora.
+  - Si lo encuentra, la respuesta crítica lo agrega en `data.extracted` y dice «Tomé el horario que pediste: …». El Adapter lo guarda como elección del cliente y ya no lo vuelve a pedir.
+  - Si no hay horario a esa hora, lo dice y no aparta ningún otro. Si la API falla, se conserva el comportamiento anterior.
+  - «Responder Escalamiento Critico» toma los datos de `$json`, que es la salida del nodo nuevo.
+- **Pruebas:** `python/test_critico_horario_pedido.py` (3): la conexión de la ruta, la búsqueda (encontrado, no disponible, «hace 2 horas», hora del síntoma, sin agencia, agencia escrita, error de API, servicio) y el recorrido en el Adapter con datos completos y parciales. Python 225 OK; `pytest tests/api` 123/123; Node 40/40.
+- **Publicación DEV:** orquestador importado y publicado. Activo, `activeVersionId == versionId`, parámetros iguales al repo y credenciales intactas. Respaldo en `/tmp/mazda-before-critico-horario-orch-20261202201416.json`.
+- **Telegram sintético en vivo:**
+  - Chat 7700008, con datos parciales y luego el mensaje crítico con «mañana a las 12:00»: el bot respondió «Tomé el horario que pediste: 2026-12-03 12:00–13:00» y no lo volvió a pedir. Al completar el correo, el VIN y el kilometraje se creó `REQ-DRF-F0B9A129`, `SRV-CORR-DIAG`, crítico, `pending_parts_verification`, con el horario apartado (activo) el 2026-12-03 a las 12:00.
+  - Chat 7700009, con «mañana a las 13:00», hora sin horario disponible: «No encontré disponible el horario que pediste (2026-12-03 a las 13:00) en SYN-065; no apartamos ningún otro.»
+
 ### 2026-12-02 — Reagendar solo con folio real y hora pedida por el cliente (orquestador, Adapter y API, DEV)
 
 **Origen.** En la prueba en vivo por Telegram, el cliente escribió sus datos y «prefiero mañana a las 10:00» para una cita nueva. Gemini lo tomó como reagendamiento y llamó a «Consultar o Reagendar Cita»:

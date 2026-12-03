@@ -308,6 +308,41 @@ class VinAndRescheduleTestCase(unittest.TestCase):
         )
         self.assertEqual(bad.status_code, 422)
 
+    def test_reschedule_rejects_slot_not_on_requested_date(self) -> None:
+        # El horario falso es de mañana (UTC) a las 22:00 UTC: 16:00 del mismo día en America/Mexico_City.
+        slot_day = (datetime.now(timezone.utc) + timedelta(days=1)).date()
+        calls: list[str] = []
+        original_rpc = self.gateway.rpc
+
+        async def tracking_rpc(fn_name: str, payload: dict | None = None):
+            calls.append(fn_name)
+            return await original_rpc(fn_name, payload)
+
+        self.gateway.rpc = tracking_rpc
+        base = {"request_number": "REQ-DRF-TEST0001", "email": "cliente.syn064@example.com",
+                "new_slot_id": self.gateway.new_slot_id, "requested_hour": 16, "channel": "telegram"}
+        res = self.client.post("/api/v1/appointments/reschedule",
+                               json={**base, "requested_date": (slot_day + timedelta(days=1)).isoformat()})
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.json()["error_code"], "SLOT_DATE_MISMATCH")
+        self.assertNotIn("create_reschedule_slot_hold", calls)
+
+        srv = SmtpQaMockServer(host="127.0.0.1", port=0, mode="accept_250")
+        port = srv.start()
+        try:
+            cfg = replace(get_settings(), smtp_host="127.0.0.1", smtp_port=port, smtp_use_ssl=False,
+                          smtp_use_tls=False, smtp_user="", smtp_password="")
+            with patch("api.routers.appointments.get_settings", return_value=cfg):
+                ok = self.client.post("/api/v1/appointments/reschedule",
+                                      json={**base, "requested_date": slot_day.isoformat()})
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(ok.json()["action"], "reschedule_pending_confirmation")
+        finally:
+            srv.stop()
+
+        bad = self.client.post("/api/v1/appointments/reschedule", json={**base, "requested_date": "2026-02-31"})
+        self.assertEqual(bad.status_code, 422)
+
     def test_frontend_and_n8n_contract_checks(self) -> None:
         html_txt = (ROOT / "frontend/chat.html").read_text(encoding="utf-8")
         self.assertIn('id="veh-vin"', html_txt)
