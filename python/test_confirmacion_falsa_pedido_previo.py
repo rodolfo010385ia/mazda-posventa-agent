@@ -159,6 +159,23 @@ const orchWeb = (intent, code) => ({ outcome: 'escalated_to_human', intent, sour
 runCode(nodes.eval, orchWeb('corrective_triage', 'SRV-CORR-OTRO'), { 'Normalizar Contrato Multicanal': web('Hace un ruido en la suspensión al pasar topes', 'w1') });
 out.servicioWeb = runCode(nodes.eval, orchWeb('preventive_maintenance', 'SRV-PREV-60K'),
   { 'Normalizar Contrato Multicanal': web('tiene 59 mil km', 'w2') }).effective_service_code;
+// Descripción del caso (TEST REQ-DRF-E95A0A62): el síntoma del primer mensaje llega al borrador aunque se registre después.
+{
+  const chat = 8350;
+  tg('/nueva', chat); tg('Acepto', chat);
+  tg('Hace un ruido en la suspensión al pasar topes, quiero cita en SYN-064 mañana a las 11:00', chat);
+  tg('VIN JM1SYNTEST2026C02 y teléfono 5500000302', chat);
+  tg('es un Mazda 3 2022', chat);
+  tg('tiene 59 mil km, mi correo es ana.prueba@example.invalid', chat);
+  // Último turno: el que completa los datos y registra la solicitud.
+  const n = tg('Me llamo Ana Prueba, es 2022 con 59 mil km, mañana a las 11:00', chat);
+  out.caseDescription = n.case_description;
+  const r = runCode(nodes.eval, { outcome: 'ok', intent: 'corrective_triage', source: 'ia_agent_tools', safety_alert: false,
+    message_es: 'Listo', data: { extracted: { dealer_code: 'SYN-064', service_code: 'SRV-CORR-OTRO', slot_id: SLOT, slot_label: dia(1) + ' 11:00–12:00',
+      customer: { first_name: 'Ana', last_name: 'Prueba', phone: '5500000302', email: 'ana.prueba@example.invalid', privacy_notice_accepted: true },
+      vehicle: { model: 'Mazda 3', model_year: 2022, odometer_km: 59000, vin_demo: 'JM1SYNTEST2026C02' } } } }, { 'Normalizar Contrato Multicanal': n });
+  out.draftMessage = r.draft_payload ? r.draft_payload.message : ('sin borrador: ' + JSON.stringify(r.missing_fields_es || null));
+}
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -235,6 +252,13 @@ class ConfirmacionFalsaPedidoPrevioTests(unittest.TestCase):
         # Si el cliente pide mantenimiento en ese mensaje, sí cambia.
         self.assertEqual(self.out["servicioPedido"], {"efectivo": "SRV-PREV-60K", "sesion": "SRV-PREV-60K"})
         self.assertEqual(self.out["servicioWeb"], "SRV-CORR-OTRO")
+
+    def test_descripcion_del_caso_conserva_el_sintoma(self):
+        self.assertTrue(self.out["caseDescription"].startswith("Hace un ruido en la suspensión"), self.out["caseDescription"])
+        self.assertNotIn("Acepto", self.out["caseDescription"])
+        self.assertNotIn("/nueva", self.out["caseDescription"])
+        self.assertTrue(self.out["draftMessage"].startswith("Hace un ruido en la suspensión"), self.out["draftMessage"])
+        self.assertIn("Ana Prueba", self.out["draftMessage"])
 
     def test_preguntas_y_avisos_legitimos_no_se_reescriben(self):
         for item in self.out["legitimas"] + [self.out["seguridad"]]:
