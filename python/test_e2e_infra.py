@@ -23,7 +23,7 @@ from scripts.e2e_infra import (
     render_env_from_template,
     validate_preflight_env,
 )
-from scripts.promote_n8n_workflows import prepare_workflow_for_env
+from scripts.promote_n8n_workflows import DEFAULT_WORKFLOWS, LOCAL_API_BASES, prepare_workflow_for_env
 from scripts.simulate_slack_callback import build_signed_slack_request, build_slack_payload
 
 
@@ -307,6 +307,57 @@ class TestE2EInfra(unittest.TestCase):
             promoted_adapter["nodes"][0]["parameters"]["url"],
             "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools",
         )
+
+    def test_promocion_no_deja_la_api_local_dentro_del_codigo(self) -> None:
+        # «Verificar Servicio Solicitado» y «Buscar Horario Pedido Critico» llaman a la API desde su jsCode;
+        # promovidos sin adaptar, el orquestador de TEST consultaría la API de DEV.
+        root = Path(__file__).resolve().parent.parent
+        destino = "https://api-test.example.invalid"
+        for ruta in DEFAULT_WORKFLOWS:
+            wf = json.loads((root / ruta).read_text(encoding="utf-8"))
+            original = json.dumps(wf, sort_keys=True)
+            promovido = prepare_workflow_for_env(
+                wf, api_base_url=destino + "/", http_header_cred_id="cred-api", orchestrator_cred_id="cred-orq"
+            )
+            texto = json.dumps(promovido["nodes"], ensure_ascii=False)
+            for base in LOCAL_API_BASES:
+                self.assertNotIn(base, texto, msg=f"{ruta} conserva {base}")
+            self.assertNotIn("host.docker.internal", texto, msg=ruta)
+            self.assertEqual(json.dumps(wf, sort_keys=True), original, msg=f"{ruta}: el JSON fuente cambió")
+
+        orq = json.loads((root / DEFAULT_WORKFLOWS[2]).read_text(encoding="utf-8"))
+        nodos = {
+            n["name"]: n
+            for n in prepare_workflow_for_env(orq, api_base_url=destino, orchestrator_cred_id="cred-orq")["nodes"]
+        }
+        for nombre in ("Verificar Servicio Solicitado", "Buscar Horario Pedido Critico"):
+            self.assertIn(f"'{destino}/api/v1/branches/'", nodos[nombre]["parameters"]["jsCode"], msg=nombre)
+        # El orquestador sigue llamándose dentro del mismo contenedor de n8n.
+        adapter = json.loads((root / DEFAULT_WORKFLOWS[4]).read_text(encoding="utf-8"))
+        llamar = {
+            n["name"]: n
+            for n in prepare_workflow_for_env(
+                adapter, api_base_url=destino, http_header_cred_id="cred-api", orchestrator_cred_id="cred-orq"
+            )["nodes"]
+        }["Llamar Orquestador Central"]
+        self.assertTrue(llamar["parameters"]["url"].startswith("http://127.0.0.1:5678/"))
+
+    def test_promocion_se_detiene_si_queda_una_api_local_desconocida(self) -> None:
+        wf = {
+            "name": "Demo",
+            "nodes": [
+                {
+                    "name": "Codigo",
+                    "type": "n8n-nodes-base.code",
+                    "parameters": {"jsCode": "await this.helpers.httpRequest({ url: 'http://host.docker.internal:8001/x' });"},
+                }
+            ],
+            "connections": {},
+        }
+        with self.assertRaisesRegex(ValueError, "Codigo"):
+            prepare_workflow_for_env(wf, api_base_url="https://api-test.example.invalid")
+        # Hacia DEV (API local) se permite: es el mismo ambiente.
+        prepare_workflow_for_env(wf, api_base_url="http://host.docker.internal:8000")
 
     def test_orquestador_usa_su_propia_credencial_al_promover(self) -> None:
         repo = Path(__file__).resolve().parent.parent / "n8n/workflows"
