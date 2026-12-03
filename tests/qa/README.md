@@ -70,6 +70,8 @@ El script [`tests/qa/run_qa_isolation.mjs`](./run_qa_isolation.mjs) ejecuta de f
 node tests/qa/run_qa_isolation.mjs
 ```
 
+Dentro de `node --test tests/qa/*.mjs`, si falta `.env.qa.local` la suite se reporta como omitida (no como fallo). Si el archivo existe, corre contra el Supabase remoto y reescribe `evidence/qa/qa-isolation-report.*`; no versionar ese cambio si solo cambia la fecha.
+
 Al finalizar, cierra ambas sesiones (`/auth/v1/logout`) y genera evidencias saneadas (sin URLs, claves, correos, contraseñas ni tokens) en:
 
 - [`evidence/qa/qa-isolation-report.md`](../../evidence/qa/qa-isolation-report.md)

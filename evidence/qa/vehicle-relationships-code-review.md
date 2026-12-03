@@ -21,28 +21,28 @@
 
 ### [MEDIUM] M-01 — Posibles duplicados de relaciones activas por vehículo y persona
 - **Archivo y ubicación:**
-  - [20261122000500_vehicle_customer_relationships.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261122000500_vehicle_customer_relationships.sql#L22-L24)
-  - [vehicle_relationships.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/vehicle_relationships.py#L130-L157)
+  - [20261122000500_vehicle_customer_relationships.sql](../../supabase/migrations/20261122000500_vehicle_customer_relationships.sql#L22-L24)
+  - [vehicle_relationships.py](../../python/vehicle_relationships.py#L130-L157)
 - **Evidencia concreta:** `idx_vcr_active_lookup` se definió como `create index` (no `unique index`) sobre `(vehicle_id, customer_id) where valid_until is null`, y `add_relationship()` en Python tampoco verifica si ya existe una relación activa equivalente (`valid_until is null`) antes de insertar.
 - **Recomendación (sin aplicar):** definir si una misma persona puede tener más de una relación activa con el mismo vehículo; de no ser así (o si solo se permite una por `relationship_type`), crear un índice único parcial `uq_vcr_active_vehicle_customer_type` sobre `(vehicle_id, customer_id, relationship_type) where valid_until is null` y validar lo mismo en `add_relationship()`.
 
 ### [MEDIUM] M-02 — Regla de `is_primary_contact` único por vehículo no garantizada en BD ni en Python
 - **Archivo y ubicación:**
-  - [20261122000500_vehicle_customer_relationships.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261122000500_vehicle_customer_relationships.sql#L13)
-  - [vehicle_relationships.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/vehicle_relationships.py#L130-L157)
+  - [20261122000500_vehicle_customer_relationships.sql](../../supabase/migrations/20261122000500_vehicle_customer_relationships.sql#L13)
+  - [vehicle_relationships.py](../../python/vehicle_relationships.py#L130-L157)
 - **Evidencia concreta:** la columna `is_primary_contact boolean not null default false` no tiene restricción ni índice único parcial, por lo que pueden coexistir múltiples filas activas (`valid_until is null`) con `is_primary_contact = true` para un mismo `vehicle_id`. En `VehiclePersistenceStore.transfer_vehicle_ownership()` sí se limpia `is_primary_contact = false` al cerrar relaciones, pero `add_relationship()` no desmarca un contacto principal previo si se agrega otro activo.
 - **Recomendación (sin aplicar):** si el negocio requiere a lo sumo un contacto principal operativo vigente por vehículo, agregar `create unique index if not exists uq_vcr_one_primary_contact_per_vehicle on public.vehicle_customer_relationships(vehicle_id) where is_primary_contact = true and valid_until is null;` y documentar la regla explícitamente.
 
 ### [LOW] L-01 — Visibilidad de `customer_id` históricos en `vehicle_customer_relationships` entre concesionarias distintas
 - **Archivo y ubicación:**
-  - [20261122000500_vehicle_customer_relationships.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/migrations/20261122000500_vehicle_customer_relationships.sql#L76-L86)
+  - [20261122000500_vehicle_customer_relationships.sql](../../supabase/migrations/20261122000500_vehicle_customer_relationships.sql#L76-L86)
 - **Evidencia concreta:** la política `vehicle_customer_relationships_select_through_own_dealer_requests` autoriza consultar todas las filas de `vehicle_customer_relationships` cuyo `vehicle_id` tenga alguna solicitud en `current_advisor_dealer_id()`. Si un mismo vehículo tuvo servicio en la concesionaria A y luego en la concesionaria B, la concesionaria B no puede leer la PII en `customers` (protegida por `dealer_id` en `service_requests`), pero sí vería el `customer_id` UUID y fechas de vigencia de la relación histórica en `vehicle_customer_relationships`.
 - **Recomendación (sin aplicar):** evaluar si en la fase de exposición al asesor la consulta de relaciones debe filtrarse por `valid_until is null` o mediante una vista/RPC que omita `customer_id` de relaciones cerradas asociadas a otra concesionaria.
 
 ### [LOW] L-02 — Brecha menor de paridad entre JSON Schema y `validate_assistant_request`
 - **Archivo y ubicación:**
-  - [assistant-request.schema.json](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/n8n/schemas/assistant-request.schema.json#L59-L70)
-  - [assistant_rules.py](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/python/assistant_rules.py#L107-L143)
+  - [assistant-request.schema.json](../../n8n/schemas/assistant-request.schema.json#L59-L70)
+  - [assistant_rules.py](../../python/assistant_rules.py#L107-L143)
 - **Evidencia concreta:** `assistant-request.schema.json` define `format: "uuid"` para `vehicle.vehicle_id` y `vehicle_brought_by.customer_id`, pero no restringe `{}` con `anyOf`; por su parte, `validate_assistant_request()` sí exige `same_as_customer=true`, `customer_id` o `first_name` en `vehicle_brought_by`, pero solo valida longitud mínima (`>= 8`) para `vehicle.vehicle_id` y no aplica regex UUID/email/teléfono en `vehicle_brought_by`.
 - **Recomendación (sin aplicar):** alinear la validación de formato UUID/email/teléfono en `validate_assistant_request()` y agregar `anyOf` en `vehicle_brought_by` dentro de `assistant-request.schema.json`.
 

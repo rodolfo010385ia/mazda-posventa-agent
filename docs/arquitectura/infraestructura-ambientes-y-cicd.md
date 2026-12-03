@@ -65,18 +65,18 @@ flowchart TB
 
 ## 3. Análisis técnico de decisiones clave de infraestructura
 
-### 3.1 Exposición pública de n8n local con Tailscale (`rodolfo010385ia.taila7fe53.ts.net`)
+### 3.1 Exposición pública de n8n local con Tailscale (`<funnel-host>`)
 
-Dado que ya se dispone de un endpoint público HTTPS vía **Tailscale Funnel** (`https://rodolfo010385ia.taila7fe53.ts.net`), la forma más limpia y segura de separar `TEST` y `PROD` en la misma Mac es mediante **dos contenedores n8n aislados y dos puertos TLS soportados por Tailscale Funnel (`443` y `8443`)**:
+Dado que ya se dispone de un endpoint público HTTPS vía **Tailscale Funnel** (`https://<funnel-host>`), la forma más limpia y segura de separar `TEST` y `PROD` en la misma Mac es mediante **dos contenedores n8n aislados y dos puertos TLS soportados por Tailscale Funnel (`443` y `8443`)**:
 
 - **`n8n-test` (contenedor Docker, puerto local `5679`):**
-  - `WEBHOOK_URL=https://rodolfo010385ia.taila7fe53.ts.net:8443/`
+  - `WEBHOOK_URL=https://<funnel-host>:8443/`
   - Exposición: `tailscale funnel --bg --https=8443 http://127.0.0.1:5679`
-  - URL webhook Telegram `TEST`: `https://rodolfo010385ia.taila7fe53.ts.net:8443/webhook/v1/mazda-posventa/telegram-adapter`
+  - URL webhook Telegram `TEST`: `https://<funnel-host>:8443/webhook/v1/mazda-posventa/telegram-adapter`
 - **`n8n-prod` (contenedor Docker, puerto local `5680`):**
-  - `WEBHOOK_URL=https://rodolfo010385ia.taila7fe53.ts.net/`
+  - `WEBHOOK_URL=https://<funnel-host>/`
   - Exposición: `tailscale funnel --bg --https=443 http://127.0.0.1:5680`
-  - URL webhook Telegram `PROD`: `https://rodolfo010385ia.taila7fe53.ts.net/webhook/v1/mazda-posventa/telegram-adapter`
+  - URL webhook Telegram `PROD`: `https://<funnel-host>/webhook/v1/mazda-posventa/telegram-adapter`
 
 > [!IMPORTANT]
 > **Por qué puertos `:8443` y `:443` en lugar de subrutas (`/test`, `/prod`) sobre un solo n8n:**

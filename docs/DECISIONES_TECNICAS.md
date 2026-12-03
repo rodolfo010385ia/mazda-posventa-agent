@@ -66,7 +66,7 @@
 - Implementación y pruebas de `vehicle_customer_relationships`, campo opcional de quién lleva el automóvil, backfill conservador, RLS y conservación del historial al transferir el vehículo.
 - **Marco de infraestructura en 3 ambientes, Docker y evolución a CI/CD (`docs/arquitectura/infraestructura-ambientes-y-cicd.md`):** propuesto y documentado (pendiente de autorización para provisión remota):
   - `DEV` local en macOS Intel (`x86_64`/`linux/amd64`) con Supabase local, `n8n-dev` en Docker, FastAPI + Outbox Worker en contenedor y simulador local firmado HMAC de Slack (Slack no tiene servidor self-hosted).
-  - `TEST` y `PROD` con proyectos Supabase Cloud separados (plan gratuito 2/2), instancias Docker locales aisladas `n8n-test` (`:5679`, Tailscale Funnel `:8443`) y `n8n-prod` (`:5680`, Tailscale Funnel `:443`) sobre `rodolfo010385ia.taila7fe53.ts.net`, espacios/apps gratuitos de Slack independientes, Frontend Web (`Dockerfile.web` en **Google Cloud Run**, URL `TEST` y URL `PROD`) y Backend FastAPI + Outbox Worker en **Google Cloud Run** (decisión confirmada por el usuario el 2026-11-24).
+  - `TEST` y `PROD` con proyectos Supabase Cloud separados (plan gratuito 2/2), instancias Docker locales aisladas `n8n-test` (`:5679`, Tailscale Funnel `:8443`) y `n8n-prod` (`:5680`, Tailscale Funnel `:443`) sobre `<funnel-host>`, espacios/apps gratuitos de Slack independientes, Frontend Web (`Dockerfile.web` en **Google Cloud Run**, URL `TEST` y URL `PROD`) y Backend FastAPI + Outbox Worker en **Google Cloud Run** (decisión confirmada por el usuario el 2026-11-24).
   - Evolución en dos etapas: Paso 1 (contenedores + ambientes operativos + verificación E2E real sin suposiciones) → Paso 2 (CI/CD en GitHub Actions con GHCR, `supabase db push` controlado y aprobación humana en `production`).
 - **Orquestador `IA_agentTools` vs respaldo determinista (2026-11-25):**
   - Se conserva `n8n/workflows/mazda-posventa-orchestrator-dev-sanitized.json` (`dev/mazda-posventa/orchestrator`) como respaldo determinista (*pre-fetch* + Gemini HTTP).
@@ -82,7 +82,7 @@
 - **Motivo:** Facilitar la limpieza de citas, apartados, clientes y vehículos sintéticos generados durante pruebas en `TEST` (o antes de la demo final en `PROD`) y regenerar una ventana limpia de 14 días de horarios disponibles, sin riesgo de ejecutarse durante promociones normales.
 - **Alternativas evaluadas:**
   1. `supabase db reset` sobre base remota: descartada por ser destructiva sobre todo el esquema, más lenta y propensa a borrar perfiles de asesores (`advisor_profiles`) o `auth.users`.
-  2. Script transaccional dedicado [reset_transactional_data.sql](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/supabase/maintenance/reset_transactional_data.sql) fuera del glob automático `supabase/seed/*.sql`, invocado únicamente cuando se pasa `--reset-data` a `deploy_env.sh` (**elegida**).
+  2. Script transaccional dedicado [reset_transactional_data.sql](../supabase/maintenance/reset_transactional_data.sql) fuera del glob automático `supabase/seed/*.sql`, invocado únicamente cuando se pasa `--reset-data` a `deploy_env.sh` (**elegida**).
 - **Alcance y candados de seguridad:**
   - Sin `--reset-data`, `deploy_env.sh` conserva intactos todos los datos existentes y solo aplica migraciones nuevas + seed idempotente de catálogo.
   - Con `--reset-data`, trunca exclusivamente tablas transaccionales y regenera 14 días de `availability_slots` (en zona `America/Mexico_City`) además de recrear el contenedor `n8n` para limpiar sesiones en RAM; en `prod` exige escribir interactivamente `RESET-PROD`.
@@ -198,4 +198,36 @@
 - **Alternativas descartadas:** flujo n8n programado (más acoplado a la instancia compartida) y solo reglas sin IA (no propone mejoras redactadas).
 - **Frecuencia configurable (pedido del usuario):** `MONITORING_AGENT_EVERY_HOURS` (1–168 h; por defecto 5). DEV arranca con 5 h desde `infra/docker-compose.dev.yml`; cada ambiente puede fijar su valor en su archivo de configuración.
 - **Costo:** una llamada por ejecución (~3.6 k tokens en la prueba de DEV) en el plan gratuito; si la cuota se agota se registra `GEMINI_QUOTA` y se reintenta en la siguiente ejecución.
+- **Etiqueta «crítico» (2026-12-02):** Gemini tituló «aprobaciones críticas» un hallazgo sobre `kpis.asesor.minutos_a_decision`, que mide todas las correctivas. Además de aclararlo en el prompt, un filtro determinista quita «crítico/a(s)» si el hallazgo no cita una métrica de casos críticos (lección de PR #17: una regla solo de prompt no basta). Un título existente mal etiquetado no se reutiliza al unir por métrica: si el problema reaparece se crea un hallazgo nuevo con el título correcto y el anterior queda como historial.
 
+## Cierre de pendientes menores (2026-12-02, rama `fix/cierre-pendientes-02-12`)
+
+- **Canal `api` en borradores (migración 033):** la API acepta `channel = 'api'`, pero `service_requests.channel` solo admitía web/telegram y el draft copiaba el canal en `customers.preferred_contact_channel`, que no admite `api` (HTTP 422 sin filas). Se amplió la restricción de `service_requests` (igual que `slot_holds` y `conversation_turn_logs`) y `api` deja de guardarse como canal de contacto: es el canal de entrada de una integración, no un medio para contactar al cliente; un cliente existente conserva su canal. Alternativa descartada: reetiquetar `api` como `web` en la API, que ocultaba el defecto. Reversa: `supabase/maintenance/rollback_033_draft_canal_api.sql` (falla a propósito si ya hay solicitudes `api`).
+- **Modalidad en `/horarios`:** una misma hora puede tener un espacio preventivo y otro correctivo. El Adapter los agrupa por modalidad (hasta 5 por grupo) en vez de listarlos como horas repetidas.
+- **Suite QA remota en `node --test`:** sin `.env.qa.local` se reporta como omitida; ejecutada directamente sigue fallando si falta el archivo.
+- **Credenciales n8n:** revisión de solo lectura en `docs/arquitectura/credenciales-n8n-minimo-privilegio.md`. Los cambios propuestos (Funnel solo con las rutas externas, autenticación del webhook del orquestador, llave de Gemini propia y limpieza de credenciales sin uso) requieren autorización.
+- **Rutas locales en documentos:** los enlaces `file:///Users/…` pasan a rutas relativas y el host del Funnel a `<funnel-host>`. `infra/docker-compose.n8n-env.yml` conserva el host porque es configuración de TEST/PROD.
+- **Agente: solo métricas medidas (2026-12-02):** un hallazgo del agente debe citar datos de `kpis`, `serie_horaria` o `errores_principales`. Las listas `hallazgos_abiertos` y `hallazgos_cerrados_recientes` son contexto para no repetir hallazgos. Si sirvieran de métrica, la unión por métrica juntaría problemas distintos bajo un mismo título, como ocurrió en DEV a las 18:07. Un hallazgo que solo cita contexto se descarta.
+
+### 2026-12-02 — Funnel solo con entradas externas y orquestador IA con llave propia (H1, H2)
+- **Decisión:** el Funnel `:443` de DEV publica solo el webhook de Telegram y las interacciones de Slack. El webhook del orquestador IA exige el encabezado `X-Orchestrator-Key` de la credencial «Orquestador Interno», que solo envía el Adapter.
+- **Motivo:** la raíz publicada exponía el editor, la API REST y todos los webhooks de n8n. El orquestador sin autenticación permitía saltarse las validaciones del Adapter y gastar la cuota de Gemini.
+- **Alternativas:** cerrar el Funnel por completo (rompe Telegram y Slack, que necesitan una URL pública), o solo autenticar el orquestador (deja expuesto el editor). Se aplicaron las dos medidas: H1 cierra la exposición y H2 es un segundo candado si el Funnel se abre por error.
+- **Costo y limitaciones:** el editor de n8n DEV solo se usa en local (`127.0.0.1:5678`). Una llave más que rotar. La promoción exige `--orchestrator-cred-id` y la credencial creada en cada ambiente.
+- **Impacto:** solo DEV. TEST (`:8443`) requiere el mismo cambio cuando se promueva.
+
+### 2026-12-02 — El horario se aparta solo con consentimiento explícito; un folio por caso en Telegram
+- **Decisión del usuario:** nunca se aparta un horario que el cliente no haya pedido explícitamente. El bot puede proponer otro, pero no apartarlo, y la respuesta dice qué horario se apartó o cuál falló.
+- **Regla implementada:** cuenta lo escrito en el mensaje (con hora coincidente) o el clic en el formulario. Lo del mensaje actual gana sobre lo guardado; el horario se usa una sola vez; un caso crítico nuevo empieza sin horario.
+- **Folio:** en Telegram, un caso abierto conserva su folio y el horario se aparta sobre ese folio. Un caso nuevo (otro VIN o síntoma crítico después de una cita apartada) empieza con folio nuevo; `/nueva` también reinicia.
+- **Alternativas:** deduplicar en la API (rechazar un segundo borrador abierto para el mismo VIN) queda como defensa adicional a evaluar. No se adoptó ahora porque cambia el contrato de la API y requiere migración; la causa estaba en la memoria del Adapter.
+- **Impacto:** solo el Adapter en DEV. TEST requiere promover el mismo workflow.
+
+### 2026-12-02 — Reagendar solo con folio real y hora pedida por el cliente
+- **Decisión:** el modelo no decide datos que el cliente no dio. Para reagendar, el folio debe haberlo escrito el cliente o ser el de su sesión, y el nuevo horario debe empezar a la hora que el cliente escribió. Si el cliente solo pide «otro horario», el bot consulta y pregunta.
+- **Dónde se aplica:**
+  - Dos candados fijos: en la herramienta n8n (folio, hora y canal) y en la API (`requested_hour`, 409 `SLOT_HOUR_MISMATCH`).
+  - El prompt solo orienta.
+  - El resultado del reagendamiento sale de la respuesta verificada de la API (`data.reschedule`), no del texto del modelo.
+- **Alternativas:** dejar solo la regla en el prompt, que no alcanza porque el modelo ya la incumplió. Validar también la fecha en la API: hoy se valida la hora, igual que en citas nuevas; la fecha queda como mejora.
+- **Impacto:** orquestador, Adapter y `api-dev` en DEV. `requested_hour` es opcional, así que los clientes actuales de la API no cambian. TEST requiere promover los dos workflows y la API.

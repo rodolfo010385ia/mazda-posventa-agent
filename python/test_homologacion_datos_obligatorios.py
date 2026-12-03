@@ -188,7 +188,8 @@ const out = cases.map((c) => {
     normalized: { channel: 'web', session_id: 'sess_homologacion_' + c.name.replace(/\W/g, '_'), message_text: 'Quiero mi cita a las 10',
                   idempotency_key: 'web:sess:m1', correlation_id: 'corr_homologacion_1' },
     customer_obj: c.customer, vehicle_obj: c.vehicle, dealer_code: c.dealer, service_code: c.service,
-    preferred_slot: { slot_id: '""" + SLOT + r"""', label: '2026-12-02 10:00' },
+    // Horario elegido con clic en el formulario: Normalizar lo marca como elección explícita del cliente.
+    preferred_slot: { slot_id: '""" + SLOT + r"""', label: '2026-12-02 10:00', chosen_by_customer: true },
     privacy_notice_version: 'v2.5-syn', existing_request_id: null, can_persist: false, safety_case: null,
   };
   const orch = { outcome: 'ok', intent: c.service && c.service.startsWith('SRV-PREV-') ? 'preventive_maintenance' : 'corrective_triage', data: { extracted: {} } };

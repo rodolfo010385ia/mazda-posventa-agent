@@ -161,7 +161,7 @@ curl -s -X POST "http://127.0.0.1:8000/api/v1/availability/holds" \
 
 ## 7. Expiración periódica de apartados (`expire_stale_slot_holds`)
 
-Se implementó el comando ejecutable [`api/jobs/expire_holds.py`](file:///Users/rodolfoemmanuelanaya/Documents/cursoIA/ProyectoIntegrador/mazda-posventa-agent/api/jobs/expire_holds.py):
+Se implementó el comando ejecutable [`api/jobs/expire_holds.py`](../../api/jobs/expire_holds.py):
 
 ```bash
 .venv/bin/python -m api.jobs.expire_holds

@@ -273,6 +273,7 @@ class TestE2EInfra(unittest.TestCase):
             raw_wf,
             api_base_url="https://proyectoservicioposventa-api-test-6l4ulb74ja-uc.a.run.app/",
             gemini_cred_id="gemini-cred-999",
+            orchestrator_cred_id="orq-cred-999",
         )
         tool_nodes = [n for n in promoted["nodes"] if n.get("type") == "n8n-nodes-base.httpRequestTool"]
         self.assertEqual(len(tool_nodes), 4)
@@ -306,6 +307,42 @@ class TestE2EInfra(unittest.TestCase):
             promoted_adapter["nodes"][0]["parameters"]["url"],
             "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools",
         )
+
+    def test_orquestador_usa_su_propia_credencial_al_promover(self) -> None:
+        repo = Path(__file__).resolve().parent.parent / "n8n/workflows"
+        adapter = json.loads((repo / "mazda-posventa-multichannel-adapter-dev-sanitized.json").read_text(encoding="utf-8"))
+        orquestador = json.loads(
+            (repo / "mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json").read_text(encoding="utf-8")
+        )
+
+        # Sin la credencial del orquestador la promoción se detiene en lugar de publicar un Adapter sin llave.
+        with self.assertRaisesRegex(ValueError, "orchestrator-cred-id"):
+            prepare_workflow_for_env(adapter, api_base_url="https://api.example.invalid", http_header_cred_id="cred-api")
+        with self.assertRaisesRegex(ValueError, "orchestrator-cred-id"):
+            prepare_workflow_for_env(orquestador, api_base_url="https://api.example.invalid")
+
+        promovido = prepare_workflow_for_env(
+            adapter,
+            api_base_url="https://api.example.invalid",
+            http_header_cred_id="cred-api",
+            orchestrator_cred_id="cred-orq",
+        )
+        nodos = {n["name"]: n for n in promovido["nodes"]}
+        self.assertEqual(nodos["Llamar Orquestador Central"]["credentials"]["httpHeaderAuth"]["id"], "cred-orq")
+        self.assertEqual(
+            nodos["Llamar Orquestador Central"]["credentials"]["httpHeaderAuth"]["name"], "Orquestador Interno"
+        )
+        # La llave interna de FastAPI sigue en sus nodos y nunca va al orquestador.
+        self.assertEqual(nodos["Llamar FastAPI Draft V2.7"]["credentials"]["httpHeaderAuth"]["id"], "cred-api")
+
+        webhook = {
+            n["name"]: n
+            for n in prepare_workflow_for_env(
+                orquestador, api_base_url="https://api.example.invalid", orchestrator_cred_id="cred-orq"
+            )["nodes"]
+        }["Webhook Entrada"]
+        self.assertEqual(webhook["parameters"]["authentication"], "headerAuth")
+        self.assertEqual(webhook["credentials"]["httpHeaderAuth"]["id"], "cred-orq")
 
     def test_reset_transactional_data_sql_is_safe_and_atomic(self) -> None:
         reset_path = Path(__file__).resolve().parent.parent / "supabase/maintenance/reset_transactional_data.sql"

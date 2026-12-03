@@ -37,6 +37,8 @@ DEFAULT_WORKFLOWS = (
 IA_AGENT_TOOLS_WORKFLOW = "n8n/workflows/mazda-posventa-IA_agentTools-orchestrator-dev-sanitized.json"
 IA_AGENT_TOOLS_WEBHOOK_URL = "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator-ia-agent-tools"
 BACKUP_ORCHESTRATOR_WEBHOOK_URL = "http://127.0.0.1:5678/webhook/dev/mazda-posventa/orchestrator"
+ORCHESTRATOR_CALL_NODE = "Llamar Orquestador Central"
+ORCHESTRATOR_CRED_NAME = "Orquestador Interno"
 
 SUBWORKFLOW_ID_TO_NAME = {
     "DpTKZWpjuEOapw1u": "Mazda Posventa - Supabase Read Only DEV",
@@ -61,6 +63,8 @@ def prepare_workflow_for_env(
     gemini_cred_id: str | None = None,
     gemini_cred_name: str = "Google Gemini(PaLM) Api account",
     orchestrator_url: str | None = None,
+    orchestrator_cred_id: str | None = None,
+    orchestrator_cred_name: str = ORCHESTRATOR_CRED_NAME,
     workflow_ids_by_name: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Devuelve una copia del workflow adaptada al ambiente destino sin alterar el JSON fuente."""
@@ -85,8 +89,24 @@ def prepare_workflow_for_env(
                         params["url"] = url.replace(local_base, target_api)
                         break
 
+        # El orquestador IA usa su propia llave (H2): ni la llamada del Adapter ni su webhook deben recibir
+        # la llave interna de FastAPI. Si falta la credencial, se detiene la promoción en vez de publicar
+        # un Adapter que no podría hablar con el orquestador.
+        is_orchestrator_auth = isinstance(params, dict) and (
+            (node.get("name") == ORCHESTRATOR_CALL_NODE and params.get("genericAuthType") == "httpHeaderAuth")
+            or (node.get("type") == "n8n-nodes-base.webhook" and params.get("authentication") == "headerAuth")
+        )
+        if is_orchestrator_auth:
+            if not orchestrator_cred_id:
+                raise ValueError(
+                    f"El nodo '{node.get('name')}' requiere la credencial del orquestador: usa --orchestrator-cred-id."
+                )
+            creds = node.setdefault("credentials", {})
+            creds["httpHeaderAuth"] = {"id": orchestrator_cred_id, "name": orchestrator_cred_name}
+
         if (
             http_header_cred_id
+            and not is_orchestrator_auth
             and isinstance(params, dict)
             and params.get("genericAuthType") == "httpHeaderAuth"
         ):
@@ -155,6 +175,7 @@ def promote_workflows(
     telegram_cred_id: str | None = None,
     gemini_cred_id: str | None = None,
     orchestrator_url: str | None = None,
+    orchestrator_cred_id: str | None = None,
     activate: bool = False,
 ) -> list[dict[str, Any]]:
     base = n8n_url.strip().rstrip("/")
@@ -175,6 +196,7 @@ def promote_workflows(
             telegram_cred_id=telegram_cred_id,
             gemini_cred_id=gemini_cred_id,
             orchestrator_url=orchestrator_url,
+            orchestrator_cred_id=orchestrator_cred_id,
             workflow_ids_by_name=existing_by_name,
         )
         wf_name = prepared["name"]
@@ -206,6 +228,11 @@ def main() -> int:
     parser.add_argument("--http-header-cred-id", default="", help="ID de la credencial httpHeaderAuth en n8n")
     parser.add_argument("--telegram-cred-id", default="", help="ID opcional de la credencial telegramApi en n8n")
     parser.add_argument("--gemini-cred-id", default="", help="ID opcional de la credencial googlePalmApi en n8n")
+    parser.add_argument(
+        "--orchestrator-cred-id",
+        default="",
+        help="ID de la credencial httpHeaderAuth propia del orquestador IA («Orquestador Interno»)",
+    )
     parser.add_argument(
         "--use-ia-agent-tools",
         action="store_true",
@@ -248,6 +275,7 @@ def main() -> int:
         telegram_cred_id=args.telegram_cred_id.strip() or None,
         gemini_cred_id=args.gemini_cred_id.strip() or None,
         orchestrator_url=target_orch_url,
+        orchestrator_cred_id=args.orchestrator_cred_id.strip() or None,
         activate=args.activate,
     )
     print(json.dumps({"ok": True, "promoted": results}, ensure_ascii=False))

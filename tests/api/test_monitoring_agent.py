@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import httpx
 
 from api.monitoring_agent import (
+    SYSTEM_PROMPT,
     AgentSettings,
     agent_settings,
     metric_exists,
@@ -24,7 +25,8 @@ SETTINGS = AgentSettings(enabled=True, api_key=KEY, model="gemini-prueba", base_
 KPIS = {
     "embudo": {"conversaciones": 3, "turnos": 4, "solicitudes": 1, "citas_confirmadas": 0},
     "respuesta": {"flujo_canal_ms": {"n": 2, "p50": 3000, "p95": 9000}},
-    "ia": {"turnos": 4, "errores": 2, "tokens": 2000},
+    "ia": {"turnos": 4, "errores": 2, "tokens": 2000, "alertas_criticas": 1},
+    "asesor": {"solicitudes_correctivas": 10, "criticas": 0, "minutos_a_decision": {"n": 10, "p50": 2.8, "p95": 108}},
 }
 
 
@@ -193,6 +195,72 @@ class FusionPorMetricaTest(unittest.IsolatedAsyncioTestCase):
         titles = [p["p_title"] for n, p in gw.rpc_calls if n == "audit_agent_upsert_finding"]
         self.assertEqual(titles, ["Errores en la mitad de los turnos", "Latencia"])
         self.assertEqual(result["guardados"], 2)
+
+
+class EtiquetaCriticaTest(unittest.IsolatedAsyncioTestCase):
+    """Caso DEV 2026-12-02: «aprobaciones críticas» sobre todas las correctivas (ninguna era crítica)."""
+
+    snapshot = {"kpis": KPIS}
+    DEMORA = {"titulo": "Demora alta en aprobaciones críticas de asesores",
+              "detalle": "El p95 de las decisiones críticas llegó a 108 minutos.",
+              "recomendacion": "Revisar la cola de solicitudes críticas.", "severidad": "media",
+              "metricas": ["kpis.asesor.minutos_a_decision"]}
+
+    def test_prompt_aclara_que_asesor_no_son_solo_criticas(self):
+        self.assertIn("'kpis.asesor' cubre TODAS las solicitudes correctivas", SYSTEM_PROMPT)
+        self.assertIn("'kpis.asesor.criticas'", SYSTEM_PROMPT)
+
+    def test_quita_critica_si_la_metrica_no_es_de_criticos(self):
+        f = validate_findings({"hallazgos": [self.DEMORA]}, self.snapshot)[0]
+        self.assertEqual(f["titulo"], "Demora alta en aprobaciones de asesores")
+        self.assertEqual(f["detalle"], "El p95 de las decisiones llegó a 108 minutos.")
+        self.assertEqual(f["recomendacion"], "Revisar la cola de solicitudes.")
+
+    def test_conserva_critica_con_metrica_de_criticos(self):
+        alerta = {**self.DEMORA, "titulo": "Alertas críticas sin seguimiento", "detalle": "Hubo 1 alerta crítica.",
+                  "metricas": ["kpis.ia.alertas_criticas", "kpis.asesor.minutos_a_decision"]}
+        f = validate_findings({"hallazgos": [alerta]}, self.snapshot)[0]
+        self.assertEqual(f["titulo"], "Alertas críticas sin seguimiento")
+        self.assertEqual(f["detalle"], "Hubo 1 alerta crítica.")
+
+    async def test_no_reutiliza_un_titulo_existente_mal_etiquetado(self):
+        gw = FakeGateway()
+        gw.agent_findings = [{"title": "Demora alta en aprobaciones críticas de asesores", "status": "revisado",
+                              "evidence": {"metricas": ["kpis.asesor.minutos_a_decision"]}}]
+        async with httpx.AsyncClient(transport=gemini_transport(hallazgos=[self.DEMORA])) as client:
+            await run_monitoring_agent(gw, SETTINGS, client=client, now=NOW)
+        titles = [p["p_title"] for n, p in gw.rpc_calls if n == "audit_agent_upsert_finding"]
+        self.assertEqual(titles, ["Demora alta en aprobaciones de asesores"])
+
+
+class SoloMetricasMedidasTest(unittest.IsolatedAsyncioTestCase):
+    """Caso DEV 2026-12-02: Gemini citó 'hallazgos_abiertos' y la unión reabrió un hallazgo ajeno."""
+
+    snapshot = {"kpis": KPIS, "serie_horaria": [], "errores_principales": [{"componente": "gemini"}],
+                "hallazgos_abiertos": [{"titulo": "Falla en el nodo"}], "hallazgos_cerrados_recientes": []}
+    REPETIDO = {"titulo": "Error en la herramienta de horarios", "detalle": "Hubo 1 error.", "recomendacion": "Revisar.",
+                "severidad": "media", "metricas": ["hallazgos_abiertos"]}
+
+    def test_prompt_dice_que_los_hallazgos_son_contexto(self):
+        self.assertIn("'hallazgos_abiertos' y 'hallazgos_cerrados_recientes' son contexto, no métricas", SYSTEM_PROMPT)
+
+    def test_descarta_hallazgo_que_solo_cita_contexto(self):
+        self.assertEqual(validate_findings({"hallazgos": [self.REPETIDO]}, self.snapshot), [])
+
+    def test_quita_el_contexto_y_conserva_metricas_medidas(self):
+        mixto = {**self.REPETIDO, "metricas": ["hallazgos_abiertos.0", "kpis.ia.errores", "errores_principales.0"]}
+        f = validate_findings({"hallazgos": [mixto]}, self.snapshot)[0]
+        self.assertEqual(f["metricas"], ["kpis.ia.errores", "errores_principales.0"])
+
+    async def test_no_reabre_un_hallazgo_ajeno_que_citaba_contexto(self):
+        gw = FakeGateway()
+        gw.agent_findings = [{"title": "Errores de JavaScript en chat.html", "status": "revisado",
+                              "evidence": {"metricas": ["hallazgos_abiertos"]}}]
+        nuevo = {**self.REPETIDO, "metricas": ["hallazgos_abiertos", "kpis.ia.errores"]}
+        async with httpx.AsyncClient(transport=gemini_transport(hallazgos=[self.REPETIDO, nuevo])) as client:
+            await run_monitoring_agent(gw, SETTINGS, client=client, now=NOW)
+        titles = [p["p_title"] for n, p in gw.rpc_calls if n == "audit_agent_upsert_finding"]
+        self.assertEqual(titles, ["Error en la herramienta de horarios"])
 
 
 class ConfiguracionTest(unittest.TestCase):

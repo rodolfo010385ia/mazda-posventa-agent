@@ -12,7 +12,7 @@
 
 ### Configuración unificada por ambiente
 
-**Callback Slack DEV habilitado (2026-11-30, autorización expresa).** Request URL: `https://rodolfo010385ia.taila7fe53.ts.net/api/v1/slack/interactions`. Se agregó con `tailscale funnel --bg --https=443 --set-path=/api/v1/slack/interactions http://127.0.0.1:8000/api/v1/slack/interactions`; preserva raíz DEV y TEST8443. Prueba pública sin firma→401 y firma válida con payload vacío→400, sin decisiones. Reversa exclusiva: `tailscale funnel --https=443 --set-path=/api/v1/slack/interactions off`; no usar reset ni apagar el puerto completo. Interactivity pendiente de guardar en Slack; aviso real y E2E correctivo siguen pendientes.
+**Callback Slack DEV habilitado (2026-11-30, autorización expresa).** Request URL: `https://<funnel-host>/api/v1/slack/interactions`. Se agregó con `tailscale funnel --bg --https=443 --set-path=/api/v1/slack/interactions http://127.0.0.1:8000/api/v1/slack/interactions`; preserva raíz DEV y TEST8443. Prueba pública sin firma→401 y firma válida con payload vacío→400, sin decisiones. Reversa exclusiva: `tailscale funnel --https=443 --set-path=/api/v1/slack/interactions off`; no usar reset ni apagar el puerto completo. Interactivity pendiente de guardar en Slack; aviso real y E2E correctivo siguen pendientes.
 
 **Regla de captura vigente.** El usuario confirmó apellido obligatorio para nuevas reservas. Portal, API y workflows validan nombre/apellido antes de crear el draft. La conversación puede recabar datos por turnos; no debe inventarlos. La regla provisional de apellido opcional registrada en `1207f48` queda sustituida.
 
